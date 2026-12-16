@@ -1839,8 +1839,9 @@ describe('database automations repository', function () {
     });
 
     it('inserts a recipient without a Mailgun message ID or member name', async function () {
-      const { mailgun_message_id: _mailgunMessageId, ...recipient } = {
+      const recipient = {
         ...createRecipientToInsert(),
+        mailgun_message_id: null,
         member_name: null,
         track_clicks: false,
         track_opens: false,

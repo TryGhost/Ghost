@@ -93,8 +93,6 @@ async function loadRuntime() {
 
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
   const knex: Knex = db.knex;
-  const { createDatabaseAutomationsRepository } =
-    await import('../../ghost/core/server/services/automations/database-automations-repository.ts');
   const { poll } = await import('../../ghost/core/server/services/automations/poll.ts');
   const { createAutomationsApi2 } =
     await import('../../ghost/core/server/services/automations/automations-api-2.ts');
@@ -107,7 +105,7 @@ async function loadRuntime() {
     service: Parameters<typeof poll>[0]['memberWelcomeEmailService'];
   };
   const welcomeEmails = welcomeEmailsModule.default ?? welcomeEmailsModule;
-  const automationsApi2 = createAutomationsApi2({
+  const automationsApi = createAutomationsApi2({
     domainEvents: { dispatch: () => {} },
     enforceActivationLimit: async () => {},
     fakeWaitHoursMultiplier: 1,
@@ -129,10 +127,6 @@ async function loadRuntime() {
     },
     validateEmailLexical: async () => true,
   });
-  const automationsApi: Parameters<typeof poll>[0]['automationsApi'] = {
-    ...createDatabaseAutomationsRepository({ knex }),
-    ...automationsApi2,
-  };
 
   return { knex, poll, toDatabaseDate, welcomeEmails, automationsApi };
 }

@@ -1807,7 +1807,7 @@ describe('automations API', function () {
       await createApi({ repository }).recordEmailSent({ ...withoutMailgunId, memberName: null });
 
       const recipient = vi.mocked(repository.insertEmailRecipient).mock.calls[0][1];
-      expect(recipient).not.toHaveProperty('mailgun_message_id');
+      expect(recipient.mailgun_message_id).toBeNull();
       expect(recipient.member_name).toBeNull();
     });
 

@@ -1024,7 +1024,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         member_name: memberName,
         automation_action_revision_id: automationActionRevisionId,
         automation_run_step_id: automationRunStepId,
-        ...(mailgunMessageId ? { mailgun_message_id: mailgunMessageId } : {}),
+        mailgun_message_id: mailgunMessageId || null,
         track_clicks: trackClicks,
         track_opens: trackOpens,
       };
