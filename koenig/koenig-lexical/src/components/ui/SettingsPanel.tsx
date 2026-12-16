@@ -5,7 +5,7 @@ import useSettingsPanelReposition from '../../hooks/useSettingsPanelReposition';
 import {ButtonGroup, type ButtonGroupButton} from './ButtonGroup';
 import {ColorIndicator, type Swatch} from './ColorPicker';
 import {type ColorOptionButton, ColorOptionButtons} from './ColorOptionButtons';
-import {Dropdown} from './Dropdown';
+import {Dropdown, type DropdownItem} from './Dropdown';
 import {Input} from './Input';
 import {InputList, InputListItem} from './InputList';
 import {MediaUploader} from './MediaUploader';
@@ -256,7 +256,7 @@ interface DropdownSettingProps {
     label: string;
     description?: string;
     value?: string;
-    menu: {name: string; label: string}[];
+    menu: DropdownItem[];
     onChange: (name: string) => void;
     dataTestId?: string;
 }
