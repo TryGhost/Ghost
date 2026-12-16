@@ -254,6 +254,7 @@ module.exports = function apiRoutes() {
   appsRouter.use(labs.enabledMiddleware('apps'));
 
   appsRouter.post('/installations/preview', http(api.appInstallationPreviews.add));
+  appsRouter.post('/providers/marketplace', http(api.appInstallations.provision));
   appsRouter.get('/installations', http(api.appInstallations.browse));
   appsRouter.post('/installations', http(api.appInstallations.add));
   appsRouter.get('/installations/:id', http(api.appInstallations.read));

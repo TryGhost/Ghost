@@ -3,6 +3,7 @@ import { useMutation, useMutationState } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   type AppInstallation,
+  isManagedInApps,
   useBrowseAppInstallations,
 } from '@tryghost/admin-x-framework/api/app-installations';
 import { useEditUserPreferences, useUserPreferences } from '@/hooks/user-preferences';
@@ -49,8 +50,10 @@ export interface AppPinsState {
 }
 
 export interface InstalledApps {
-  /** The site's installations, oldest first. */
+  /** Installations visible in Apps, oldest first. */
   installations: AppInstallation[];
+  hasMarketplace: boolean;
+  marketplaceId?: string;
   isLoading: boolean;
   isSuccess: boolean;
   error: Error | null;
@@ -67,7 +70,10 @@ export function useInstalledApps({ enabled = true }: { enabled?: boolean } = {})
     enabled,
     defaultErrorHandler: false,
   });
-  const installations = data?.app_installations ?? NO_INSTALLATIONS;
+  const installations = useMemo(
+    () => data?.app_installations.filter(isManagedInApps) ?? NO_INSTALLATIONS,
+    [data?.app_installations],
+  );
   const installedIds = useMemo(
     () => installations.map((installation) => installation.id),
     [installations],
@@ -105,6 +111,10 @@ export function useInstalledApps({ enabled = true }: { enabled?: boolean } = {})
 
   return {
     installations,
+    hasMarketplace: data?.meta?.marketplace === true,
+    marketplaceId: data?.app_installations.find(
+      (item) => item.provider?.placement === 'marketplace',
+    )?.id,
     isLoading,
     isSuccess,
     error,

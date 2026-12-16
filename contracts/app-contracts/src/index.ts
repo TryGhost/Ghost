@@ -89,6 +89,7 @@ export type {
   AppPlace,
   BridgeErrorCode,
   ConnectMessage,
+  DiscoveredApp,
   FetchMethod,
   FetchRequest,
   FetchResponse,

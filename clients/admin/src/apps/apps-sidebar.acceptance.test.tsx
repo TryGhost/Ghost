@@ -118,7 +118,7 @@ describe('Apps in the sidebar', () => {
 
   it('groups the sidebar under eyebrows, with Browse under Apps until something is installed', async () => {
     fakeTags([]);
-    fakeInstallations();
+    fakeInstallations([], true);
     await renderAdminApp('/tags', { labs });
 
     await expect.element(appsScreen.eyebrow('Content')).toBeVisible();
@@ -127,12 +127,14 @@ describe('Apps in the sidebar', () => {
     await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
     expect(listedApps()).toEqual([]);
 
+    fakeAdminEndpoint('POST', '/apps/providers/marketplace/', () => ({ app_installations: [] }));
     await appsScreen.sidebarBrowse().click();
     await expect.poll(currentRoute).toBe('/apps/browse');
   });
 
   it('marks Browse as the current page while it’s open', async () => {
-    fakeInstallations();
+    fakeInstallations([], true);
+    fakeAdminEndpoint('POST', '/apps/providers/marketplace/', () => ({ app_installations: [] }));
     await renderAdminApp('/apps/browse', { labs });
 
     await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
@@ -140,7 +142,8 @@ describe('Apps in the sidebar', () => {
   });
 
   it('marks Apps as the current page on Browse once an app is installed', async () => {
-    fakeInstallations([app(1)]);
+    fakeInstallations([app(1)], true);
+    fakeAdminEndpoint('POST', '/apps/providers/marketplace/', () => ({ app_installations: [] }));
     await renderAdminApp('/apps/browse', { labs });
 
     await expect.element(appsScreen.sidebarLink()).toHaveAttribute('aria-current', 'page');
@@ -149,7 +152,7 @@ describe('Apps in the sidebar', () => {
 
   it('drops Browse from the sidebar once an app is installed', async () => {
     fakeTags([]);
-    fakeInstallations([app(1)]);
+    fakeInstallations([app(1)], true);
     await renderAdminApp('/tags', { labs });
 
     await expect.poll(listedApps).toEqual(['App 1']);
@@ -157,7 +160,7 @@ describe('Apps in the sidebar', () => {
   });
 
   it('brings Browse back once the last app is uninstalled', async () => {
-    const installations = fakeInstallations([app(1)]);
+    const installations = fakeInstallations([app(1)], true);
     fakeAdminEndpoint('DELETE', '/apps/installations/installation-1/', () => {
       installations.set([]);
       return new Response(null, { status: 204 });

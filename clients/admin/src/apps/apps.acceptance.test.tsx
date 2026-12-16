@@ -161,35 +161,70 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.sidebarLink()).not.toBeInTheDocument();
   });
 
-  it('leads from the empty state to Browse until something is installed', async () => {
+  it('hides Browse without a configured Marketplace', async () => {
     await renderAdminApp('/apps', { labs });
-
     await expect.element(appsScreen.emptyState()).toBeVisible();
-    await expect(appsScreen.browseAppsLink()).toHaveCount(1);
-
-    await appsScreen.browseAppsLink().click();
-    await expect.poll(currentRoute).toBe('/apps/browse');
-    // Browse lists no apps until it's settled how they get there.
-    await expect.element(appsScreen.browseEmptyState()).toBeVisible();
-
-    await appsScreen.browseBreadcrumb().click();
-    await expect.poll(currentRoute).toBe('/apps');
-    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect.element(appsScreen.browseAppsLink()).not.toBeInTheDocument();
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
   });
 
-  it('links from the installed apps to Browse, whose breadcrumb leads back', async () => {
-    fakeInstallations([installation()]);
+  const marketplace = installation({
+    provider: { placement: 'marketplace', management: 'hidden' },
+    app_id: 'org.ghost.marketplace',
+    manifest: manifest({
+      id: 'org.ghost.marketplace',
+      name: 'Marketplace',
+      scopes: ['app:browse'],
+    }),
+  });
 
+  it('provisions the configured Marketplace and opens its sandbox without attribution', async () => {
+    const installed = fakeInstallations([], true);
+    const provision = fakeAdminEndpoint('POST', '/apps/providers/marketplace/', () => {
+      installed.set([marketplace]);
+      return { app_installations: [marketplace] };
+    });
+    await fakeAppPage(marketplace);
     await renderAdminApp('/apps', { labs });
-    await expect(appsScreen.rows()).toHaveCount(1);
-
     await appsScreen.browseAppsLink().click();
-    await expect.poll(currentRoute).toBe('/apps/browse');
-    await expect.element(appsScreen.browsePage()).toBeVisible();
+    await expect.element(appsScreen.frame()).toBeVisible();
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
+    await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarApp('Marketplace')).not.toBeInTheDocument();
+    expect(provision.requests).toHaveLength(1);
+    expect(provision.requests[0].body).toEqual({ app_installations: [{}] });
+    await expect.element(appsScreen.footer()).not.toBeInTheDocument();
+  });
 
-    await appsScreen.browseBreadcrumb().click();
-    await expect.poll(currentRoute).toBe('/apps');
-    await expect(appsScreen.rows()).toHaveCount(1);
+  it('preserves the development warning on a provider page', async () => {
+    const dev = { ...marketplace, manifest: manifest({ development: true }) };
+    fakeInstallations([dev], true);
+    await fakeAppPage(dev);
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.footerDevelopmentBadge()).toBeVisible();
+    await expect.element(appsScreen.footer()).not.toMatchTextContent('Example Audio');
+  });
+
+  it('keeps Browse but omits Marketplace from Apps and the sidebar', async () => {
+    fakeInstallations([marketplace], true);
+    await renderAdminApp('/apps', { labs });
+    await expect.element(appsScreen.browseAppsLink()).toBeVisible();
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
+    await expect.element(appsScreen.sidebarApp('Marketplace')).not.toBeInTheDocument();
+    await expect.element(appsScreen.rows()).not.toBeInTheDocument();
+  });
+
+  it('links a missing app to its listing in the configured Marketplace', async () => {
+    fakeInstallations([marketplace], true);
+    fakeAdminEndpoint('POST', '/apps/providers/marketplace/', () => ({
+      app_installations: [marketplace],
+    }));
+    await fakeAppPage(marketplace);
+    await renderAdminApp('/apps/open/org.ghost.missing', { labs });
+    await page.getByRole('link', { name: 'View in Marketplace' }).click();
+    await expect.poll(currentRoute).toBe(APP_ROUTE + '/#/org.ghost.missing');
+    await expect.element(appsScreen.frame()).toBeVisible();
   });
 
   it('hides Browse without the apps flag', async () => {
@@ -1800,15 +1835,111 @@ describe('Managing apps', () => {
       expect(
         refusal(await callHostRaw(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } })),
       ).toMatch(/blocked: .*app:request_install/);
-      expect(await canOpen(caller.app_id)).toBe(false);
-      expect(await canOpen(unrelated.app_id)).toBe(false);
-      expect(await canOpen('com.example.missing')).toBe(false);
+      expect(await canOpen(caller.app_id)).toBeNull();
+      expect(await canOpen(unrelated.app_id)).toBeNull();
+      expect(await canOpen('com.example.missing')).toBeNull();
       expect(await canOpen(sibling.app_id)).toBe(true);
       installed.set([caller, { ...sibling, status: 'suspended' }, unrelated]);
       expect(await canOpen(sibling.app_id)).toBe(true);
       installed.set([caller, { ...sibling, status: 'uninstalled' }, unrelated]);
-      expect(await canOpen(sibling.app_id)).toBe(false);
+      expect(await canOpen(sibling.app_id)).toBeNull();
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'browseApps'))).toMatch(/^blocked:/);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'readApp', sibling.app_id))).toMatch(
+        /^blocked:/,
+      );
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', caller.app_id))).toEqual({
+        app_id: caller.app_id,
+        name: caller.manifest.name,
+        icon: caller.manifest.icon,
+        status: 'active',
+      });
       expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
+    it('allows a hidden Marketplace to browse other apps and read its own record', async () => {
+      const other = installation({ id: 'other' });
+      fakeInstallations([marketplace, other], true);
+      await fakeAppPage(marketplace, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      expect(answer(await callHostRaw(APP_ORIGIN, 'browseApps'))).toEqual([
+        {
+          app_id: other.app_id,
+          name: other.manifest.name,
+          icon: other.manifest.icon,
+          status: other.status,
+        },
+      ]);
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', marketplace.app_id))).toEqual({
+        app_id: marketplace.app_id,
+        name: 'Marketplace',
+        icon: marketplace.manifest.icon,
+        status: 'active',
+      });
+    });
+
+    it('treats a hidden Marketplace like a missing app when opened by ID', async () => {
+      fakeInstallations([marketplace], true);
+      await renderAdminApp(`/apps/open/${marketplace.app_id}`, { labs });
+      await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
+      await expect.element(appsScreen.frame()).not.toBeInTheDocument();
+    });
+
+    it('allows browse without read and returns public fields of current installations only', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:browse'] }) });
+      const other = installation({
+        id: 'private',
+        app_id: 'org.ghost.private',
+        manifest: manifest({ name: 'Private', identity_key: differentKey }),
+        status: 'suspended',
+      });
+      const removed = installation({ id: 'old', app_id: 'org.ghost.old', status: 'uninstalled' });
+      fakeInstallations([caller, other, removed]);
+      await fakeAppPage(caller, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      expect(answer(await callHostRaw(APP_ORIGIN, 'browseApps'))).toEqual([
+        {
+          app_id: caller.app_id,
+          name: caller.manifest.name,
+          icon: caller.manifest.icon,
+          status: 'active',
+        },
+        {
+          app_id: other.app_id,
+          name: other.manifest.name,
+          icon: other.manifest.icon,
+          status: 'suspended',
+        },
+      ]);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'readApp', other.app_id))).toMatch(/^blocked:/);
+      expect(await canOpen(other.app_id)).toBeNull();
+    });
+
+    it('omits unavailable apps even for a caller with both discovery grants', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:browse', 'app:read'] }) });
+      const privateApp = installation({ id: 'other', app_id: 'org.ghost.other' });
+      const hidden = { ...privateApp, provider: { placement: 'network', management: 'hidden' } };
+      const omitted = [
+        hidden,
+        { ...privateApp, status: 'disabled' },
+        { ...privateApp, status: 'blocked' },
+      ];
+      let unavailable = omitted[0];
+      fakeAdminEndpoint('GET', '/apps/installations/', () => ({
+        app_installations: [caller, unavailable],
+      }));
+      await fakeAppPage(caller, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      for (const app of omitted) {
+        unavailable = app;
+        expect(answer(await callHostRaw(APP_ORIGIN, 'browseApps'))).toHaveLength(1);
+        expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', privateApp.app_id))).toBeNull();
+        expect(await canOpen(privateApp.app_id)).toBe(false);
+      }
     });
 
     it('opens the native review with the whole URL and leaves approval to the publisher', async () => {
@@ -1842,7 +1973,7 @@ describe('Managing apps', () => {
     });
 
     it('checks one app across signers and rechecks the caller’s grant on every lookup', async () => {
-      const caller = installation({ manifest: manifest({ scopes: ['app:read_installed'] }) });
+      const caller = installation({ manifest: manifest({ scopes: ['app:read'] }) });
       const installed = fakeInstallations([caller]);
       const { sessionsApi } = await fakeAppPage(caller, { kind: 'raw' });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -1866,18 +1997,27 @@ describe('Managing apps', () => {
       });
       installed.set([caller, other]);
       expect(await canOpen(other.app_id)).toBe(true);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'browseApps'))).toMatch(/^blocked:/);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'readApp', '*'))).toMatch(/^invalid_argument:/);
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', 'org.ghost.missing'))).toBeNull();
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', other.app_id))).toEqual({
+        app_id: other.app_id,
+        name: other.manifest.name,
+        icon: other.manifest.icon,
+        status: 'suspended',
+      });
       const changed = installation({ session_revision: 1 });
       installed.set([changed, other]);
       sessionsApi.set(changed);
       void canOpen(other.app_id).catch(() => {});
       await expect.poll(() => sessionsApi.requests.length).toBe(2);
       await expect.element(appsScreen.frame()).toBeVisible();
-      expect(await canOpen(other.app_id)).toBe(false);
+      expect(await canOpen(other.app_id)).toBeNull();
     });
 
     it('refuses discovery and review when the installation response is malformed', async () => {
       const caller = installation({
-        manifest: manifest({ scopes: ['app:read_installed', 'app:request_install'] }),
+        manifest: manifest({ scopes: ['app:read', 'app:request_install'] }),
       });
       const installed = fakeInstallations([caller]);
       await fakeAppPage(caller, { kind: 'raw' });
@@ -2840,6 +2980,13 @@ describe('Managing apps', () => {
     } finally {
       document.removeEventListener('click', observeActivation);
     }
+  });
+
+  it('treats a hidden provider details URL as missing', async () => {
+    fakeDetails(marketplace);
+    await renderAdminApp(DETAILS_ROUTE, { labs });
+    await expect.element(page.getByText('Page not found')).toBeVisible();
+    await expect.element(appsScreen.details()).not.toBeInTheDocument();
   });
 
   it('shows who made the app, where it runs, who installed it, and its history', async () => {

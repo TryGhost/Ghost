@@ -30,6 +30,7 @@ import { Link, useNavigate, useParams } from '@tryghost/admin-x-framework';
 import {
   type AppInstallation,
   type AppInstallationHistoryEntry,
+  isManagedInApps,
   useReadAppInstallation,
 } from '@tryghost/admin-x-framework/api/app-installations';
 import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
@@ -307,16 +308,18 @@ const Actions: React.FC<ActionsProps> = ({ installation, onUninstall }) => {
                   pinned={pins.isPinned(installation.id)}
                   onPinnedChange={(pinned) => pins.setPinned(installation.id, pinned)}
                 />
-                <DropdownMenuSeparator />
+                {!installation.provider && <DropdownMenuSeparator />}
               </>
             )}
-            <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onSelect={onUninstall}
-            >
-              <LucideIcon.Trash />
-              Uninstall
-            </DropdownMenuItem>
+            {!installation.provider && (
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={onUninstall}
+              >
+                <LucideIcon.Trash />
+                Uninstall
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         {installation.status === 'active' && (
@@ -352,7 +355,7 @@ export const AppDetails: React.FC = () => {
   });
   const installation = data?.app_installations[0];
 
-  if (isInstallationNotFound(error)) {
+  if (isInstallationNotFound(error) || (installation && !isManagedInApps(installation))) {
     return <NotFound />;
   }
 

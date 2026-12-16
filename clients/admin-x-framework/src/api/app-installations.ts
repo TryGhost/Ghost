@@ -9,6 +9,8 @@ export type AppInstallationStatus = 'active' | 'suspended' | 'uninstalled';
 
 /** One site's approval of one app, with the manifest it was approved with. */
 export interface AppInstallation {
+  /** A placement supplied by the site operator, never by the manifest. */
+  provider?: { placement: 'marketplace'; management: 'hidden' };
   id: string;
   app_id: string;
   status: AppInstallationStatus;
@@ -28,6 +30,11 @@ export interface AppInstallation {
   updated_at: string | null;
   /** Newest first. Only included when read with `include=history`. */
   history?: AppInstallationHistoryEntry[];
+}
+
+// Hidden providers still have installation records for session checks.
+export function isManagedInApps(installation: AppInstallation): boolean {
+  return installation.provider?.management !== 'hidden';
 }
 
 /**
@@ -93,6 +100,7 @@ export type ApprovalPreview = AppInstallationPreview & {
 
 export interface AppInstallationsResponseType {
   app_installations: AppInstallation[];
+  meta?: { marketplace?: boolean };
 }
 
 /**
@@ -184,6 +192,14 @@ const changedDataTypes = { dataType: [dataType, 'ActionsResponseType'] };
 export const useBrowseAppInstallations = createQuery<AppInstallationsResponseType>({
   dataType,
   path: '/apps/installations/',
+});
+
+export const useProvisionMarketplace = createMutation<AppInstallationsResponseType, 'marketplace'>({
+  method: 'POST',
+  path: (placement) => `/apps/providers/${placement}/`,
+  body: () => ({ app_installations: [{}] }),
+  invalidateQueries: { dataType },
+  retry: false,
 });
 
 /**

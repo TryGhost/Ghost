@@ -325,7 +325,7 @@ is the surface's, and answers with a `ghost-app:connect` carrying the port and
 the names of the calls it exports. The ID lets Admin tell whether a hello comes
 from a document it already connected or from a new document. Over the port,
 each side exposes named calls: `HostExports` are what an app may call on Admin
-(`fetch`, `titleChanged`, `pathChanged`, `open`, `canOpen`, `overlayShown`,
+(`fetch`, `titleChanged`, `pathChanged`, `open`, `canOpen`, `browseApps`, `readApp`, `overlayShown`,
 `overlayHidden`), and `AppExports` what Admin calls on the app (`start`,
 `themeChanged`, `pathChanged`, `layoutChanged`, `overlayDismissed`).
 
@@ -340,9 +340,11 @@ publisher's install review needs `app:request_install`.
 
 `canOpen({ app: { id } })` checks one manifest ID without navigating. It returns
 `true` for another active or suspended app with the caller's pinned identity
-key. With `app:read_installed`, it can also confirm an app with a different
-signer or the caller itself. Missing and hidden apps both return `false`.
-Neither scope grants Admin API routes.
+key and otherwise returns `null` unless the caller has `app:read`. With that
+scope it checks any app, returning `false` for missing or unavailable apps.
+`readApp` returns the caller's own record or, with `app:read`, another app by ID.
+`browseApps` separately requires `app:browse`. Both project only the public app
+ID, name, icon and status. These scopes grant no Admin API routes.
 
 The bridge's rules that have no dependencies live in `src/bridge/rules.ts`, and
 the root entry point exports them as well:

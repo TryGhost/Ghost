@@ -611,6 +611,12 @@ async function initBackgroundServices({ config }) {
     return;
   }
 
+  // A slow or unreachable Marketplace must not delay background jobs. First use can
+  // retry, and concurrent boots share the same unique installation constraint.
+  void runIsolated(() =>
+    require('./server/services/app-installations').default.service.provisionMarketplaceInBackground(),
+  );
+
   const jobsService = require('./server/services/jobs-service').getInstance();
 
   // Resume any newsletter sends interrupted by a prior container shutdown.

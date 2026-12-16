@@ -1,6 +1,7 @@
 import type {
   AppPermissionKey,
   AppPlace,
+  DiscoveredApp,
   OverlayTint,
   Place,
   StartContext,
@@ -9,7 +10,7 @@ import type {
 
 import type { GhostAppError } from './errors.ts';
 
-export type { AppPermissionKey, AppPlace, OverlayTint, Place, StartContext, Theme };
+export type { AppPermissionKey, AppPlace, DiscoveredApp, OverlayTint, Place, StartContext, Theme };
 
 // The context is read-only: the SDK hands out frozen copies, so no part of a page can change
 // what every other part reads.
@@ -151,9 +152,15 @@ export interface Ghost {
   open(place: Place): Promise<void>;
   /**
    * Checks whether a specific app is installed, including a suspended app Admin can recheck.
-   * Without `app:read_installed`, only other apps with your pinned identity key return true.
+   * Without `app:read`, a known sibling returns true and other cases return null.
    */
-  canOpen(place: AppPlace): Promise<boolean>;
+  canOpen(place: AppPlace): Promise<boolean | null>;
+  readonly apps: {
+    /** List visible installations with `app:browse`. */
+    browse(): Promise<readonly DiscoveredApp[]>;
+    /** Read your own record or use `app:read` to look up another app by manifest ID. */
+    read(options: { id: string }): Promise<DiscoveredApp | null>;
+  };
   /** Where dialogs and sheets render to cover all of Admin. Pass it to `ShadeApp`. */
   readonly overlay: GhostOverlay;
 }

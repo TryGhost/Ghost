@@ -241,6 +241,230 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
     await models.Base.knex('actions').where('resource_type', 'app_installation').del();
   });
 
+  describe('POST /apps/providers/marketplace/', function () {
+    const configure = (overrides = {}) =>
+      configUtils.set('apps:providerApps:marketplace', {
+        manifestUrl: MANIFEST_URL,
+        appId: 'com.example.podcast',
+        publicKey: keys.identity.publicJwk.x,
+        ...overrides,
+      });
+    const provision = (status = 200) =>
+      agent.post('apps/providers/marketplace/').expectStatus(status);
+
+    it('never accepts a provider from the browser on an unconfigured site', async function () {
+      const { body } = await agent.get('apps/installations/').expectStatus(200);
+      assert.equal(body.meta, undefined);
+      await agent
+        .post('apps/providers/marketplace/')
+        .body({ app_installations: [{ manifest_url: MANIFEST_URL }] })
+        .expectStatus(404);
+      assert.deepEqual(await service().browse(), []);
+    });
+
+    it('concurrent requests install one verified provider with history and no staff approval', async function () {
+      configure();
+      const { body: initial } = await agent.get('apps/installations/').expectStatus(200);
+      assert.deepEqual(initial.meta, { marketplace: true });
+      assert.deepEqual(initial.app_installations, []);
+      serve(manifest({ scopes: ['app:browse', 'app:request_install'] })).persist();
+      const [a, b] = await Promise.all([provision(), provision()]);
+      const provider = { placement: 'marketplace', management: 'hidden' };
+      const installation = a.body.app_installations[0];
+      assert.deepEqual(installation.provider, provider);
+      assert.deepEqual(b.body, a.body);
+      const { body } = await agent.get('apps/installations/').expectStatus(200);
+      assert.deepEqual(body.app_installations, [installation]);
+      const { body: details } = await agent
+        .get(`apps/installations/${installation.id}/`)
+        .expectStatus(200);
+      assert.deepEqual(details.app_installations, [installation]);
+      assert.equal((await manifestRows()).length, 1);
+      const history = await service().read(installation.id, { withHistory: true });
+      assert.equal(history.history?.[0].event, 'installed');
+      assert.equal(history.history?.[0].actor, null);
+      await agent.delete(`apps/installations/${installation.id}/`).expectStatus(403);
+      await agent
+        .put(`apps/installations/${installation.id}/`)
+        .body({
+          app_installations: [
+            {
+              manifest_url: 'https://other.example.com/ghost-app.json',
+              revision: 0,
+              digest: 'unused',
+            },
+          ],
+        })
+        .expectStatus(403);
+    });
+
+    it('applies the operator config only on sites with app tokens enabled', async function () {
+      await service().provisionMarketplaceInBackground();
+      configure();
+      const available = sinon.stub(appTokens(), 'availability');
+      for (const reason of ['legacy_engine', 'needs_restart']) {
+        available.returns(reason);
+        await service().provisionMarketplaceInBackground();
+        assert.equal(service().hasMarketplace, false);
+        assert.deepEqual(await service().browse(), []);
+      }
+    });
+
+    it('allows the first Browse to finish while another replica is waiting for its manifest', async function () {
+      configure();
+      const requested = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const app = manifest({ scopes: ['app:browse'] });
+      nock(MANIFEST_HOST)
+        .get(MANIFEST_PATH)
+        .reply(async () => {
+          requested.resolve();
+          await release.promise;
+          return [200, await signed(app)];
+        });
+      serve(app);
+      const boot = service().provisionMarketplaceInBackground();
+      try {
+        await requested.promise;
+        const { body } = await provision();
+        assert.equal(body.app_installations[0].provider.placement, 'marketplace');
+      } finally {
+        release.resolve();
+        await boot;
+      }
+      assert.equal((await service().browse()).length, 1);
+      assert.equal((await manifestRows()).length, 1);
+      assert.deepEqual(await actions(), []);
+    });
+
+    it('does not retire the current provider or grant access from a replica with a different pin', async function () {
+      configure();
+      serve(manifest({ scopes: ['app:browse'] }));
+      await service().provisionMarketplaceInBackground();
+      const [installed] = await service().browse();
+      configure({ publicKey: (await generateTestAppKeys()).identity.publicJwk.x });
+      await assert.rejects(service().provisionMarketplaceInBackground(), {
+        code: 'APP_ALREADY_INSTALLED',
+      });
+      assert.equal(await service().readAccess(installed.id), null);
+      await start(installed.id, 404);
+      configure();
+      assert.deepEqual(await service().browse(), [installed]);
+      assert.deepEqual((await service().readAccess(installed.id))?.scopes, ['app:browse']);
+      assert.equal((await manifestRows()).length, 1);
+    });
+
+    it('isolates a provider with unsupported scopes after a rollback without dropping its grants', async function () {
+      const other = await install({ id: 'com.example.other' });
+      configure();
+      serve(manifest({ scopes: ['app:browse'] }));
+      const { body } = await provision();
+      const provider = body.app_installations[0];
+      const stored = JSON.stringify({
+        ...provider.manifest,
+        scopes: ['app:browse', 'future:read'],
+      });
+      const manifests = () =>
+        models.Base.knex('app_installation_manifests').where({ installation_id: provider.id });
+      await manifests().update({ manifest: stored });
+
+      const { body: list } = await agent.get('apps/installations/').expectStatus(200);
+      assert.deepEqual(
+        list.app_installations.map(({ id }: { id: string }) => id),
+        [other.id],
+      );
+      assert.equal(await service().readAccess(provider.id), null);
+      await start(provider.id, 404);
+      await provision(409);
+      assert.equal((await manifests().first()).manifest, stored);
+      assert.equal((await manifestRows()).length, 2);
+    });
+
+    it('reserves the provider ID for both review and manual confirmation', async function () {
+      serve(manifest()).persist();
+      const { digest } = await service().preview(MANIFEST_URL);
+      configure();
+      await preview(MANIFEST_URL, 403);
+      await agent
+        .post('apps/installations/')
+        .body({ app_installations: [{ manifest_url: MANIFEST_URL, digest }] })
+        .expectStatus(403);
+      assert.deepEqual(await service().browse(), []);
+    });
+
+    it('never promotes or removes a conflicting manual installation', async function () {
+      const manual = await install();
+      configure({ publicKey: (await generateTestAppKeys()).identity.publicJwk.x });
+      await provision(409);
+      const { body } = await agent.get('apps/installations/').expectStatus(200);
+      assert.equal(body.app_installations[0].id, manual.id);
+      assert.equal(body.app_installations[0].provider, undefined);
+      assert.equal((await manifestRows()).length, 1);
+    });
+
+    it('requires both the configured app ID and the signing key', async function () {
+      serve(manifest()).persist();
+      configure({ appId: 'com.example.different' });
+      await provision(422);
+      configure({ publicKey: (await generateTestAppKeys()).identity.publicJwk.x });
+      await provision(422);
+      assert.deepEqual(await service().browse(), []);
+    });
+
+    it('refuses an app that fails the backend challenge', async function () {
+      configure();
+      serve(manifest(), MANIFEST_URL, { backend: (await generateTestAppKeys()).backend });
+      await provision(422);
+      assert.deepEqual(await service().browse(), []);
+    });
+
+    it('refuses scope changes from a replacement signer', async function () {
+      configure();
+      serve(manifest());
+      const { body } = await provision();
+      const installation = body.app_installations[0];
+      const { identity } = await generateTestAppKeys();
+      serve(manifest({ identity_key: identity.publicJwk, scopes: ['app:browse'] }), MANIFEST_URL, {
+        identity,
+      });
+      await start(installation.id, 409);
+      assert.deepEqual((await service().read(installation.id)).manifest.scopes, []);
+      assert.equal((await manifestRows()).length, 1);
+    });
+
+    it('automatically applies signed changes, then denies sessions and calls once config is removed', async function () {
+      const info = sinon.stub(logging, 'info');
+      configure({ management: 'hidden' });
+      serve(manifest());
+      const { body } = await provision();
+      const installed = body.app_installations[0];
+      serve(manifest({ scopes: ['app:browse'] }));
+      const { body: opened } = await start(installed.id);
+      const session = opened.app_sessions[0];
+      assert.ok(session.token);
+      assert.equal(session.installation.provider.placement, 'marketplace');
+      assert.deepEqual(session.installation.manifest.scopes, ['app:browse']);
+      const updated = await service().read(installed.id, { withHistory: true });
+      assert.equal(updated.history?.[0].event, 'updated');
+      assert.equal(updated.history?.[0].actor, null);
+      sinon.assert.calledWithExactly(
+        info,
+        '[Apps] Automatically approved Marketplace com.example.podcast revision 0 with scopes none',
+      );
+      sinon.assert.calledWithExactly(
+        info,
+        '[Apps] Automatically approved Marketplace com.example.podcast revision 1 with scopes app:browse',
+      );
+      assert.deepEqual((await service().readAccess(installed.id))?.scopes, ['app:browse']);
+
+      configUtils.set('apps:providerApps:marketplace', false);
+      await provision(404);
+      assert.deepEqual(await service().browse(), []);
+      assert.equal(await service().readAccess(installed.id), null);
+      await start(installed.id, 404);
+    });
+  });
+
   describe('installing', function () {
     it('stores the validated manifest, with its URLs resolved', async function () {
       const installation = await install();

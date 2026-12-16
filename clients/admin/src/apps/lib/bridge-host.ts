@@ -20,6 +20,8 @@ import {
   AppPathSchema,
   TitleSchema,
 } from '@tryghost/app-contracts/bridge';
+import { AppManifestSchema } from '@tryghost/app-contracts/manifest';
+import { type CheckedSession, discover } from './session-apps';
 import { BridgeError, parseFromFrame, sessionEnded } from './bridge-error';
 import type { AdminApiFetch } from './bridge-fetch';
 
@@ -35,7 +37,7 @@ export interface AppFrameHandlers {
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
   open(place: Place): boolean;
   /** Rechecks the caller's grant before a lookup or install review. */
-  checkSession(signal: AbortSignal): Promise<{ canOpenApp(id: string): boolean }>;
+  checkSession(signal: AbortSignal): Promise<CheckedSession>;
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
   /** Hides the overlay frame and Admin's tint. */
@@ -210,8 +212,37 @@ export function bindAppFrame({
       }),
       canOpen: guarded(async (place: unknown) => {
         const { app } = parseFromFrame(AppPlaceSchema, place);
-        const session = await handlers.checkSession(ended);
-        return session.canOpenApp(app.id);
+        const { caller, installations } = await handlers.checkSession(ended);
+        const target = installations.find((item) => item.app_id === app.id);
+        if (scopes.includes('app:read')) {
+          return !!target;
+        }
+        // Only a positive match on the pinned key is public to a sibling. A missing
+        // app and an app from a different signer must give the same answer.
+        return target &&
+          target.id !== caller.id &&
+          target.manifest.identity_key.x === caller.manifest.identity_key.x
+          ? true
+          : null;
+      }),
+      browseApps: guarded(async () => {
+        if (!scopes.includes('app:browse')) {
+          throw new BridgeError('blocked', 'Listing apps requires app:browse');
+        }
+        const { installations } = await handlers.checkSession(ended);
+        return installations.map(discover);
+      }),
+      readApp: guarded(async (id: unknown) => {
+        const appId = parseFromFrame(AppManifestSchema.shape.id, id);
+        const { caller, installations } = await handlers.checkSession(ended);
+        if (caller.app_id === appId) {
+          return discover(caller);
+        }
+        if (!scopes.includes('app:read')) {
+          throw new BridgeError('blocked', 'Reading another app requires app:read');
+        }
+        const target = installations.find((item) => item.app_id === appId);
+        return target ? discover(target) : null;
       }),
       overlayShown: guarded((options: unknown) => {
         if (!handlers.overlayShown(parseFromFrame(OverlayOptionsSchema, options))) {

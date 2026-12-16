@@ -95,6 +95,11 @@ export class AppSessionTokens {
     this.logging = logging;
   }
 
+  /** Better Auth only registers its app provider when the apps flag was on at boot. */
+  get available(): boolean {
+    return this.appTokens.availability() === 'ready';
+  }
+
   /**
    * The staff session an app session's tokens are bound to. Throws unless this site can issue
    * app tokens and the request is a verified staff session of a user who may open apps.

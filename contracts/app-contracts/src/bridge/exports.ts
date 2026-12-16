@@ -10,6 +10,14 @@ export const parsePlace = (value: unknown) => PlaceSchema.parse(value);
 /** A named destination in Admin. */
 export type Place = ReturnType<typeof parsePlace>;
 
+// The public manifest ID is stable across sites. The installation ID stays in Admin.
+export type DiscoveredApp = {
+  readonly app_id: string;
+  readonly name: string;
+  readonly icon: Readonly<{ name: string } | { url: string }>;
+  readonly status: 'active' | 'suspended';
+};
+
 /** An app destination, the only kind of place Admin can check before opening. */
 export type AppPlace = Extract<Place, { app: unknown }>;
 
@@ -50,8 +58,10 @@ export interface HostExports {
   pathChanged(path: string, move: PathMove): Promise<string>;
   /** Sends the publisher to a named place in Admin. */
   open(place: Place): Promise<void>;
-  /** Checks one app ID. A missing app and one the caller can't see both return false. */
-  canOpen(place: AppPlace): Promise<boolean>;
+  /** Checks one destination. Null means the caller cannot learn the answer. */
+  canOpen(place: AppPlace): Promise<boolean | null>;
+  browseApps(): Promise<DiscoveredApp[]>;
+  readApp(id: string): Promise<DiscoveredApp | null>;
   /**
    * Shows the overlay frame over Admin with this tint, or changes the tint of the one shown.
    * Refused as `rejected` unless the app is started.

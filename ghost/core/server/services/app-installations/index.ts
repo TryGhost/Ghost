@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import errors from '@tryghost/errors';
+import { isValidAppId } from '@tryghost/app-contracts/manifest';
 import ghostVersion from '@tryghost/version';
 import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 import config from '../../../shared/config';
+import { marketplace } from '../../../shared/config/schema/apps';
 import urlUtils from '../../../shared/url-utils';
 import { ActionLog } from '../../lib/action-log/action-log';
 import { recordAppInstallationChanges } from '../../lib/action-log/app-installations';
@@ -46,7 +48,21 @@ function shown(entry: unknown): string {
   return JSON.stringify(entry);
 }
 
+// Revalidate at the trust boundary. The config loader can fall back to raw values
+// in lenient environments. The manifest loader performs the full URL checks.
+const MarketplaceConfig = marketplace
+  .refine((value) => isValidAppId(value.appId))
+  .transform((value) => ({
+    ...value,
+    manifestUrl: new URL(value.manifestUrl).href,
+  }));
+
 const AppsConfig = z.object({
+  providerApps: z
+    .object({
+      marketplace: MarketplaceConfig.or(z.literal(false).transform(() => undefined)).optional(),
+    })
+    .optional(),
   localhostAlias: z.string().min(1).nullable().default(null),
   trustedOrigins: z
     .unknown()
@@ -110,6 +126,7 @@ export default defineService(
 
     return new AppInstallationsService({
       knex,
+      getMarketplace: () => appsConfig().providerApps?.marketplace,
       // Each change is logged as a staff action inside the command that made it.
       onAppInstallationUpdated: recordAppInstallationChanges(new ActionLog()),
       loadManifest: createManifestLoader({ fetchFromApp, logging, getManifestRules }),

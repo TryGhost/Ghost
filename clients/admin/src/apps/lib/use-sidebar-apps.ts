@@ -68,7 +68,9 @@ export function useSidebarApps(): SidebarApps {
   const { data: currentUser } = useCurrentUser();
   const visibleToUser = canSeeApps(currentUser, enabled);
   // Any failure just hides the section.
-  const { installations, pins } = useInstalledApps({ enabled: visibleToUser });
+  const { installations, pins, hasMarketplace, marketplaceId } = useInstalledApps({
+    enabled: visibleToUser,
+  });
   const { pathname, search } = useLocation();
 
   const onAppsPage = /^\/apps\/?$/.test(pathname);
@@ -82,9 +84,9 @@ export function useSidebarApps(): SidebarApps {
     : [...pinned, ...unpinned.filter((installation) => installation.id === openId)];
 
   const visible = visibleToUser && pins.isLoaded;
-  const onBrowsePage = isBrowsePage(pathname);
+  const onBrowsePage = isBrowsePage(pathname) || (openId !== undefined && openId === marketplaceId);
   const browse =
-    visible && installations.length === 0
+    visible && hasMarketplace && installations.length === 0
       ? { to: BROWSE_ROUTE, isActive: onBrowsePage }
       : undefined;
   return {

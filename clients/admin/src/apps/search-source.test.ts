@@ -26,6 +26,16 @@ describe('appsSearchItems', () => {
     ]);
   });
 
+  it('excludes the configured Marketplace from app search results', () => {
+    const marketplace: AppInstallation = {
+      ...installation('provider', 'Marketplace'),
+      provider: { placement: 'marketplace', management: 'hidden' },
+    };
+    expect(appsSearchItems(admin, true, [marketplace, podcast])).toEqual(
+      appsSearchItems(admin, true, [podcast]),
+    );
+  });
+
   it('opens a suspended app’s page too', () => {
     expect(appsSearchItems(admin, true, [newsletter])[0]).toMatchObject({
       to: '/apps/installation-2',

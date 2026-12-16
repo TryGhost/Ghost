@@ -1,0 +1,24 @@
+import type { AppManifest } from '@tryghost/app-contracts/manifest';
+import { z } from 'zod';
+
+export type MarketplaceConfig = {
+  appId: string;
+  manifestUrl: string;
+  publicKey: string;
+};
+
+export const MarketplaceProvider = z.object({
+  placement: z.literal('marketplace'),
+  management: z.literal('hidden'),
+});
+
+export function matchesMarketplace(
+  config: MarketplaceConfig | undefined,
+  manifest: AppManifest,
+): boolean {
+  return (
+    config?.appId === manifest.id &&
+    config.manifestUrl === manifest.manifest_url &&
+    config.publicKey === manifest.identity_key.x
+  );
+}

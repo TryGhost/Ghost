@@ -15,6 +15,7 @@ export type {
   AppPermissionKey,
   AppPlace,
   ConnectOptions,
+  DiscoveredApp,
   Ghost,
   GhostFetchInit,
   GhostOverlay,

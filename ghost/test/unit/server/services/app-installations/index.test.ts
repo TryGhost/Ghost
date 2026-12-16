@@ -163,7 +163,7 @@ describe('App installations composition root', function () {
     sandbox.stub(config, 'get').withArgs('env').returns('production');
     sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
 
-    assert.deepEqual(await installations.browse.query(), []);
+    assert.deepEqual(await installations.browse.query(), { installations: [], marketplace: false });
     const result = await previews.add.query({
       data: {
         app_installation_previews: [{ manifest_url: MANIFEST_URL }],
@@ -297,6 +297,17 @@ describe('App installations composition root', function () {
     sinon.assert.calledTwice(insert);
     sinon.assert.calledOnce(insertAction);
     sinon.assert.notCalled(error);
+  });
+
+  it('refuses an incomplete Marketplace pin before contacting the app', async function () {
+    const getConfig = sandbox.stub(config, 'get').callThrough();
+    getConfig.withArgs('apps').returns({
+      providerApps: {
+        marketplace: { appId: manifest.id, manifestUrl: MANIFEST_URL, management: 'hidden' },
+      },
+    });
+    await assert.rejects(root.init({ logging }), { code: 'APP_CONFIG_INVALID' });
+    sinon.assert.notCalled(request);
   });
 
   // Found at boot, rather than failing every app.

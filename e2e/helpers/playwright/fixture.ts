@@ -91,6 +91,7 @@ export interface User {
 }
 
 export interface GhostConfig {
+  [key: `apps__providerApps__${string}`]: string | undefined;
   // Any hostSettings path, spelled the way the environment does: double underscores for
   // nesting, so `hostSettings__limits__staff__max`. Open rather than enumerated, because a
   // limit is just configuration and a test wanting a new one should not also need a new

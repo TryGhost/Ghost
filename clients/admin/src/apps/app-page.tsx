@@ -43,6 +43,7 @@ import { editorReturnState } from '@/editor/api';
 import { usePageTitle } from '@/hooks/use-document-title';
 import { useThemeContext } from '@/providers/theme-context';
 import { AppCanvas } from './components/app-canvas';
+import { MissingAppActions } from './components/missing-app-actions';
 import { WithAppFooter } from './components/app-footer';
 import { AppOverlay } from './components/app-overlay';
 import { AppsGate } from './components/apps-gate';
@@ -74,7 +75,7 @@ import {
 } from './lib/app-failure';
 import { isInstallationNotFound } from './lib/not-found';
 import { reportAppsError } from './lib/report-error';
-import { SessionAppsSchema } from './lib/session-apps';
+import { SessionAppsSchema, isDiscoverable } from './lib/session-apps';
 import { appPageUrl, servedFrom } from './lib/served-from';
 
 const Centered: React.FC<{ children: React.ReactNode; testId?: string }> = ({
@@ -378,18 +379,9 @@ const AppFrame: React.FC<{
           onEnded();
           throw sessionEnded();
         }
-        const canReadInstalled = manifest.scopes.includes('app:read_installed');
-        // Ghost pins the verified identity key on install. All such keys are Ed25519
-        // with a canonical x, so compare those public bytes across approved manifests.
-        const signer = caller.manifest.identity_key.x;
         return {
-          canOpenApp: (appId) =>
-            installations.some(
-              (item) =>
-                item.app_id === appId &&
-                item.status !== 'uninstalled' &&
-                (canReadInstalled || (item.id !== id && item.manifest.identity_key.x === signer)),
-            ),
+          caller: { ...caller, status: caller.status },
+          installations: installations.filter(isDiscoverable),
         };
       },
       navigate: (next, { replace, move: appMove }) =>
@@ -704,14 +696,14 @@ const NoAppsAccess: React.FC = () => (
 );
 
 const NotInstalled: React.FC = () => {
-  const { fromApp, close } = useAppReturn();
+  const { fromApp, linkedAppId, close } = useAppReturn();
   // A linked app can disappear between resolving its ID and starting the session.
   return (
     <Centered testId="app-not-installed">
       <EmptyIndicator
         actions={
           fromApp ? (
-            <Button onClick={close}>Ignore</Button>
+            <MissingAppActions appId={linkedAppId} onIgnore={close} />
           ) : (
             <Button asChild>
               <Link to="/apps">Go to Apps</Link>
