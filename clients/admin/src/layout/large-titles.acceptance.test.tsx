@@ -7,6 +7,7 @@ import {
   fakeTags,
   renderAdminApp,
   settingsResponse,
+  settleTransitions,
   tag,
 } from '@test-utils/acceptance';
 import { sidebarScreen } from './sidebar.screen';
@@ -23,7 +24,7 @@ describe('Large list page titles (admin7Design)', () => {
     { admin7Design: false, large: false },
     { admin7Design: true, large: true },
   ])(
-    'shows the list page title large inside the frame: admin7Design $admin7Design',
+    'enables the list title treatment only inside the frame: admin7Design $admin7Design',
     async ({ admin7Design, large }) => {
       fakeTags([]);
       // The frame's top bar shows the site's numbers
@@ -100,12 +101,11 @@ describe('Large list page titles (admin7Design)', () => {
       );
     }
 
-    // Even a small scroll should complete the transition before the header sticks.
-    scroller.scrollTo({ top: 4 });
+    scroller.scrollTo({ top: 12 });
     await expect.poll(fontSize).toBe(18);
     expectStableLayout();
 
-    scroller.scrollTo({ top: 0 });
+    scroller.scrollTo({ top: 11 });
     await expect.poll(fontSize).toBe(36);
     expectStableLayout();
 
@@ -120,5 +120,33 @@ describe('Large list page titles (admin7Design)', () => {
     expect(titleStyle.fontWeight).toBe(siteStyle.fontWeight);
     await expect.poll(() => titleStyle.letterSpacing).toBe(siteStyle.letterSpacing);
     expect(Math.abs(textTop(title) - textTop(siteTitle))).toBeLessThan(1);
+  });
+
+  it('keeps the title compact at minimum padding and expands only near the top', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1280, 900);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    fakeTags(tag.many(50));
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp('/tags', { labs: { admin7Design: true } });
+    await expect.element(page.getByTestId('tags-list')).toBeVisible();
+    const title = page.getByRole('heading', { level: 1, name: 'Tags' }).element();
+    const scroller = getScrollParent(title)!;
+    const fontSize = () => getComputedStyle(title).fontSize;
+    await expect.poll(fontSize).toBe('18px');
+
+    scroller.scrollTo({ top: 200 });
+    await page.viewport(1728, 900);
+    await settleTransitions();
+    expect(scroller.scrollTop).toBeGreaterThan(12);
+    expect(fontSize()).toBe('18px');
+
+    scroller.scrollTo({ top: 0 });
+    await expect.poll(fontSize).toBe('36px');
+    await page.viewport(1280, 900);
+    await expect.poll(fontSize).toBe('18px');
+    await page.viewport(1728, 900);
+    await expect.poll(fontSize).toBe('36px');
   });
 });

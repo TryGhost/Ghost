@@ -49,7 +49,12 @@ describe('Tag detail', () => {
     const expandedSize = getComputedStyle(heading.element()).fontSize;
     await tagsScreen.link('News').click();
     await expect.element(tagDetailScreen.title()).toBeVisible();
-    expect(getComputedStyle(tagDetailScreen.title().element()).fontSize).toBe(expandedSize);
+    const detailSize = () => getComputedStyle(tagDetailScreen.title().element()).fontSize;
+    expect(detailSize()).toBe(expandedSize);
+
+    // At minimum padding only the list switches to the compact size.
+    await page.viewport(1280, 900);
+    await expect.poll(detailSize).toBe('28px');
   });
 
   it('keeps the legacy code injection accordion without auto-scroll', async () => {

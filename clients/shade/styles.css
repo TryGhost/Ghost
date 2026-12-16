@@ -269,8 +269,8 @@ html.theme-switching *::after {
 
 /* Once triggered, finish the change even if the user stops scrolling. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-large-title],
-  [data-large-title] [data-page-header='count'] {
+  [data-title-ready] [data-large-title],
+  [data-title-ready] [data-large-title] [data-page-header='count'] {
     transition-property: font-size, letter-spacing;
     transition-duration: 120ms;
     transition-timing-function: var(--ease-emphasized);

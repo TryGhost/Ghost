@@ -2,11 +2,11 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Stack } from '@/components/primitives/stack';
 import { PageHeaderLargeTitleContext } from '@/components/patterns/page-header-large-title';
 import { cn } from '@/lib/utils';
-import { usePageChrome, useScrolledPast } from './large-page-title';
+import { useListPageTitle, usePageChrome } from './large-page-title';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
-/** The list page's large title, for its header: on, and whether the page has scrolled. */
+/** The list page's large title, for its header: on, and whether to show it compact. */
 const ListPageLargeTitleState = createContext<{
   active: boolean;
   condensed: boolean;
@@ -85,7 +85,8 @@ type ListPageComponent = React.FC<ListPageProps> & {
  *    on the immediate child to vertically center empty/loading states.
  *
  * With large titles on (PageChromeProvider), PageHeader.Title shrinks when
- * scrolling starts. The header keeps its height so the list scrolls smoothly.
+ * the gutter reaches its minimum or the user scrolls 12px. The header keeps
+ * its height so the list scrolls smoothly.
  * A separator sits under its first row unless a FilterBar takes its place.
  * A page without a PageHeader.Title keeps the usual header.
  */
@@ -98,7 +99,7 @@ const ListPage: ListPageComponent = Object.assign(
       return () => setTitles((count) => count - 1);
     }, []);
     const active = largeTitles && titles > 0;
-    const { scrolledPast, markerRef } = useScrolledPast();
+    const { condensed, ready, markerRef } = useListPageTitle();
 
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
@@ -120,10 +121,7 @@ const ListPage: ListPageComponent = Object.assign(
       };
     }, [largeTitles, host, header]);
 
-    const state = useMemo(
-      () => ({ active, condensed: scrolledPast, headerRef: setHeader }),
-      [active, scrolledPast],
-    );
+    const state = useMemo(() => ({ active, condensed, headerRef: setHeader }), [active, condensed]);
 
     return (
       <PageHeaderLargeTitleContext.Provider value={largeTitles ? registerTitle : null}>
@@ -133,16 +131,16 @@ const ListPage: ListPageComponent = Object.assign(
             className={cn('h-full min-h-0 grow px-4 lg:px-6', className)}
             data-large-title-host={largeTitles ? '' : undefined}
             data-list-page="list-page"
+            data-title-ready={ready ? '' : undefined}
             gap="none"
             style={style}
             {...rest}
           >
-            {/* Observe the top edge, independent of the space before the header. */}
             {active && (
               <div
                 ref={markerRef}
                 aria-hidden="true"
-                className="mb-(--list-page-title-offset) h-0 shrink-0"
+                className="mb-(--list-page-title-offset) h-0 w-[calc(var(--large-title-space)-var(--page-gutter,0px))] shrink-0"
               />
             )}
             {children}

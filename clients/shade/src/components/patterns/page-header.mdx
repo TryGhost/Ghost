@@ -40,11 +40,15 @@ detail pages share the same expanded title style. For a title outside
 `PageHeader`, such as a member name beside an avatar, use the
 [`page-title` style](?path=/docs/tokens-tokens-guide--docs#page-titles).
 
-Let `ListPage.Header` handle scrolling. A short scroll starts a **120ms**
-transition to the compact title. Scrolling back to the top expands it again.
-The same heading and count stay visible and finish changing size even if the
-user stops scrolling. The header keeps its height, so the list scrolls without
-jumping. With reduced motion, the size changes immediately.
+Let `ListPage.Header` choose the title size. It uses the compact title when
+the list has scrolled **12px** or more, or when the space above the title
+reaches the minimum page gutter. At minimum padding the list starts compact.
+Detail titles stay expanded.
+
+The same heading and count stay visible throughout the **120ms** transition,
+which finishes even if the user stops scrolling. The header keeps its height
+so the list scrolls without jumping. With reduced motion, the size changes
+immediately.
 
 ## Order and hierarchy
 
@@ -203,9 +207,10 @@ including menus rendered through portals. Check the current design on every tab 
 uses the shared header. For ListPage, its header owns stickiness; use
 `sticky={false}` and `blurredBackground={false}` on the nested PageHeader.
 
-For large titles, scroll a few pixels and stop. Check that the same heading
+In a wide desktop window, scroll 12px and stop. Check that the same heading
 finishes shrinking, the count stays aligned and the first list row scrolls
-without jumping. Return to the top and compare the expanded title with the
-detail page title. Try a narrow desktop window with search open. Actions
-can wrap to make room for search, but should stay on that row as the title
-shrinks. Repeat with reduced motion enabled.
+without jumping. Narrow the window until the page padding is at its minimum.
+Widening the window should expand the title only near the top of the list.
+Compare the expanded title with the detail page title. Try search at narrow
+widths. Actions can wrap to make room for search, but should stay on that row
+as the title shrinks. Repeat with reduced motion enabled.

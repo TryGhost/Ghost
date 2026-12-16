@@ -1,10 +1,8 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useState } from 'react';
 
 export interface PageChrome {
   /**
-   * List pages shrink the title in their sticky header as the page scrolls
-   * (ListPage). The app turns it on where its layout
-   * has room for it, e.g. on desktop.
+   * Enable responsive list titles where the layout allows them, e.g. on desktop.
    */
   largeTitles: boolean;
 }
@@ -27,29 +25,48 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/**
- * Observe the top of the list so the title changes size as soon as scrolling
- * starts. Only re-render when leaving or returning to the top.
- */
-export function useScrolledPast() {
-  const [marker, markerRef] = useState<HTMLElement | null>(null);
-  const [scrolledPast, setScrolledPast] = useState(false);
+// A marker touching the edge still intersects. Leave 11px of margin
+// so the first whole pixel outside the observer is 12px of scroll.
+const SCROLL_MARGIN = 11;
 
-  useEffect(() => {
+/** Use a compact title when the gutter has no room to spare or the list scrolls. */
+export function useListPageTitle() {
+  const [marker, markerRef] = useState<HTMLElement | null>(null);
+  const [condensed, setCondensed] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useLayoutEffect(() => {
     if (!marker || typeof IntersectionObserver === 'undefined') {
-      setScrolledPast(false);
+      setReady(false);
       return;
     }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        const rootTop = entry.rootBounds?.top ?? 0;
-        setScrolledPast(!entry.isIntersecting && entry.boundingClientRect.top < rootTop);
+
+    // The marker spans the extra gutter at the top of the list. Read both
+    // dimensions before paint, including when restoring a scrolled page.
+    const root = scrollParent(marker);
+    const measure = () => {
+      const { top, width } = marker.getBoundingClientRect();
+      const rootTop = root?.getBoundingClientRect().top ?? 0;
+      setCondensed(width === 0 || rootTop - top > SCROLL_MARGIN);
+    };
+    measure();
+
+    const intersection = new IntersectionObserver(
+      () => {
+        measure();
+        // Animate only after the initial layout has been observed.
+        setReady(true);
       },
-      { root: scrollParent(marker) },
+      { root, rootMargin: `${SCROLL_MARGIN}px 0px 0px` },
     );
-    observer.observe(marker);
-    return () => observer.disconnect();
+    intersection.observe(marker);
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    resize?.observe(marker);
+    return () => {
+      intersection.disconnect();
+      resize?.disconnect();
+    };
   }, [marker]);
 
-  return { scrolledPast, markerRef };
+  return { condensed, ready, markerRef };
 }
