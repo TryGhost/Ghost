@@ -56,7 +56,7 @@ const LARGE_TITLE_CLASS_NAME = [
   '[&_[data-list-page=header]:has([data-slot=filter-bar])]:pb-0!',
   '[&_[data-page-header=left]]:flex-1',
   '[&_[data-page-header=actions]]:mt-12',
-  '[&_[data-page-header=actions]]:min-h-[calc(var(--large-title-size)*1.15)]',
+  '[&_[data-page-header=actions]]:min-h-[calc(var(--large-title-size)*var(--page-title-leading))]',
 ].join(' ');
 
 function SegmentTrail({
@@ -95,7 +95,7 @@ function SegmentTitle({ name, count }: { name: string | undefined; count?: React
     return (
       <>
         <SegmentTrail name={name} />
-        <H1 className="mt-3 line-clamp-3 text-[length:var(--large-title-size)]! leading-[1.15]! font-title! tracking-[-0.03em]! break-words [&_[data-page-header=count]]:ml-2 [&_[data-page-header=count]]:tracking-normal">
+        <H1 className="page-title mt-3 line-clamp-3 break-words [&_[data-page-header=count]]:ml-2 [&_[data-page-header=count]]:tracking-normal">
           {name} {count}
         </H1>
       </>

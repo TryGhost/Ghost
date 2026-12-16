@@ -22,8 +22,9 @@ instead. Fetch web pages with `curl -s`.
    [Slots](https://shade.ghost.org/docs/components/patterns/page-header.md#slots) and the
    controls in
    [Constructing controls](https://shade.ghost.org/docs/components/patterns/page-header.md#constructing-controls).
-   For a list, follow
-   [List page titles](https://shade.ghost.org/docs/components/patterns/page-header.md#list-page-titles).
+   For list and detail titles, follow
+   [Page titles](https://shade.ghost.org/docs/components/patterns/page-header.md#page-titles)
+   and the [title tokens](https://shade.ghost.org/docs/tokens.md#page-titles).
    For the page around it, use
    [`shade-page-templates`](../shade-page-templates/SKILL.md).
 3. Read PageHeader's current type declarations and any nearby header before

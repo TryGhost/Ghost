@@ -89,7 +89,7 @@ it('keeps the title and count in view with search open at the desktop breakpoint
   await expectPrimaryInViewport();
 
   getScrollParent(title)!.scrollTo({ top: 150 });
-  await expect.poll(() => getComputedStyle(title).fontSize).toBe('22px');
+  await expect.poll(() => getComputedStyle(title).fontSize).toBe('18px');
   expect(left.scrollWidth).toBeLessThanOrEqual(left.clientWidth);
   expect(header.getBoundingClientRect().height).toBe(height);
 });

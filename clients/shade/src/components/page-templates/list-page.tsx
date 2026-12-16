@@ -6,7 +6,7 @@ import { usePageChrome, useScrolledPast } from './large-page-title';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
-/** The list page's large title, for its header: on, and whether the header has stuck. */
+/** The list page's large title, for its header: on, and whether the page has scrolled. */
 const ListPageLargeTitleState = createContext<{
   active: boolean;
   condensed: boolean;
@@ -37,7 +37,8 @@ function ListPageHeader({ className, children, ...rest }: ListPageProps) {
         'py-5',
         className,
         // Override Admin's page padding and keep the list covered as it scrolls.
-        active && 'bg-background bg-none! pt-6! pb-0! backdrop-blur-none!',
+        active &&
+          'bg-background bg-none! pt-(--list-page-header-padding)! pb-0! backdrop-blur-none!',
       )}
       data-condensed={active && condensed ? '' : undefined}
       data-large-title-header={active ? '' : undefined}
@@ -83,8 +84,8 @@ type ListPageComponent = React.FC<ListPageProps> & {
  *  - `<ListPage.Body>` — grows to fill remaining space. Use `flex-1 flex items-center justify-center`
  *    on the immediate child to vertically center empty/loading states.
  *
- * With large titles on (PageChromeProvider), PageHeader.Title shrinks as
- * the header sticks. The header keeps its height so the list scrolls smoothly.
+ * With large titles on (PageChromeProvider), PageHeader.Title shrinks when
+ * scrolling starts. The header keeps its height so the list scrolls smoothly.
  * A separator sits under its first row unless a FilterBar takes its place.
  * A page without a PageHeader.Title keeps the usual header.
  */
@@ -97,7 +98,7 @@ const ListPage: ListPageComponent = Object.assign(
       return () => setTitles((count) => count - 1);
     }, []);
     const active = largeTitles && titles > 0;
-    const { scrolledPast, markerRef: stickMarkerRef } = useScrolledPast();
+    const { scrolledPast, markerRef } = useScrolledPast();
 
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
@@ -136,11 +137,12 @@ const ListPage: ListPageComponent = Object.assign(
             style={style}
             {...rest}
           >
+            {/* Observe the top edge, independent of the space before the header. */}
             {active && (
               <div
-                ref={stickMarkerRef}
+                ref={markerRef}
                 aria-hidden="true"
-                className="h-(--list-page-title-offset) shrink-0"
+                className="mb-(--list-page-title-offset) h-0 shrink-0"
               />
             )}
             {children}

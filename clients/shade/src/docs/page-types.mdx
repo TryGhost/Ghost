@@ -32,6 +32,8 @@ Working with a single item — viewing, editing, or both.
 
 **Page template**: [`DetailPage`](?path=/docs/page-templates-detail-page--docs). `DetailPage.Header` holds a `PageHeader` with the breadcrumb and actions; `DetailPage.Body` grows to fill the page and scrolls. Lay out the body from primitives and components. Named here so new product surfaces can identify the page type and avoid forcing detail flows into modals or Settings.
 
+Use the [PageHeader design contract](?path=/docs/patterns-page-header--design-contract) for the page title, including details where the title sits below the breadcrumb and actions.
+
 ## Not in the taxonomy
 
 - **Settings** — out of scope for this milestone. The page types above exist partly to give new features somewhere else to live. Don't force a settings screen into `ListPage` or `DetailPage`.

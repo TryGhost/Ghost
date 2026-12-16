@@ -28,9 +28,8 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Whether the page has scrolled past a marker (where the sticky header sits
- * at rest, so it has stuck). Re-renders only as that flips. Attach `markerRef`
- * to the marker.
+ * Observe the top of the list so the title changes size as soon as scrolling
+ * starts. Only re-render when leaving or returning to the top.
  */
 export function useScrolledPast() {
   const [marker, markerRef] = useState<HTMLElement | null>(null);

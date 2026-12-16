@@ -153,11 +153,20 @@ Invalid input groups keep their destructive border and focus-ring color while th
 
 With `admin7Design` on, the `section-heading` class sets a heading for a section inside a page or card, one step below the page title, at `--text-section-heading`. A page whose headings sit outside cards, like member and tag details, sets it to `--text-section-heading-lg` (21px) on the common parent of both columns so main and sidebar headings match. Section headings use Inter at medium weight, `--tracking-section-heading` (-0.01em) letter spacing, a 1.35 line height, and optical size 28. `stat-label` sets the small label above a stat or a value, and `stat-value` sets a stat's large, light number.
 
-Settings sidebar group labels, large content section titles and `SettingGroupTitle` also use `settings-heading`. With `admin7Design` on, `--font-weight-settings-heading` sets their weight to 540 and `--tracking-settings-heading` sets their letter spacing to -0.01em. These dedicated tokens keep Settings typography consistent and independently tunable. Section-sized headings retain optical size 28. Both tokens have the same values in light and dark mode, and flag-off typography is unchanged.
+Settings sidebar group labels and `SettingGroupTitle` also use `settings-heading`. With `admin7Design` on, `--font-weight-settings-heading` sets their weight to 540 and `--tracking-settings-heading` sets their letter spacing to -0.01em. These dedicated tokens keep Settings typography consistent and independently tunable. Section-sized headings retain optical size 28. Both tokens have the same values in light and dark mode, and flag-off typography is unchanged.
+
+## Page titles
+
+The Admin 7 desktop frame uses `large-page-titles` and supplies `--page-area-width` for the space beside the sidebar. Shade sets the type for `PageHeader.Title` and any heading with `page-title` in that frame. Use `page-title` on custom page headings, such as a tag name or a Settings page title. Leave the post editor's title to the editor.
+
+- **Expanded** titles use `--large-title-size` (28–36px), `--page-title-leading` and `--page-title-tracking`. A detail page keeps this size.
+- **Compact** list titles match the sidebar site name. Both use `--page-title-compact-size` (18px), tight leading and tight tracking.
+
+Both sizes use `--font-weight-title`. Let Shade apply these values together so a page needs no local type overrides.
 
 ## Title weight
 
-With `admin7Design` on, large page titles, modal titles and tier names share one weight, `--font-weight-title`. Use the `font-title` class for it, so they can be tuned together. Settings headings use `--font-weight-settings-heading`; other section headings use `--font-weight-medium` independently.
+With `admin7Design` on, modal titles and tier names share the page title weight, `--font-weight-title`. Use the `font-title` class for those labels. Settings group labels use `--font-weight-settings-heading` and other section headings use `--font-weight-medium` independently.
 
 ## Column headers
 

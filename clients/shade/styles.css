@@ -46,8 +46,7 @@
   font-feature-settings: 'dlig', 'zero', 'ss01', 'ss02', 'cv10', 'cv06';
 }
 
-/* Settings headings share weight and tracking without changing headings on
-   member and tag details. Large Settings titles keep their own size. */
+/* Settings group headings have their own weight and tracking. */
 .settings-heading:where([data-admin7-design='true'] *) {
   font-weight: var(--font-weight-settings-heading);
   letter-spacing: var(--tracking-settings-heading);
@@ -214,24 +213,38 @@ html.theme-switching *::after {
   background: var(--background);
 }
 
-/* A page's large title (e.g. a list page's, ListPage with large titles on):
-   the space above it and its size grow with the window.
-   - space: 28px at 600px tall, 100px from 900px. Admin follows the space beside
-     the page's content instead (admin-layout.tsx).
-   - size: 28px at 800px wide, 44px from 1380px. Admin follows the page area's
-     width instead (admin-layout.tsx).
-   - size, a step down: 8/11 of it (32px at most, not under 20px), for titles
-     that can run long, like a post's */
+/* Admin sets the space above page titles from its content gutters. */
 :root {
   --large-title-space: clamp(28px, calc(24vh - 116px), 100px);
-  --large-title-size: clamp(28px, calc(2.76vw + 6px), 44px);
-  --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
 }
 
-/* The header supplies 24px of the space above the title. The rest scrolls
-   away before it sticks. Keep the title row at control height throughout. */
+/* List and detail pages share one type style. PageHeader.Title picks it up
+   automatically in a host with large titles, including outside ListPage. */
+.large-page-titles :is(.page-title, [data-page-header='title']),
+[data-large-title].page-title {
+  font-size: var(--large-title-size);
+  font-weight: var(--font-weight-title);
+  letter-spacing: var(--page-title-tracking);
+  line-height: var(--page-title-leading);
+}
+
+.page-title-compact,
+[data-large-title-header][data-condensed] [data-large-title] {
+  font-size: var(--page-title-compact-size);
+  font-weight: var(--font-weight-title);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+/* Align the sticky row with the floating sidebar's icon and site title.
+   The sidebar adds a 1px border and 20px padding inside its inset.
+   The remaining space above the expanded title scrolls away. */
 [data-large-title-host] {
-  --list-page-title-offset: max(0px, calc(var(--large-title-space) - 24px));
+  --list-page-header-padding: max(24px, calc(var(--floating-sidebar-inset, 0px) + 1px + 20px));
+  --list-page-title-offset: max(
+    0px,
+    calc(var(--large-title-space) - var(--list-page-header-padding))
+  );
 }
 
 /* Reserve room for the expanded title and count. The actions can wrap
@@ -246,53 +259,21 @@ html.theme-switching *::after {
   height: auto;
 }
 
-[data-large-title] {
-  --expanded-size: min(36px, var(--large-title-size));
-  --compact-size: var(--text-2xl);
-}
-
 [data-large-title] [data-page-header='count'] {
-  --expanded-size: var(--text-xl);
-  --compact-size: var(--text-md);
+  font-size: var(--text-xl);
 }
 
-[data-large-title],
-[data-large-title] [data-page-header='count'] {
-  font-size: var(--expanded-size);
-}
-
-/* Without a scroll timeline, or with reduced motion, switch sizes when
-   the header sticks. */
-[data-large-title-header][data-condensed] [data-large-title],
 [data-large-title-header][data-condensed] [data-page-header='count'] {
-  font-size: var(--compact-size);
+  font-size: var(--text-md);
 }
 
-@keyframes list-title-size {
-  from {
-    font-size: var(--expanded-size);
-  }
-  to {
-    font-size: var(--compact-size);
-  }
-}
-
+/* Once triggered, finish the change even if the user stops scrolling. */
 @media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll()) {
-    [data-large-title],
-    [data-large-title] [data-page-header='count'] {
-      animation: list-title-size auto linear both;
-      animation-timeline: scroll();
-      /* Allow enough travel even on pages with a small top gutter. */
-      animation-range: 0px max(40px, var(--list-page-title-offset));
-    }
-  }
-
-  @supports not (animation-timeline: scroll()) {
-    [data-large-title],
-    [data-large-title] [data-page-header='count'] {
-      transition: font-size 160ms ease-out;
-    }
+  [data-large-title],
+  [data-large-title] [data-page-header='count'] {
+    transition-property: font-size, letter-spacing;
+    transition-duration: 120ms;
+    transition-timing-function: var(--ease-emphasized);
   }
 }
 

@@ -2,7 +2,21 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { page } from 'vitest/browser';
 import { getScrollParent } from '@tryghost/shade/utils';
 
-import { fakeAdminStats, fakeTags, renderAdminApp, tag } from '@test-utils/acceptance';
+import {
+  fakeAdminStats,
+  fakeTags,
+  renderAdminApp,
+  settingsResponse,
+  tag,
+} from '@test-utils/acceptance';
+import { sidebarScreen } from './sidebar.screen';
+
+// The heading and sidebar label have different boxes. Compare the text itself.
+function textTop(element: Element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return range.getBoundingClientRect().top;
+}
 
 describe('Large list page titles (admin7Design)', () => {
   it.each([
@@ -30,7 +44,33 @@ describe('Large list page titles (admin7Design)', () => {
     },
   );
 
-  it('shrinks one visible title as the header sticks without shifting the list', async () => {
+  it('keeps the private site badge below the aligned title and clear of navigation', async () => {
+    fakeTags(tag.many(50));
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp('/tags', {
+      labs: { admin7Design: true },
+      boot: { browseSettings: { response: settingsResponse({ settings: { is_private: true } }) } },
+    });
+
+    await expect.element(page.getByTestId('tags-list')).toBeVisible();
+    const badge = sidebarScreen.navLink('Private site: open access settings');
+    await expect.element(badge).toBeVisible();
+    await expect.element(badge).toHaveAttribute('href', '#/settings/members');
+    const siteTitle = sidebarScreen.shellNav().getByText('Test Site', { exact: true }).element();
+    const title = page.getByRole('heading', { level: 1, name: 'Tags' }).element();
+    getScrollParent(title)!.scrollTo({ top: 200 });
+    await expect.poll(() => getComputedStyle(title).fontSize).toBe('18px');
+    expect(Math.abs(textTop(title) - textTop(siteTitle))).toBeLessThan(1);
+
+    const badgeBox = badge.element().getBoundingClientRect();
+    expect(badgeBox.top).toBeGreaterThanOrEqual(siteTitle.getBoundingClientRect().bottom);
+    expect(badgeBox.bottom).toBeLessThan(
+      sidebarScreen.navLink('Analytics').element().getBoundingClientRect().top,
+    );
+  });
+
+  it('settles one title on short and fast scrolls without shifting the list', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(1728, 900);
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
@@ -47,8 +87,7 @@ describe('Large list page titles (admin7Design)', () => {
     const scroller = getScrollParent(title)!;
     const fontSize = () => parseFloat(getComputedStyle(title).fontSize);
     await expect.poll(fontSize).toBe(36);
-    const { top, height } = header.getBoundingClientRect();
-    const threshold = top - scroller.getBoundingClientRect().top;
+    const { height } = header.getBoundingClientRect();
     const firstTagTop = firstTag.element().getBoundingClientRect().top;
 
     function expectStableLayout() {
@@ -61,17 +100,25 @@ describe('Large list page titles (admin7Design)', () => {
       );
     }
 
-    scroller.scrollTo({ top: threshold / 2 });
-    await expect.poll(fontSize).toBeLessThan(36);
-    expect(fontSize()).toBeGreaterThan(22);
-    expectStableLayout();
-
-    scroller.scrollTo({ top: threshold + 20 });
-    await expect.poll(fontSize).toBe(22);
+    // Even a small scroll should complete the transition before the header sticks.
+    scroller.scrollTo({ top: 4 });
+    await expect.poll(fontSize).toBe(18);
     expectStableLayout();
 
     scroller.scrollTo({ top: 0 });
     await expect.poll(fontSize).toBe(36);
     expectStableLayout();
+
+    scroller.scrollTo({ top: 200 });
+    await expect.poll(fontSize).toBe(18);
+    expectStableLayout();
+
+    const siteTitle = sidebarScreen.shellNav().getByText('Test Site', { exact: true }).element();
+    const siteStyle = getComputedStyle(siteTitle);
+    const titleStyle = getComputedStyle(title);
+    expect(titleStyle.fontSize).toBe(siteStyle.fontSize);
+    expect(titleStyle.fontWeight).toBe(siteStyle.fontWeight);
+    await expect.poll(() => titleStyle.letterSpacing).toBe(siteStyle.letterSpacing);
+    expect(Math.abs(textTop(title) - textTop(siteTitle))).toBeLessThan(1);
   });
 });

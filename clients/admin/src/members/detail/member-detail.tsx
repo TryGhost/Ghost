@@ -483,9 +483,8 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                       <PageHeader.Title
                         className={cn(
                           'min-w-0',
-                          // The size and type of the list pages' large titles, where they show them
                           largeTitles
-                            ? 'text-[length:var(--large-title-size)]! leading-[1.15]! font-title! tracking-[-0.03em] break-words'
+                            ? 'break-words whitespace-normal'
                             : 'truncate text-2xl tracking-tight sm:text-3xl',
                         )}
                       >

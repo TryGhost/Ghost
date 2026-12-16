@@ -261,7 +261,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
       className={cn(
         'whitespace-nowrap',
         registerLargeTitle
-          ? 'flex h-(--control-height) items-center gap-2 font-title tracking-[-0.03em] [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal'
+          ? 'page-title flex h-(--control-height) items-center gap-2 [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal'
           : 'text-lg font-semibold tracking-[0.1px]',
         className,
       )}

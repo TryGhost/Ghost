@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 import { deferred } from '@/utils/deferred';
 import {
@@ -34,6 +34,24 @@ function fakeTagWorld(t: Tag) {
 }
 
 describe('Tag detail', () => {
+  it('keeps the expanded list title size when opening a tag in Admin 7', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1728, 900);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const news = tag({ name: 'News', slug: 'news' });
+    fakeTags([news]);
+    fakeTagWorld(news);
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp('/tags', { labs: { admin7Design: true } });
+    const heading = page.getByRole('heading', { name: 'Tags', level: 1 });
+    await expect.element(heading).toBeVisible();
+    const expandedSize = getComputedStyle(heading.element()).fontSize;
+    await tagsScreen.link('News').click();
+    await expect.element(tagDetailScreen.title()).toBeVisible();
+    expect(getComputedStyle(tagDetailScreen.title().element()).fontSize).toBe(expandedSize);
+  });
+
   it('keeps the legacy code injection accordion without auto-scroll', async () => {
     const t = tag({
       name: 'News',

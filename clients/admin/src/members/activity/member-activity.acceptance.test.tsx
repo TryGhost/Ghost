@@ -5,6 +5,7 @@ import {
   currentRoute,
   currentUserResponse,
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakeMembers,
   fakeNewsletters,
   fakeTiers,
@@ -63,6 +64,35 @@ describe('Member activity', () => {
   afterEach(async () => {
     await page.viewport(1280, 800);
   });
+
+  it('uses the expanded activity title style for the member name and profile', async () => {
+    await page.viewport(1728, 900);
+    world();
+    fakeAdminEndpoint('GET', '/members/ada/?include=tiers', { members: [ada] });
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp('/members-activity', { labs: { admin7Design: true } });
+
+    const typography = (element: Element) => {
+      const { fontSize, fontWeight, letterSpacing, lineHeight } = getComputedStyle(element);
+      return { fontSize, fontWeight, letterSpacing, lineHeight };
+    };
+    const activity = screen.heading('Member activity');
+    await expect.element(activity).toBeVisible();
+    const expanded = typography(activity.element());
+    expect(expanded.fontSize).toBe('36px');
+
+    await screen.link(/Ada Lovelace/).click();
+    const name = screen.heading('Ada Lovelace');
+    await expect.element(name).toBeVisible();
+    expect(typography(name.element())).toEqual(expanded);
+
+    await screen.link('View member profile →').click();
+    await expect.element(page.getByTestId('member-detail')).toBeVisible();
+    await expect.element(name).toBeVisible();
+    expect(typography(name.element())).toEqual(expanded);
+  });
+
   it('opens a member from the global table, retains exclusions, and follows browser history', async () => {
     world();
     await renderAdminApp('/members-activity?excludedEvents=login_event');

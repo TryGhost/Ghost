@@ -1,3 +1,18 @@
+/* The host can supply the width beside its sidebar on the page container.
+   Resolve the size there so titles and their loading placeholders agree. */
+:root,
+.large-page-titles {
+  --large-title-size: clamp(28px, calc(0.04 * var(--page-area-width, 100vw) - 12px), 36px);
+  --page-title-compact-size: 18px;
+  --page-title-leading: 1.15;
+  --page-title-tracking: -0.03em;
+}
+
+/* Settings outside the desktop frame keeps its smaller section titles. */
+:root {
+  --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
+}
+
 /* Runtime semantic variables shared by styles.css and tokens.css. Declared on
    every Shade scope too (ShadeApp, portals), so they resolve against the
    shared light or dark palette in effect there. */

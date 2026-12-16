@@ -22,8 +22,8 @@ instead. Fetch web pages with `curl -s`.
    [Example](https://shade.ghost.org/docs/page-types.md#example). For shapes without a template,
    assemble the page as that section says.
 3. Compose it with [Composing a page](https://shade.ghost.org/docs/page-types.md#composing-a-page).
-4. For a list page, check the title and scrolling behaviour against
-   [List page titles](https://shade.ghost.org/docs/components/patterns/page-header.md#list-page-titles).
+4. For list and detail pages, check titles and scrolling behaviour against
+   [Page titles](https://shade.ghost.org/docs/components/patterns/page-header.md#page-titles).
    Build the header's controls with
    [`shade-page-header`](../shade-page-header/SKILL.md), and lay out the body
    with [`shade-use-primitives`](../shade-use-primitives/SKILL.md).

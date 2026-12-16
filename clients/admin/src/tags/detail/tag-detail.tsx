@@ -477,10 +477,7 @@ const TagDetail: React.FC = () => {
                 {!isCreating && isLoading ? (
                   <Skeleton className="h-(--large-title-size) w-64" />
                 ) : (
-                  <H1
-                    className="min-w-0 text-[length:var(--large-title-size)]! leading-[1.15]! font-title! tracking-[-0.03em]! break-words"
-                    data-testid="tag-detail-title"
-                  >
+                  <H1 className="page-title min-w-0 break-words" data-testid="tag-detail-title">
                     {isCreating ? draft?.name || 'New tag' : title}
                   </H1>
                 )}

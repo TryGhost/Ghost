@@ -32,17 +32,19 @@ PageHeader is composed from named slots rather than configured with props:
 PageHeader owns presentation. Permissions, routing, queries and keyboard-shortcut
 bindings stay in the feature that renders it.
 
-## List page titles
+## Page titles
 
 Render one `PageHeader.Title` inside `PageHeader.Left`, with an optional
-`PageHeader.Count` inside the title. Let `ListPage.Header` handle scrolling.
-The page needs no second heading, scroll handler or font size overrides.
+`PageHeader.Count` inside the title. In the Admin 7 desktop frame, list and
+detail pages share the same expanded title style. For a title outside
+`PageHeader`, such as a member name beside an avatar, use the
+[`page-title` style](?path=/docs/tokens-tokens-guide--docs#page-titles).
 
-When the host enables large titles, the heading scales with the available
-width up to **36px**. As the page scrolls, it shrinks to **22px** and the count
-scales with it. Both stay visible and the header keeps its height, so the list
-scrolls without jumping. Browsers without scroll-driven animations resize the
-title when the header sticks. With reduced motion, the change is immediate.
+Let `ListPage.Header` handle scrolling. A short scroll starts a **120ms**
+transition to the compact title. Scrolling back to the top expands it again.
+The same heading and count stay visible and finish changing size even if the
+user stops scrolling. The header keeps its height, so the list scrolls without
+jumping. With reduced motion, the size changes immediately.
 
 ## Order and hierarchy
 
@@ -201,8 +203,9 @@ including menus rendered through portals. Check the current design on every tab 
 uses the shared header. For ListPage, its header owns stickiness; use
 `sticky={false}` and `blurredBackground={false}` on the nested PageHeader.
 
-For large titles, scroll slowly, pause midway and reverse direction. Check that
-the same heading stays visible, the count stays aligned and the first list row
-scrolls without jumping. Try a narrow desktop window with search open. Actions
+For large titles, scroll a few pixels and stop. Check that the same heading
+finishes shrinking, the count stays aligned and the first list row scrolls
+without jumping. Return to the top and compare the expanded title with the
+detail page title. Try a narrow desktop window with search open. Actions
 can wrap to make room for search, but should stay on that row as the title
 shrinks. Repeat with reduced motion enabled.
