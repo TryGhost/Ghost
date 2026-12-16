@@ -355,7 +355,7 @@ const AppFrame: React.FC<{
         ghostVersion,
         token: tokenHolder,
       }),
-      readSessionApps: async (signal) => {
+      checkSession: async (signal) => {
         // A grant can change in another tab. A cached or already pending sidebar request
         // can predate the change, so start a fresh read for this call.
         let result;
@@ -378,19 +378,19 @@ const AppFrame: React.FC<{
           onEnded();
           throw sessionEnded();
         }
-        const canListAll = manifest.scopes.includes('app:list_installed');
+        const canReadInstalled = manifest.scopes.includes('app:read_installed');
         // Ghost pins the verified identity key on install. All such keys are Ed25519
         // with a canonical x, so compare those public bytes across approved manifests.
         const signer = caller.manifest.identity_key.x;
-        return installations.flatMap((item) => {
-          if (item.status === 'uninstalled') {
-            return [];
-          }
-          if (!canListAll && (item.id === id || item.manifest.identity_key.x !== signer)) {
-            return [];
-          }
-          return [{ app_id: item.app_id, status: item.status }];
-        });
+        return {
+          canOpenApp: (appId) =>
+            installations.some(
+              (item) =>
+                item.app_id === appId &&
+                item.status !== 'uninstalled' &&
+                (canReadInstalled || (item.id !== id && item.manifest.identity_key.x === signer)),
+            ),
+        };
       },
       navigate: (next, { replace, move: appMove }) =>
         navigateForApp(appPathRoute(id, next, entryPath), { replace, state: { appMove } }),

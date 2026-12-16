@@ -197,6 +197,7 @@ describe('the package', () => {
       'index',
       [
         'AppPermissionKey',
+        'AppPlace',
         'ConnectOptions',
         'Ghost',
         'GhostAppError',
@@ -204,7 +205,6 @@ describe('the package', () => {
         'GhostFetchInit',
         'GhostOverlay',
         'GhostPath',
-        'InstalledApp',
         'JsonBody',
         'OverlayHold',
         'OverlayTint',

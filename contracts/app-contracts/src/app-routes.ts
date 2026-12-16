@@ -39,7 +39,7 @@ export const APP_ROUTES = {
   'user:read': ['GET /users/:id', 'GET /users/slug/:slug'],
   // These scopes only grant bridge calls. Admin keeps control of the installation API.
   'app:request_install': [],
-  'app:list_installed': [],
+  'app:read_installed': [],
 } as const satisfies Record<AppPermissionKey, readonly string[]>;
 
 /**

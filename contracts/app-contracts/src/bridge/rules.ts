@@ -251,12 +251,6 @@ export type StartContext = {
 /** Places introduced after open itself. The SDK only sends them when Admin advertises them. */
 export const PLACE_FEATURE_NAMES = { app: 'open.app', install: 'open.install' } as const;
 
-/** The public ID and state of an installed app. Installation records stay in Admin. */
-export type InstalledApp = {
-  readonly app_id: string;
-  readonly status: 'active' | 'suspended';
-};
-
 /**
  * How Admin records an app's move in its history: as a new entry, or in place of the current
  * one. The SDK sets it from the call the app made, not the app.

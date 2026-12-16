@@ -77,13 +77,21 @@ You can link to an app by its manifest ID without asking for permissions.
 Admin opens it or tells the publisher it isn't installed. The call doesn't
 tell you which happened.
 
-By default, `await ghost.listInstalledApps()` returns only **other** installed apps
-whose pinned identity key matches yours. Apps can use different backend keys.
-Sharing an author name or host doesn't count. If no other app matches, you get `[]`.
+To decide whether to offer a link, check a specific app ID without navigating:
 
-Ask for `app:list_installed` to see every installed app, including your own.
-Each entry contains only `{ app_id, status }`. Status is `active` or `suspended`.
-Opening a suspended app lets Admin check for changes.
+```ts
+const logbook = { app: { id: 'org.ghost.logbook' } };
+const showOpen = await ghost.canOpen(logbook);
+```
+
+By default, `canOpen` returns `true` only for another installed app whose pinned
+identity key matches yours. Apps can use different backend keys. Sharing an
+author name or host doesn't count. Ask for `app:read_installed` to check any
+app ID, including your own.
+
+A missing app and an app you don't have permission to see both return `false`.
+A suspended app you can see returns `true` because Admin can recheck it on
+open. The call never returns a list or the app's status.
 
 With `app:request_install`, you can open Admin's install review in the same tab.
 Only the publisher can approve an installation.

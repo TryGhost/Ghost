@@ -86,9 +86,9 @@ export const APP_SCOPES = {
     wording:
       'Ask you to review another app for installation, with your approval required to install it.',
   },
-  'app:list_installed': {
+  'app:read_installed': {
     resource: 'app',
-    wording: 'See which apps are installed and whether they are active or suspended.',
+    wording: 'Check whether a specific app is installed.',
   },
 } as const satisfies Record<string, AppScope>;
 

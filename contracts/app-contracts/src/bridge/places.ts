@@ -11,6 +11,10 @@ const objectId = z
   .string('Expected an ID')
   .regex(OBJECT_ID, 'Expected an ID of 24 lowercase hexadecimal characters');
 
+export const AppPlaceSchema = z.strictObject({
+  app: z.strictObject({ id: z.custom<string>(isValidAppId) }),
+});
+
 /**
  * A place in Admin an app can send the publisher to. Places are named rather than given as
  * paths or URLs, so an app can only open what Admin chooses to offer, and Admin decides which
@@ -27,7 +31,7 @@ export const PlaceSchema = z.union(
     z.strictObject({ page: z.strictObject({ id: objectId }) }),
     z.strictObject({ member: z.strictObject({ id: objectId }) }),
     z.strictObject({ apps: z.literal(true) }),
-    z.strictObject({ app: z.strictObject({ id: z.custom<string>(isValidAppId) }) }),
+    AppPlaceSchema,
     z.strictObject({
       install: z.strictObject({
         manifest_url: z.url({ protocol: /^https?$/ }).max(URL_MAX_LENGTH),

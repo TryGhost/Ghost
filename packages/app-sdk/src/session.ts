@@ -10,6 +10,7 @@ import {
   isStartContext,
   isTheme,
   type AppExports,
+  type AppPlace,
   type HostExports,
   type Layout,
   type PathMove,
@@ -354,7 +355,13 @@ export class Channel {
         this.#onSessionEnd(callback),
       fetch: (path: string, init?: GhostFetchInit): Promise<Response> => this.#fetch(path, init),
       open: (place: Place): Promise<void> => this.#open(place),
-      listInstalledApps: () => this.#call('listInstalledApps'),
+      canOpen: async (place: AppPlace): Promise<boolean> => {
+        const answer = await this.#call('canOpen', cloneArgument(place, ARGUMENT_MESSAGES.place));
+        if (typeof answer !== 'boolean') {
+          throw new GhostAppError('rejected', 'Ghost returned an invalid answer to canOpen');
+        }
+        return answer;
+      },
       // Only the members `GhostOverlay` declares reach the app.
       overlay: Object.freeze<GhostOverlay>({
         container: () => this.#overlay.container(),

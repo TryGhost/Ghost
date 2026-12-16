@@ -1,14 +1,7 @@
 import type { FetchRequest } from './fetch.ts';
 import type { OverlayOptions } from './overlay.ts';
 import { PlaceSchema } from './places.ts';
-import type {
-  FetchResponse,
-  InstalledApp,
-  Layout,
-  PathMove,
-  StartContext,
-  Theme,
-} from './rules.ts';
+import type { FetchResponse, Layout, PathMove, StartContext, Theme } from './rules.ts';
 
 // Let TypeScript emit the parsed union in the SDK's standalone declarations.
 // A direct z.infer reference would make every app load Zod's types.
@@ -16,6 +9,9 @@ export const parsePlace = (value: unknown) => PlaceSchema.parse(value);
 
 /** A named destination in Admin. */
 export type Place = ReturnType<typeof parsePlace>;
+
+/** An app destination, the only kind of place Admin can check before opening. */
+export type AppPlace = Extract<Place, { app: unknown }>;
 
 /**
  * The calls each side of the channel exposes to the other. Every call returns a promise,
@@ -54,8 +50,8 @@ export interface HostExports {
   pathChanged(path: string, move: PathMove): Promise<string>;
   /** Sends the publisher to a named place in Admin. */
   open(place: Place): Promise<void>;
-  /** Returns IDs and statuses of same-signer siblings, or all installed apps with app:list_installed. */
-  listInstalledApps(): Promise<readonly InstalledApp[]>;
+  /** Checks one app ID. A missing app and one the caller can't see both return false. */
+  canOpen(place: AppPlace): Promise<boolean>;
   /**
    * Shows the overlay frame over Admin with this tint, or changes the tint of the one shown.
    * Refused as `rejected` unless the app is started.

@@ -10,6 +10,7 @@ describe('the bridge entry point', () => {
       'APP_PATH_MAX_LENGTH',
       'ARGUMENT_MESSAGES',
       'AppPathSchema',
+      'AppPlaceSchema',
       'BRIDGE_ERROR_CODES',
       'CONNECT_MESSAGE_TYPE',
       'DEFAULT_INCLUDES',

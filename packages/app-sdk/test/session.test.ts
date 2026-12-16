@@ -646,7 +646,9 @@ describe('open', () => {
     ).rejects.toMatchObject({
       code: 'unsupported',
     });
-    await expect(ghost.listInstalledApps()).rejects.toMatchObject({ code: 'unsupported' });
+    await expect(ghost.canOpen({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'unsupported',
+    });
     expect(host.open).not.toHaveBeenCalled();
   });
 
@@ -666,20 +668,28 @@ describe('open', () => {
     });
   });
 
-  it('reads installed apps and asks Admin to open one by its manifest ID', async () => {
+  it('checks one app before asking Admin to open the same place', async () => {
     const host = hostExports();
-    const apps = [{ app_id: 'org.ghost.logbook', status: 'active' }] as const;
-    host.listInstalledApps.mockResolvedValue(apps);
+    const place = { app: { id: 'org.ghost.logbook' } };
+    host.canOpen.mockResolvedValueOnce(true);
     frame();
     admin = new FakeAdmin(host, ['open.app']);
     const connecting = sdk.connect();
     admin.connect();
     await admin.start(startContext());
     const ghost = await connecting;
-    const installed = await ghost.listInstalledApps();
-    expect(installed).toEqual(apps);
-    await ghost.open({ app: { id: installed[0]!.app_id } });
-    expect(host.open).toHaveBeenCalledWith({ app: { id: 'org.ghost.logbook' } });
+    expect(await ghost.canOpen(place)).toBe(true);
+    expect(host.canOpen).toHaveBeenCalledWith(place);
+    expect(host.open).not.toHaveBeenCalled();
+    await ghost.open(place);
+    expect(host.open).toHaveBeenCalledWith(place);
+  });
+
+  it('rejects a non-boolean answer from Admin instead of treating it as installed', async () => {
+    const { ghost } = await started({ canOpen: vi.fn().mockResolvedValue('false') });
+    await expect(ghost.canOpen({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'rejected',
+    });
   });
 
   it('asks Admin to open a place', async () => {
@@ -705,9 +715,9 @@ describe('the Ghost object an app gets', () => {
   it('has only the members its type declares, and nothing from the channel', async () => {
     const { ghost } = await started();
     expect(Object.keys(ghost).sort()).toEqual([
+      'canOpen',
       'connected',
       'fetch',
-      'listInstalledApps',
       'onPathChange',
       'onSessionEnd',
       'onThemeChange',

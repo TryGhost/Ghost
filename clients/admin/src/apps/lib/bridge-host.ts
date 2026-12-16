@@ -1,6 +1,7 @@
 import { ThreadMessagePort } from '@quilted/threads';
 import {
   type AppExports,
+  AppPlaceSchema,
   CONNECT_MESSAGE_TYPE,
   type ConnectMessage,
   FetchRequestSchema,
@@ -33,8 +34,8 @@ export interface AppFrameHandlers {
   pathChanged(path: string, move: PathMove): string;
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
   open(place: Place): boolean;
-  /** Checks the current session and returns only the installations visible to the caller. */
-  readSessionApps(signal: AbortSignal): ReturnType<HostExports['listInstalledApps']>;
+  /** Rechecks the caller's grant before a lookup or install review. */
+  checkSession(signal: AbortSignal): Promise<{ canOpenApp(id: string): boolean }>;
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
   /** Hides the overlay frame and Admin's tint. */
@@ -198,7 +199,7 @@ export function bindAppFrame({
           if (!scopes.includes('app:request_install')) {
             throw new BridgeError('blocked', 'Install review requires app:request_install');
           }
-          await handlers.readSessionApps(ended);
+          await handlers.checkSession(ended);
           if (ended.aborted) {
             throw sessionEnded();
           }
@@ -207,7 +208,11 @@ export function bindAppFrame({
           throw new BridgeError('rejected', 'The publisher is on their way elsewhere in Admin');
         }
       }),
-      listInstalledApps: guarded(() => handlers.readSessionApps(ended)),
+      canOpen: guarded(async (place: unknown) => {
+        const { app } = parseFromFrame(AppPlaceSchema, place);
+        const session = await handlers.checkSession(ended);
+        return session.canOpenApp(app.id);
+      }),
       overlayShown: guarded((options: unknown) => {
         if (!handlers.overlayShown(parseFromFrame(OverlayOptionsSchema, options))) {
           throw new BridgeError(

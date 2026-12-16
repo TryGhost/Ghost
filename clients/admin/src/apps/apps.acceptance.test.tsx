@@ -1776,7 +1776,10 @@ describe('Managing apps', () => {
       await expect(appsScreen.rows()).toHaveCount(1);
     });
 
-    it('shows only same-signer siblings without a grant, even without the SDK', async () => {
+    const canOpen = async (id: string) =>
+      answer(await callHostRaw(APP_ORIGIN, 'canOpen', { app: { id } }));
+
+    it('only confirms same-signer siblings without a grant, even without the SDK', async () => {
       const caller = installation();
       const sibling = installation({
         id: 'sibling',
@@ -1797,12 +1800,14 @@ describe('Managing apps', () => {
       expect(
         refusal(await callHostRaw(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } })),
       ).toMatch(/blocked: .*app:request_install/);
-      const list = async () => answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'));
-      expect(await list()).toEqual([{ app_id: sibling.app_id, status: 'active' }]);
+      expect(await canOpen(caller.app_id)).toBe(false);
+      expect(await canOpen(unrelated.app_id)).toBe(false);
+      expect(await canOpen('com.example.missing')).toBe(false);
+      expect(await canOpen(sibling.app_id)).toBe(true);
       installed.set([caller, { ...sibling, status: 'suspended' }, unrelated]);
-      expect(await list()).toEqual([{ app_id: sibling.app_id, status: 'suspended' }]);
+      expect(await canOpen(sibling.app_id)).toBe(true);
       installed.set([caller, { ...sibling, status: 'uninstalled' }, unrelated]);
-      expect(await list()).toEqual([]);
+      expect(await canOpen(sibling.app_id)).toBe(false);
       expect(currentRoute()).toBe(APP_ROUTE);
     });
 
@@ -1836,15 +1841,23 @@ describe('Managing apps', () => {
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 
-    it('lists only current IDs and statuses and checks the caller’s grant on every read', async () => {
-      const caller = installation({ manifest: manifest({ scopes: ['app:list_installed'] }) });
+    it('checks one app across signers and rechecks the caller’s grant on every lookup', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:read_installed'] }) });
       const installed = fakeInstallations([caller]);
       const { sessionsApi } = await fakeAppPage(caller, { kind: 'raw' });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
-      expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([
-        { app_id: caller.app_id, status: 'active' },
-      ]);
+      expect(await canOpen('org.ghost.logbook')).toBe(false);
+      expect(await canOpen(caller.app_id)).toBe(true);
+      for (const place of [
+        { apps: true },
+        { app: { id: '*' } },
+        { app: { id: caller.app_id }, apps: true },
+      ]) {
+        expect(refusal(await callHostRaw(APP_ORIGIN, 'canOpen', place))).toMatch(
+          /^invalid_argument:/,
+        );
+      }
       const other = installation({
         id: 'another',
         app_id: 'org.ghost.logbook',
@@ -1852,22 +1865,19 @@ describe('Managing apps', () => {
         manifest: manifest({ identity_key: differentKey }),
       });
       installed.set([caller, other]);
-      expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([
-        { app_id: caller.app_id, status: 'active' },
-        { app_id: 'org.ghost.logbook', status: 'suspended' },
-      ]);
+      expect(await canOpen(other.app_id)).toBe(true);
       const changed = installation({ session_revision: 1 });
       installed.set([changed, other]);
       sessionsApi.set(changed);
-      void callHostRaw(APP_ORIGIN, 'listInstalledApps').catch(() => {});
+      void canOpen(other.app_id).catch(() => {});
       await expect.poll(() => sessionsApi.requests.length).toBe(2);
       await expect.element(appsScreen.frame()).toBeVisible();
-      expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([]);
+      expect(await canOpen(other.app_id)).toBe(false);
     });
 
     it('refuses discovery and review when the installation response is malformed', async () => {
       const caller = installation({
-        manifest: manifest({ scopes: ['app:list_installed', 'app:request_install'] }),
+        manifest: manifest({ scopes: ['app:read_installed', 'app:request_install'] }),
       });
       const installed = fakeInstallations([caller]);
       await fakeAppPage(caller, { kind: 'raw' });
@@ -1875,9 +1885,9 @@ describe('Managing apps', () => {
       await expect.element(appsScreen.frame()).toBeVisible();
 
       installed.set([caller, installation({ id: 'other', app_id: 'not an app ID' })]);
-      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(
-        /^network_error:/,
-      );
+      expect(
+        refusal(await callHostRaw(APP_ORIGIN, 'canOpen', { app: { id: caller.app_id } })),
+      ).toMatch(/^network_error:/);
       installed.set([
         {
           ...caller,
