@@ -17,24 +17,29 @@ import {useKoenigSelectedCardContext} from '../../context/KoenigSelectedCardCont
 import type {FileInputChange} from '../../utils/createFileInputChange';
 import type {MediaPlaceholderIcon, MediaPlaceholderSize} from './MediaPlaceholder';
 import type {OpenImageEditor} from '../../hooks/usePinturaEditor';
+import type {Tab} from './TabView';
 
-interface Tab {
-    id: string;
-    label: string;
-}
-
-type SettingsPanelChildren = React.ReactNode | Record<string, React.ReactNode>;
-
-export interface SettingsPanelProps {
-    children?: SettingsPanelChildren;
+interface SettingsPanelBaseProps {
     darkMode?: boolean;
     cardWidth?: string;
-    tabs?: Tab[];
     defaultTab?: string;
     settingsLabel?: string;
     visibilitySettings?: React.ReactNode;
     showVisibilitySettings?: boolean;
 }
+
+interface TabbedSettingsPanelProps extends SettingsPanelBaseProps {
+    tabs: Tab[];
+    // Each tab's settings, keyed by tab id
+    children: Record<string, React.ReactNode>;
+}
+
+interface UntabbedSettingsPanelProps extends SettingsPanelBaseProps {
+    tabs?: undefined;
+    children?: React.ReactNode;
+}
+
+export type SettingsPanelProps = TabbedSettingsPanelProps | UntabbedSettingsPanelProps;
 
 // A card's settings panel. Pass `visibilitySettings` to add a Visibility tab
 // after the card's own settings: untabbed settings then get a tab named
@@ -44,39 +49,35 @@ export function SettingsPanel({children, darkMode, cardWidth, tabs, defaultTab, 
     const {visibilitySettingsRequestId} = useKoenigSelectedCardContext();
 
     let panelTabs = tabs;
-    let panelChildren: SettingsPanelChildren = children;
+    let tabContent: Record<string, React.ReactNode> | undefined = tabs ? children : undefined;
     let panelDefaultTab = defaultTab;
     if (visibilitySettings) {
         const settingsTab = {id: settingsLabel.toLowerCase(), label: settingsLabel};
         const ownTabs = tabs ?? [settingsTab];
         panelTabs = [...ownTabs, {id: 'visibility', label: 'Visibility'}];
-        panelChildren = {...(tabs ? children as Record<string, React.ReactNode> : {[settingsTab.id]: children}), visibility: visibilitySettings};
+        tabContent = {...(tabs ? children : {[settingsTab.id]: children}), visibility: visibilitySettings};
         panelDefaultTab = showVisibilitySettings ? 'visibility' : (defaultTab ?? panelTabs[0].id);
     }
-
-    const tabContent = panelTabs && typeof panelChildren === 'object' && panelChildren !== null
-        ? panelChildren
-        : {default: panelChildren};
 
     return (
         // Ideally we would use Portal to avoid issues with transformed ancestors (https://bugs.chromium.org/p/chromium/issues/detail?id=20574)
         // However, Portal causes problems with drag/drop, focus, etc
         <div className={`!mt-0 touch-none ${darkMode ? 'dark' : ''}`}>
 
-            {panelTabs ? (
+            {panelTabs && tabContent ? (
                 <div ref={ref}
                     className="not-kg-prose fixed left-0 top-0 z-[9999999] m-0 flex w-[320px] flex-col rounded-lg bg-white bg-clip-padding font-sans shadow-lg will-change-transform dark:bg-grey-950 dark:shadow-xl"
                     data-testid="settings-panel"
                     data-kg-settings-panel
                 >
-                    <TabView defaultTab={panelDefaultTab} defaultTabKey={visibilitySettingsRequestId} tabContent={tabContent as Record<string, React.ReactNode>} tabs={panelTabs} />
+                    <TabView defaultTab={panelDefaultTab} defaultTabKey={visibilitySettingsRequestId} tabContent={tabContent} tabs={panelTabs} />
                 </div>
             ) : (
                 <div ref={ref}
                     className="not-kg-prose fixed left-0 top-0 z-[9999999] m-0 flex w-[320px] flex-col gap-3 rounded-lg bg-white bg-clip-padding p-6 font-sans shadow-lg will-change-transform dark:bg-grey-950 dark:shadow-xl"
                     data-testid="settings-panel"
                     data-kg-settings-panel
-                >{panelChildren as React.ReactNode}</div>
+                >{tabs ? null : children}</div>
             )}
         </div>
     );
