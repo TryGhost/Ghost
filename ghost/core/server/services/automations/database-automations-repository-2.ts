@@ -34,6 +34,37 @@ function isMysql(connection: Connection) {
   return ['mysql', 'mysql2'].includes(connection.client.config.client);
 }
 
+function stepDateColumn(connection: Connection, column: string) {
+  return isMysql(connection)
+    ? connection.ref(column)
+    : connection.raw(
+        "CASE WHEN typeof(??) = 'text' THEN round(unixepoch(??, 'subsec') * 1000) ELSE ?? END",
+        [column, column, column],
+      );
+}
+
+function whereClaimableLock(
+  query: Knex.QueryBuilder,
+  connection: Connection,
+  staleLockCutoff: Readonly<Date>,
+) {
+  const cutoff = isMysql(connection)
+    ? toDatabaseDate(staleLockCutoff)
+    : Math.floor(staleLockCutoff.getTime() / 1000) * 1000;
+  query.where((builder) => {
+    builder
+      .whereNull('locked_by')
+      .orWhereRaw('?? < ?', [stepDateColumn(connection, 'locked_at'), cutoff]);
+  });
+}
+
+function whereStepIsReady(query: Knex.QueryBuilder, connection: Connection, now: Readonly<Date>) {
+  query.whereRaw('?? <= ?', [
+    stepDateColumn(connection, 'ready_at'),
+    isMysql(connection) ? toDatabaseDate(now) : now.getTime(),
+  ]);
+}
+
 function withSearchTimeout<T extends Knex.QueryBuilder>(connection: Connection, query: T): T {
   if (isMysql(connection)) {
     query.hintComment('MAX_EXECUTION_TIME(2000)').timeout(2500, { cancel: true });
@@ -301,9 +332,7 @@ export const createDatabaseAutomationsRepository2 = ({
           'automation_run_id',
           connection('automation_runs').select('id').where('automation_id', automationId),
         )
-        .where((builder) => {
-          builder.whereNull('locked_by').orWhere('locked_at', '<', toDatabaseDate(staleLockCutoff));
-        });
+        .modify(whereClaimableLock, connection, staleLockCutoff);
     },
 
     async clearLabelReferences(connection, labelId) {
@@ -504,27 +533,26 @@ export const createDatabaseAutomationsRepository2 = ({
     },
 
     async findNextPendingReadyAt(trx, staleLockCutoff) {
-      const [readyAt] = await trx<{ ready_at: Date }>('automation_run_steps')
+      const [readyAt] = await trx('automation_run_steps')
         .where('status', 'pending')
-        .where((builder) => {
-          builder.whereNull('locked_by').orWhere('locked_at', '<', toDatabaseDate(staleLockCutoff));
-        })
-        .orderBy('ready_at')
+        .modify(whereClaimableLock, trx, staleLockCutoff)
+        .orderByRaw('?? ASC', [stepDateColumn(trx, 'ready_at')])
         .limit(1)
         .pluck('ready_at');
-      return readyAt ?? null;
+      return readyAt === undefined ? null : DbDate.parse(readyAt);
     },
 
     async findReadyStepIds(trx, { limit, now, staleLockCutoff }) {
-      const nowString = toDatabaseDate(now);
-      const staleLockCutoffString = toDatabaseDate(staleLockCutoff);
       return await trx<{ id: string }>('automation_run_steps')
         .where('status', 'pending')
-        .where('ready_at', '<=', nowString)
-        .where((builder) => {
-          builder.whereNull('locked_by').orWhere('locked_at', '<', staleLockCutoffString);
-        })
-        .orderBy(['priority', 'ready_at', 'created_at', 'id'])
+        .modify(whereStepIsReady, trx, now)
+        .modify(whereClaimableLock, trx, staleLockCutoff)
+        .orderBy('priority')
+        .orderByRaw('?? ASC, ?? ASC', [
+          stepDateColumn(trx, 'ready_at'),
+          stepDateColumn(trx, 'created_at'),
+        ])
+        .orderBy('id')
         .limit(limit)
         .pluck('id');
     },
@@ -719,26 +747,13 @@ export const createDatabaseAutomationsRepository2 = ({
 
     async insertRunSteps(connection, toInsert) {
       if (toInsert.length > 0) {
-        await connection('automation_run_steps').insert(
-          toInsert.map((step) => ({
-            ...step,
-            created_at: step.created_at,
-            updated_at: step.updated_at,
-            ready_at: step.ready_at,
-          })),
-        );
+        await connection('automation_run_steps').insert([...toInsert]);
       }
     },
 
     async insertRuns(connection, toInsert) {
       if (toInsert.length > 0) {
-        await connection('automation_runs').insert(
-          toInsert.map((run) => ({
-            ...run,
-            created_at: run.created_at,
-            updated_at: run.updated_at,
-          })),
-        );
+        await connection('automation_runs').insert([...toInsert]);
       }
     },
 
@@ -944,7 +959,12 @@ export const createDatabaseAutomationsRepository2 = ({
         .innerJoin('automation_actions as action', 'action.id', 'revision.action_id')
         .whereIn('step.id', candidateIds)
         .where('step.locked_by', lockId)
-        .orderBy(['step.priority', 'step.ready_at', 'step.created_at', 'step.id']);
+        .orderBy('step.priority')
+        .orderByRaw('?? ASC, ?? ASC', [
+          stepDateColumn(trx, 'step.ready_at'),
+          stepDateColumn(trx, 'step.created_at'),
+        ])
+        .orderBy('step.id');
       return rows.map((row) => claimedStepSchema.parse(row));
     },
 
@@ -1082,7 +1102,6 @@ export const createDatabaseAutomationsRepository2 = ({
 
     async lockReadySteps(trx, { candidateIds, lockId, now, staleLockCutoff }) {
       const nowString = toDatabaseDate(now);
-      const staleLockCutoffString = toDatabaseDate(staleLockCutoff);
       await trx('automation_run_steps')
         .update({
           locked_by: lockId,
@@ -1093,10 +1112,8 @@ export const createDatabaseAutomationsRepository2 = ({
         .increment('step_attempts', 1)
         .whereIn('id', candidateIds)
         .where('status', 'pending')
-        .where('ready_at', '<=', nowString)
-        .where((builder) => {
-          builder.whereNull('locked_by').orWhere('locked_at', '<', staleLockCutoffString);
-        });
+        .modify(whereStepIsReady, trx, now)
+        .modify(whereClaimableLock, trx, staleLockCutoff);
     },
 
     async lockTriggerLabel(connection, labelId) {
@@ -1167,8 +1184,9 @@ export const createDatabaseAutomationsRepository2 = ({
 
     async softDeleteActions(connection, actionIds, deletedAt) {
       if (actionIds.length > 0) {
+        const timestamp = toDatabaseDate(deletedAt);
         await connection('automation_actions')
-          .update({ deleted_at: deletedAt, updated_at: deletedAt })
+          .update({ deleted_at: timestamp, updated_at: timestamp })
           .whereIn('id', actionIds);
       }
     },
