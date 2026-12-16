@@ -135,7 +135,11 @@ const LatestPost: React.FC<LatestPostProps> = ({ admin7Design, latestPostStats, 
       )}
       <Button
         aria-label={destinationLabel}
-        className={cn(!admin7Design && latestPostStats.email_only && 'w-full', compactButton)}
+        className={cn(
+          admin7Design && !shouldGoToEditor && 'bg-surface-elevated',
+          !admin7Design && latestPostStats.email_only && 'w-full',
+          compactButton,
+        )}
         variant="outline"
         onClick={openPostDestination}
       >
