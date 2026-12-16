@@ -824,7 +824,7 @@ export function FilterDatePicker<T = unknown>({
     <div
       className={cn(
         embedded
-          ? 'flex w-full min-w-0 items-center'
+          ? 'flex w-full min-w-0 items-center lg:w-29'
           : cn(
               'w-32',
               filterInputVariants({
@@ -2117,6 +2117,7 @@ function FilterValueSelector<T = unknown>({
             cursorPointer: field.staticValue ? false : context.cursorPointer,
             readOnly,
           }),
+          'has-[[data-slot=filters-suffix]]:pe-0',
           field.staticValue && 'pointer-events-none',
         )}
         data-slot="filters-value"
