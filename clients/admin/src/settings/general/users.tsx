@@ -43,6 +43,7 @@ import { useGlobalData } from '@/settings/providers/global-data-context';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { useSettingsNavigation } from '@/settings/hooks/use-settings-navigation';
 import { withErrorBoundary } from '@/settings/components/with-error-boundary';
+import { useStaffTwoFactorAvailable } from './security/use-staff-two-factor';
 
 interface OwnerProps {
   user: User;
@@ -371,6 +372,10 @@ const Users: React.FC<{ keywords: string[]; highlight?: boolean }> = ({
   };
 
   const require2fa = getSettingValue<boolean>(settings, 'require_email_mfa') || false;
+  // Settings > Security holds this switch where the server has authenticator apps
+  const securityGroupShown = useStaffTwoFactorAvailable();
+  const showEmail2faSwitch =
+    !securityGroupShown && config?.security?.staffDeviceVerification && hasAdminAccess(currentUser);
 
   const updateRequire2fa = async (newValue: boolean) => {
     try {
@@ -471,7 +476,7 @@ const Users: React.FC<{ keywords: string[]; highlight?: boolean }> = ({
         >{`Load more (showing ${formatNumber(invites.length)}/${formatNumber(totalInvites)} invites)`}</Button>
       )}
 
-      {config?.security?.staffDeviceVerification && hasAdminAccess(currentUser) && (
+      {showEmail2faSwitch && (
         <div
           className={`flex flex-col gap-6 ${users.length > 1 || invites.length > 0 ? '-mt-6' : ''}`}
         >

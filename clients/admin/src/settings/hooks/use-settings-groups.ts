@@ -5,7 +5,10 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { isEditorUser } from '@tryghost/admin-x-framework/api/users';
 
 import { searchKeywords as advancedSearchKeywords } from '@/settings/advanced/search-keywords';
-import { searchKeywords as generalSearchKeywords } from '@/settings/general/search-keywords';
+import {
+  searchKeywords as generalSearchKeywords,
+  securitySearchKeywords,
+} from '@/settings/general/search-keywords';
 import { searchKeywords as growthSearchKeywords } from '@/settings/growth/search-keywords';
 import { searchKeywords as membershipSearchKeywords } from '@/settings/membership/search-keywords';
 import { searchKeywords as siteSearchKeywords } from '@/settings/site/search-keywords';
@@ -79,6 +82,12 @@ export function settingsGroupItems(
         title: 'Publication language',
         icon: LucideIcon.Languages,
         keywords: generalSearchKeywords.publicationLanguage,
+      },
+      visibility.security && {
+        navid: 'security',
+        title: 'Security',
+        icon: LucideIcon.ShieldCheck,
+        keywords: securitySearchKeywords,
       },
       {
         navid: 'staff',

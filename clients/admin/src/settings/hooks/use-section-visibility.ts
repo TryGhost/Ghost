@@ -8,6 +8,9 @@ import {
   usePaidMembersEnabled,
 } from '@tryghost/admin-x-framework/api/settings';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
+import { hasAdminAccess } from '@tryghost/admin-x-framework/api/users';
+import { useStaffTwoFactorAvailable } from '@/settings/general/security/use-staff-two-factor';
 import { signupAccessAllowsGifts } from '@/settings/utils/gift-subscriptions';
 import { searchKeywords as emailSearchKeywords } from '@/settings/email/search-keywords';
 import { searchKeywords as emailsSearchKeywords } from '@/settings/email/emails-search-keywords';
@@ -19,6 +22,8 @@ export interface SettingsSectionVisibility {
   welcomeEmails: boolean;
   tipsAndDonations: boolean;
   offers: boolean;
+  /** Settings > Security: the Owner and Administrators, on servers with authenticator apps */
+  security: boolean;
   /** Keywords of the email sections this site shows. */
   emailKeywords: string[];
 }
@@ -33,6 +38,9 @@ export function useSettingsSectionVisibility(): SettingsSectionVisibility {
   const paidMembersEnabled = usePaidMembersEnabled();
   const hasNewslettersEnabled = useNewslettersEnabled() === true;
   const hasAutomations = useFeatureFlag('automations');
+  const { data: currentUser } = useCurrentUser();
+  const security =
+    useStaffTwoFactorAvailable() && Boolean(currentUser && hasAdminAccess(currentUser));
 
   const settings = settingsData?.settings;
   const config = configData?.config;
@@ -66,6 +74,7 @@ export function useSettingsSectionVisibility(): SettingsSectionVisibility {
       welcomeEmails: !hasAutomations,
       tipsAndDonations,
       offers: hasStripeEnabled,
+      security,
       emailKeywords,
     }),
     [
@@ -74,6 +83,7 @@ export function useSettingsSectionVisibility(): SettingsSectionVisibility {
       giftSubscriptions,
       tipsAndDonations,
       hasStripeEnabled,
+      security,
       emailKeywords,
     ],
   );

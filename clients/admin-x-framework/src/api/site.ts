@@ -10,6 +10,11 @@ import { Config, hasSendingDomain, isManagedEmail, sendingDomain } from './confi
 export type SiteAuth = {
   engine: 'legacy' | 'better-auth';
   client: 'ghost' | 'better-auth';
+  /** Missing on servers older than authenticator apps */
+  methods?: {
+    /** Authenticator apps are on: sign-in may ask for an app code */
+    totp: boolean;
+  };
 };
 
 export type SiteData = {

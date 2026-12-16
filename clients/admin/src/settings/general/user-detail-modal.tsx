@@ -2,6 +2,8 @@ import EmailNotificationsTab from './users/email-notifications-tab';
 import ProfileTab from './users/profile-tab';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SocialLinksTab from './users/social-links-tab';
+import { SecurityTab } from './security/security-tab';
+import { showsSecurityTab, useStaffTwoFactorAvailable } from './security/use-staff-two-factor';
 import clsx from 'clsx';
 import usePinturaEditor from '@/settings/hooks/use-pintura-editor';
 import useStaffUsers from '@/settings/hooks/use-staff-users';
@@ -124,18 +126,23 @@ const UserDetailModalContent: React.FC<{
   const navigate = useNavigate();
   const upgradeRoute = useUpgradeRoute();
   const location = useLocation();
+  const { currentUser } = useGlobalData();
+  const showSecurityTab = useStaffTwoFactorAvailable() && showsSecurityTab(currentUser, user);
 
   const getTabFromPath = (path: string): string => {
     const lastSegment = path.split('/').pop() || '';
 
-    if (lastSegment === 'social-links' || lastSegment === 'email-notifications') {
+    if (
+      lastSegment === 'social-links' ||
+      lastSegment === 'email-notifications' ||
+      (lastSegment === 'security' && showSecurityTab)
+    ) {
       return lastSegment;
     }
 
     return 'profile';
   };
   const { ownerUser } = useStaffUsers();
-  const { currentUser } = useGlobalData();
   const handleError = useHandleError();
   const { confirm, showLimit } = useConfirmation();
   const {
@@ -623,6 +630,11 @@ const UserDetailModalContent: React.FC<{
               <TabsTrigger title="Email Notifications" value="email-notifications">
                 Email Notifications
               </TabsTrigger>
+              {showSecurityTab && (
+                <TabsTrigger title="Security" value="security">
+                  Security
+                </TabsTrigger>
+              )}
             </TabsList>
             <TabsContent className="pt-4" value="profile">
               <ProfileTab
@@ -645,6 +657,11 @@ const UserDetailModalContent: React.FC<{
             <TabsContent className="pt-4" value="email-notifications">
               <EmailNotificationsTab setUserData={setUserData} user={formState} />
             </TabsContent>
+            {showSecurityTab && (
+              <TabsContent className="pt-4" value="security">
+                <SecurityTab user={user} />
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       </div>
@@ -655,6 +672,8 @@ const UserDetailModalContent: React.FC<{
 const UserDetailModal: React.FC = () => {
   const { slug } = useParams();
   const { currentUser } = useGlobalData();
+  // The reset card reads whether this person has two-step on
+  const withTwoFactor = useStaffTwoFactorAvailable() && hasAdminAccess(currentUser);
   const { updateRoute } = useSettingsNavigation();
   const navigate = useNavigate();
   const handleError = useHandleError();
@@ -665,6 +684,7 @@ const UserDetailModal: React.FC = () => {
 
   // Fetch user by slug if it's not the current user
   const { data: fetchedUserData, error } = useGetUserBySlug(slug || '', {
+    ...(withTwoFactor ? { searchParams: { include: 'roles,two_factor' } } : {}),
     enabled: !isCurrentUser && !!slug,
     defaultErrorHandler: false,
   });
