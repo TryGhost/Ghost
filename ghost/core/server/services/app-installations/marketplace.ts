@@ -1,11 +1,8 @@
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
 import { z } from 'zod';
+import type { marketplace } from '../../../shared/config/schema/apps';
 
-export type MarketplaceConfig = {
-  appId: string;
-  manifestUrl: string;
-  publicKey: string;
-};
+export type MarketplaceConfig = z.infer<typeof marketplace>;
 
 export const MarketplaceProvider = z.object({
   placement: z.literal('marketplace'),
