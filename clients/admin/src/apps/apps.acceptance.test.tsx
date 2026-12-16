@@ -617,6 +617,65 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(2);
   });
 
+  it.each(['direct visit', 'cross-link'])(
+    'can cancel while a stale approval is refreshing after a %s',
+    async (source) => {
+      const target = installation({
+        id: 'installation-2',
+        app_id: 'org.ghost.logbook',
+        status: 'suspended',
+      });
+      const listing = APP_ROUTE + '/episodes/12';
+      fakeInstallations([installation(), target]);
+      await fakeAppPage(installation());
+      fakeSessionStart(target.id, target);
+      if (source === 'cross-link') {
+        await renderAdminApp(listing, { labs });
+        await expect.element(appsScreen.frame()).toBeVisible();
+        void callAppFrame(APP_ORIGIN, 'open', { app: { id: target.app_id } }).catch(() => {});
+      } else {
+        await renderAdminApp('/apps/installation-2', { labs });
+      }
+      await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+      fakeAdminEndpoint('PUT', '/apps/installations/installation-2/', () =>
+        apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED'),
+      );
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const refresh = fakeAdminEndpoint(
+        'POST',
+        '/apps/installations/installation-2/sessions/',
+        async () => {
+          await pending;
+          return {
+            app_sessions: [{ installation: target, preview: pendingPreview(target), token: null }],
+          };
+        },
+      );
+      try {
+        await appsScreen.approveChangesButton().click();
+        await expect.poll(() => refresh.requests.length).toBe(1);
+        const cancel = page
+          .getByTestId('app-refreshing-review')
+          .getByRole('button', { name: 'Cancel' });
+        await expect.element(cancel).toBeVisible();
+        if (source === 'cross-link') {
+          await userEvent.keyboard('{Escape}');
+          await expect.poll(currentRoute).toBe(listing);
+          await expect.element(appsScreen.frame()).toBeVisible();
+        } else {
+          await cancel.click();
+          await expect.element(appsScreen.reviewChangesButton()).toBeVisible();
+          expect(currentRoute()).toBe('/apps/installation-2');
+        }
+      } finally {
+        release();
+      }
+    },
+  );
+
   it('starts a new session when Ghost finds the review outdated, and loads the app it resumed', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     const { sessionsApi, set } = await fakeAppPage(suspended);
@@ -1939,6 +1998,10 @@ describe('Managing apps', () => {
       fakeInstallations([marketplace], true);
       await renderAdminApp(`/apps/open/${marketplace.app_id}`, { labs });
       await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
+      await expect
+        .element(page.getByRole('link', { name: 'View in Marketplace' }))
+        .not.toBeInTheDocument();
+      await expect.element(page.getByRole('button', { name: 'Ignore' })).toBeVisible();
       await expect.element(appsScreen.frame()).not.toBeInTheDocument();
     });
 

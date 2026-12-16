@@ -256,6 +256,10 @@ unrecognized approval sources. Older versions without either safeguard must not
 serve this database while it contains provider installations. Uninstall a manually
 installed Marketplace through Apps before turning on the provider.
 
+If the Marketplace entry is incomplete or invalid, Ghost logs the configuration
+error and leaves Browse disabled in lenient environments. Strict configuration
+validation still rejects the entry at startup.
+
 Keep one long-lived public key. To move the provider, configure the new manifest
 URL with the same app ID and key. Browse verifies the new origin before moving
 the installation and ending its sessions. Returning to a previously used URL

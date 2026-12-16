@@ -300,7 +300,28 @@ describe('App installations composition root', function () {
     sinon.assert.notCalled(error);
   });
 
-  it('refuses an incomplete Marketplace pin before contacting the app', async function () {
+  it('keeps the site running without Marketplace when production receives an incomplete pin', async function () {
+    const getConfig = sandbox.stub(config, 'get').callThrough();
+    getConfig.withArgs('env').returns('production');
+    getConfig.withArgs('apps').returns({
+      providerApps: {
+        marketplace: { appId: manifest.id, manifestUrl: MANIFEST_URL },
+      },
+    });
+    await root.init({ logging });
+    assert.equal(root.service.hasMarketplace, false);
+    await root.service.provisionMarketplaceInBackground();
+    sinon.assert.notCalled(query);
+    sinon.assert.notCalled(request);
+    sinon.assert.calledOnce(logging.error);
+    assert.match(String(logging.error.firstCall.args[0]), /Marketplace/);
+    // An ordinary publisher install can still be reviewed.
+    const preview = await root.service.preview(MANIFEST_URL);
+    assert.equal(preview.manifest.id, manifest.id);
+    sinon.assert.calledOnce(logging.error);
+  });
+
+  it('rejects an incomplete Marketplace pin in strict mode', async function () {
     const getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('apps').returns({
       providerApps: {

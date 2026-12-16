@@ -25,7 +25,6 @@ import {
   type ActiveAppSession,
   type AppInstallation,
   type AppSession,
-  type ApprovalPreview,
   isActiveAppSession,
   useBrowseAppInstallations,
   useReadAppInstallation,
@@ -50,6 +49,7 @@ import { AppOverlay } from './components/app-overlay';
 import { AppsGate } from './components/apps-gate';
 import { ConsentScreen } from '@/shared/consent-screen';
 import { ApproveChanges } from './components/review/approve-changes';
+import { Loading } from './components/review/loading';
 import { createAppFrameSession } from './lib/app-frame-session';
 import { createAppTokenHolder } from './lib/app-token';
 import {
@@ -594,32 +594,10 @@ const ActiveApp: React.FC<{
   );
 };
 
-/**
- * A suspended app never loads behind consent. Cancel returns to the calling
- * app when there is one. Direct visits keep the app's own review action.
- */
-const NeedsApproval: React.FC<{
+const Suspended: React.FC<{
   installation: AppInstallation;
-  preview: ApprovalPreview;
-  afterOutdatedReview: boolean;
   onRestart: () => void;
-  onOutdated: () => void;
-}> = ({ installation, preview, afterOutdatedReview, onRestart, onOutdated }) => {
-  const { fromApp, close } = useAppReturn();
-  const [reviewing, setReviewing] = useState(true);
-  if (reviewing) {
-    return (
-      <div className="size-full" data-testid="app-needs-approval">
-        <ApproveChanges
-          afterOutdatedReview={afterOutdatedReview}
-          preview={preview}
-          onApproved={onRestart}
-          onClose={fromApp ? close : () => setReviewing(false)}
-          onOutdated={onOutdated}
-        />
-      </div>
-    );
-  }
+}> = ({ installation, onRestart }) => {
   return (
     <WithAppFooter app={installation}>
       <Centered testId="app-needs-approval">
@@ -735,9 +713,6 @@ const NotInstalled: React.FC = () => {
   );
 };
 
-/** Why a session replaced the one before it, when the page has something to say about it. */
-type RestartReason = 'outdated-review';
-
 /**
  * Starts a session of the app when the page opens, and again on `restart` or `retry`. Ghost first
  * re-checks the app's manifest, and only its response decides what the page shows. No part of the
@@ -747,18 +722,18 @@ function useAppSession(installationId: string): {
   settled: boolean;
   session?: ReceivedSession;
   error?: unknown;
-  /** The reason the last `restart` gave, if any. */
-  restartedAfter?: RestartReason;
+  /** The suspended app to return to if the publisher cancels during a refresh. */
+  outdated?: AppInstallation;
   /** Ends this session and starts a new one, for example after approving changes. */
-  restart: (after?: RestartReason) => void;
+  restart: (outdated?: AppInstallation) => void;
   /** Starts a session that failed to start again, for the same reason as before. */
   retry: () => void;
 } {
   const { mutateAsync: start } = useStartAppSession();
   const fetchApi = useFetchApi();
-  const [{ generation, restartedAfter }, setStarted] = useState<{
+  const [{ generation, outdated }, setStarted] = useState<{
     generation: number;
-    restartedAfter?: RestartReason;
+    outdated?: AppInstallation;
   }>({ generation: 0 });
 
   // One start per open and per restart. Each start is its own query that never goes stale, isn't
@@ -789,8 +764,8 @@ function useAppSession(installationId: string): {
   });
 
   const restart = useCallback(
-    (after?: RestartReason) =>
-      setStarted((started) => ({ generation: started.generation + 1, restartedAfter: after })),
+    (previous?: AppInstallation) =>
+      setStarted((started) => ({ generation: started.generation + 1, outdated: previous })),
     [],
   );
   const retry = useCallback(
@@ -801,7 +776,7 @@ function useAppSession(installationId: string): {
     settled: !isPending,
     session: data ?? undefined,
     error: error ?? undefined,
-    restartedAfter,
+    outdated,
     restart,
     retry,
   };
@@ -812,7 +787,11 @@ function useAppSession(installationId: string): {
  * path is the app's own route, which the bridge passes to the app.
  */
 const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
-  const { settled, session, error, restartedAfter, restart, retry } = useAppSession(installationId);
+  const { settled, session, error, outdated, restart, retry } = useAppSession(installationId);
+  const { fromApp, close } = useAppReturn();
+  const [dismissed, setDismissed] = useState<AppInstallation>();
+  const cancelReview = (installation: AppInstallation) =>
+    fromApp ? close() : setDismissed(installation);
   const failure = sessionFailureOf(error);
   const blocked = siteBlocksApps(error);
   const denied = refusesStaffUser(error);
@@ -828,10 +807,22 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
   }, [error, notFound, appFailed, signingIn]);
 
   let body: React.ReactNode;
-  if (!settled && restartedAfter === 'outdated-review') {
+  if (dismissed) {
+    // A late session response must not reopen a review the publisher closed.
     body = (
-      <ConsentScreen testId="app-refreshing-review">
-        <LoadingIndicator size="md" />
+      <Suspended
+        installation={dismissed}
+        onRestart={() => {
+          setDismissed(undefined);
+          restart();
+        }}
+      />
+    );
+  } else if (!settled && outdated) {
+    const cancel = () => cancelReview(outdated);
+    body = (
+      <ConsentScreen testId="app-refreshing-review" onCancel={cancel}>
+        <Loading onCancel={cancel} />
       </ConsentScreen>
     );
   } else if (!settled || signingIn) {
@@ -844,13 +835,15 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     body = <ActiveApp session={session} onEnded={restart} />;
   } else if (session?.preview) {
     body = (
-      <NeedsApproval
-        afterOutdatedReview={restartedAfter === 'outdated-review'}
-        installation={session.installation}
-        preview={session.preview}
-        onOutdated={() => restart('outdated-review')}
-        onRestart={restart}
-      />
+      <div className="size-full" data-testid="app-needs-approval">
+        <ApproveChanges
+          afterOutdatedReview={Boolean(outdated)}
+          preview={session.preview}
+          onApproved={restart}
+          onClose={() => cancelReview(session.installation)}
+          onOutdated={() => restart(session.installation)}
+        />
+      </div>
     );
   } else if (blocked) {
     body = <AppsBlocked reason={blocked} onRetry={retry} />;
