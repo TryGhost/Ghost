@@ -84,14 +84,15 @@ const logbook = { app: { id: 'org.ghost.logbook' } };
 const showOpen = await ghost.canOpen(logbook);
 ```
 
-By default, `canOpen` returns `true` only for another installed app whose pinned
-identity key matches yours. Apps can use different backend keys. Sharing an
-author name or host doesn't count. Ask for `app:read_installed` to check any
-app ID, including your own.
+Without `app:read`, `canOpen` returns `true` for an available sibling with
+the same pinned identity key and `null` otherwise. With `app:read`, missing
+or unavailable destinations return `false`. A suspended app can open for review.
 
-A missing app and an app you don't have permission to see both return `false`.
-A suspended app you can see returns `true` because Admin can recheck it on
-open. The call never returns a list or the app's status.
+Use `ghost.apps.read({ id: 'org.ghost.logbook' })` for a single record.
+Reading your own record is implicit. Other IDs require `app:read`.
+`ghost.apps.browse()` separately requires `app:browse` and lists visible
+installations, including private apps. Both return only `app_id`, `name`,
+`icon` and `status` for each app. A permitted read of a missing app returns `null`.
 
 With `app:request_install`, you can open Admin's install review in the same tab.
 Only the publisher can approve an installation.

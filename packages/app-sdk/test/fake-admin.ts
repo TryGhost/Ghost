@@ -82,6 +82,8 @@ export function hostExports(): HostMocks {
     titleChanged: vi.fn<HostExports['titleChanged']>(async () => {}),
     // Follows every move, as Admin does when the publisher isn't navigating elsewhere.
     pathChanged: vi.fn<HostExports['pathChanged']>(async (path) => normaliseAppPath(path)),
+    browseApps: vi.fn<HostExports['browseApps']>(async () => []),
+    readApp: vi.fn<HostExports['readApp']>(async () => null),
     canOpen: vi.fn<HostExports['canOpen']>(async () => false),
     open: vi.fn<HostExports['open']>(async () => {}),
     overlayShown: vi.fn<HostExports['overlayShown']>(async () => {}),

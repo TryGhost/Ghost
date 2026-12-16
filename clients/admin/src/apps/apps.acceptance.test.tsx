@@ -1800,15 +1800,81 @@ describe('Managing apps', () => {
       expect(
         refusal(await callHostRaw(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } })),
       ).toMatch(/blocked: .*app:request_install/);
-      expect(await canOpen(caller.app_id)).toBe(false);
-      expect(await canOpen(unrelated.app_id)).toBe(false);
-      expect(await canOpen('com.example.missing')).toBe(false);
+      expect(await canOpen(caller.app_id)).toBeNull();
+      expect(await canOpen(unrelated.app_id)).toBeNull();
+      expect(await canOpen('com.example.missing')).toBeNull();
       expect(await canOpen(sibling.app_id)).toBe(true);
       installed.set([caller, { ...sibling, status: 'suspended' }, unrelated]);
       expect(await canOpen(sibling.app_id)).toBe(true);
       installed.set([caller, { ...sibling, status: 'uninstalled' }, unrelated]);
-      expect(await canOpen(sibling.app_id)).toBe(false);
+      expect(await canOpen(sibling.app_id)).toBeNull();
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'browseApps'))).toMatch(/^blocked:/);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'readApp', sibling.app_id))).toMatch(
+        /^blocked:/,
+      );
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', caller.app_id))).toEqual({
+        app_id: caller.app_id,
+        name: caller.manifest.name,
+        icon: caller.manifest.icon,
+        status: 'active',
+      });
       expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
+    it('allows browse without read and returns public fields of current installations only', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:browse'] }) });
+      const other = installation({
+        id: 'private',
+        app_id: 'org.ghost.private',
+        manifest: manifest({ name: 'Private', identity_key: differentKey }),
+        status: 'suspended',
+      });
+      const removed = installation({ id: 'old', app_id: 'org.ghost.old', status: 'uninstalled' });
+      fakeInstallations([caller, other, removed]);
+      await fakeAppPage(caller, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      expect(answer(await callHostRaw(APP_ORIGIN, 'browseApps'))).toEqual([
+        {
+          app_id: caller.app_id,
+          name: caller.manifest.name,
+          icon: caller.manifest.icon,
+          status: 'active',
+        },
+        {
+          app_id: other.app_id,
+          name: other.manifest.name,
+          icon: other.manifest.icon,
+          status: 'suspended',
+        },
+      ]);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'readApp', other.app_id))).toMatch(/^blocked:/);
+      expect(await canOpen(other.app_id)).toBeNull();
+    });
+
+    it('omits unavailable apps even for a caller with both discovery grants', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:browse', 'app:read'] }) });
+      const privateApp = installation({ id: 'other', app_id: 'org.ghost.other' });
+      const hidden = { ...privateApp, provider: { placement: 'network', management: 'hidden' } };
+      const omitted = [
+        hidden,
+        { ...privateApp, status: 'disabled' },
+        { ...privateApp, status: 'blocked' },
+      ];
+      let unavailable = omitted[0];
+      fakeAdminEndpoint('GET', '/apps/installations/', () => ({
+        app_installations: [caller, unavailable],
+      }));
+      await fakeAppPage(caller, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      for (const app of omitted) {
+        unavailable = app;
+        expect(answer(await callHostRaw(APP_ORIGIN, 'browseApps'))).toHaveLength(1);
+        expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', privateApp.app_id))).toBeNull();
+        expect(await canOpen(privateApp.app_id)).toBe(false);
+      }
     });
 
     it('opens the native review with the whole URL and leaves approval to the publisher', async () => {
@@ -1842,7 +1908,7 @@ describe('Managing apps', () => {
     });
 
     it('checks one app across signers and rechecks the caller’s grant on every lookup', async () => {
-      const caller = installation({ manifest: manifest({ scopes: ['app:read_installed'] }) });
+      const caller = installation({ manifest: manifest({ scopes: ['app:read'] }) });
       const installed = fakeInstallations([caller]);
       const { sessionsApi } = await fakeAppPage(caller, { kind: 'raw' });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -1866,18 +1932,27 @@ describe('Managing apps', () => {
       });
       installed.set([caller, other]);
       expect(await canOpen(other.app_id)).toBe(true);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'browseApps'))).toMatch(/^blocked:/);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'readApp', '*'))).toMatch(/^invalid_argument:/);
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', 'org.ghost.missing'))).toBeNull();
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', other.app_id))).toEqual({
+        app_id: other.app_id,
+        name: other.manifest.name,
+        icon: other.manifest.icon,
+        status: 'suspended',
+      });
       const changed = installation({ session_revision: 1 });
       installed.set([changed, other]);
       sessionsApi.set(changed);
       void canOpen(other.app_id).catch(() => {});
       await expect.poll(() => sessionsApi.requests.length).toBe(2);
       await expect.element(appsScreen.frame()).toBeVisible();
-      expect(await canOpen(other.app_id)).toBe(false);
+      expect(await canOpen(other.app_id)).toBeNull();
     });
 
     it('refuses discovery and review when the installation response is malformed', async () => {
       const caller = installation({
-        manifest: manifest({ scopes: ['app:read_installed', 'app:request_install'] }),
+        manifest: manifest({ scopes: ['app:read', 'app:request_install'] }),
       });
       const installed = fakeInstallations([caller]);
       await fakeAppPage(caller, { kind: 'raw' });

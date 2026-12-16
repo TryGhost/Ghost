@@ -199,6 +199,7 @@ describe('the package', () => {
         'AppPermissionKey',
         'AppPlace',
         'ConnectOptions',
+        'DiscoveredApp',
         'Ghost',
         'GhostAppError',
         'GhostAppErrorCode',
