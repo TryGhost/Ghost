@@ -261,14 +261,18 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
       className={cn(
         'whitespace-nowrap',
         registerLargeTitle
-          ? 'page-title flex h-(--control-height) items-center gap-2 [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal'
+          ? 'page-title flex h-(--control-height) items-center [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal'
           : 'text-lg font-semibold tracking-[0.1px]',
         className,
       )}
       data-large-title={registerLargeTitle ? '' : undefined}
       data-page-header="title"
     >
-      {headingChildren}
+      {registerLargeTitle ? (
+        <span className="flex items-baseline gap-2">{headingChildren}</span>
+      ) : (
+        headingChildren
+      )}
     </H1>
   );
 

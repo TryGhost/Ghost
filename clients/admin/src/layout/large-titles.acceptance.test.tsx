@@ -18,7 +18,7 @@ import { sidebarScreen } from './sidebar.screen';
 // The heading and sidebar label have different boxes. Compare the text itself.
 function textTop(element: Element) {
   const range = document.createRange();
-  range.selectNodeContents(element);
+  range.selectNodeContents(document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()!);
   return range.getBoundingClientRect().top;
 }
 
@@ -139,7 +139,25 @@ describe('Large list page titles (admin7Design)', () => {
     const count = title.querySelector('[data-page-header="count"]')!;
     const scroller = getScrollParent(title)!;
     const sizes = () => [getComputedStyle(title).fontSize, getComputedStyle(count).fontSize];
+
+    // An empty inline block sits on the baseline. Compare the title row's
+    // baseline with the one inside the count, then restore the original gap.
+    function expectAlignedBaselines() {
+      const labelMark = document.createElement('span');
+      const countMark = document.createElement('span');
+      labelMark.style.display = 'inline-block';
+      countMark.style.display = 'inline-block';
+      count.before(labelMark);
+      count.append(countMark);
+      const labelBaseline = labelMark.getBoundingClientRect().bottom;
+      const countBaseline = countMark.getBoundingClientRect().bottom;
+      labelMark.remove();
+      countMark.remove();
+      expect(countBaseline).toBeCloseTo(labelBaseline, 0);
+    }
+
     await expect.poll(sizes).toEqual(['18px', '14px']);
+    expectAlignedBaselines();
 
     const siteTitle = sidebarScreen.shellNav().getByText('Test Site', { exact: true }).element();
     const titleTop = textTop(title);
@@ -160,15 +178,18 @@ describe('Large list page titles (admin7Design)', () => {
     await settleTransitions();
     expect(scroller.scrollTop).toBeGreaterThan(12);
     expect(sizes()).toEqual(['18px', '14px']);
+    expectAlignedBaselines();
 
     scroller.scrollTo({ top: 0 });
     await expect.poll(sizes).toEqual(['27px', '15.5px']);
+    expectAlignedBaselines();
     await page.viewport(1637, 900);
     await expect.poll(sizes).toEqual(['24px', '15px']);
     await page.viewport(1280, 900);
     await expect.poll(sizes).toEqual(['18px', '14px']);
     await page.viewport(1728, 900);
     await expect.poll(sizes).toEqual(['36px', '17px']);
+    expectAlignedBaselines();
   });
 
   it('keeps the title full size across the content width breakpoint with the sidebar unpinned', async () => {

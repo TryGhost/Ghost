@@ -42,9 +42,10 @@ for the screen. Use `page-title` for a member name beside an avatar and
 Post analytics.
 
 Let `ListPage.Header` size the title. At the top of an Admin 7 desktop list,
-the title and count scale smoothly with the page gutter. At minimum padding
-they stay compact and the header is already in its sticky position.
-Detail titles keep their size as the page scrolls.
+the title and count scale smoothly with the page gutter. The count shares
+the title's text baseline at every size. At minimum padding they stay
+compact and the header is already in its sticky position. Detail titles
+keep their size as the page scrolls.
 
 Scrolling **12px** triggers a **120ms** transition to the compact size.
 Scrolling back above that point restores the size for the current gutter.
