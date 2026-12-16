@@ -56,7 +56,11 @@ export const ApproveChanges: React.FC<ApproveChangesProps> = ({
   };
 
   return (
-    <ConsentScreen key={failure ? 'failed' : 'review'} testId="app-install-dialog">
+    <ConsentScreen
+      key={failure ? 'failed' : 'review'}
+      testId="app-install-dialog"
+      onCancel={approve.isPending ? undefined : onClose}
+    >
       {failure ? (
         <Failed
           attempted="approve"

@@ -132,6 +132,7 @@ export const InstallReview: React.FC<{ manifestUrl: string | null }> = ({ manife
         Boolean(confirmFailure || preview.error),
       ])}
       testId="app-install-dialog"
+      onCancel={isConfirming ? undefined : close}
     >
       {content}
     </ConsentScreen>

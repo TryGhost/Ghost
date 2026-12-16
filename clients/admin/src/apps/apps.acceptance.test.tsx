@@ -2017,7 +2017,9 @@ describe('Managing apps', () => {
       }));
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
-      void callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: url } }).catch(() => {});
+      void callAppFrame(APP_ORIGIN, 'navigateAndOpen', '/episodes/12', {
+        install: { manifest_url: url },
+      }).catch(() => {});
 
       await expect.element(appsScreen.installDialog()).toMatchTextContent('Another app');
       await expect.element(appsScreen.frame()).not.toBeInTheDocument();
@@ -2026,7 +2028,7 @@ describe('Managing apps', () => {
         app_installation_previews: [{ manifest_url: url }],
       });
       await appsScreen.installDialog().getByRole('button', { name: 'Cancel' }).click();
-      await expect.poll(currentRoute).toBe(APP_ROUTE);
+      await expect.poll(currentRoute).toBe(APP_ROUTE + '/episodes/12');
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 

@@ -196,6 +196,16 @@ describe('Installing an app', () => {
     await expect.element(appsScreen.row('Podcast')).toMatchTextContent('Example Audio');
   });
 
+  it('cancels an idle standalone review with Escape', async () => {
+    fakeInstallations();
+    fakePreview(previewResponse(preview()));
+    await renderAdminApp(INSTALL_ROUTE, { labs });
+    await expect.element(appsScreen.installButton()).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
+  });
+
   it('keeps the review open until Ghost has answered the install', async () => {
     const installations = fakeInstallations();
     fakePreview(previewResponse(preview()));

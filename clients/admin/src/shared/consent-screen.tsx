@@ -6,7 +6,15 @@ import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import { useStandaloneScreen } from './standalone-screen';
 
 /** A focused Admin page. The caller owns the grant, its warnings and where to go afterwards. */
-export function ConsentScreen({ children, testId }: { children: React.ReactNode; testId: string }) {
+export function ConsentScreen({
+  children,
+  testId,
+  onCancel,
+}: {
+  children: React.ReactNode;
+  testId: string;
+  onCancel?: () => void;
+}) {
   useStandaloneScreen();
   const page = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -18,6 +26,17 @@ export function ConsentScreen({ children, testId }: { children: React.ReactNode;
       className="size-full overflow-y-auto bg-muted/40 outline-none"
       data-testid={testId}
       tabIndex={-1}
+      onKeyDown={(event) => {
+        if (
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          !event.nativeEvent.isComposing &&
+          onCancel
+        ) {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
     >
       <Stack align="center" className="min-h-full px-4 py-8 wrap-anywhere" justify="center">
         {children}

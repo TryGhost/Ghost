@@ -8,6 +8,7 @@ import type {
 } from '../../auth/better-auth/app-tokens';
 import type { Principal } from '../../auth/principal';
 import type { Installation } from './codec';
+import { matchesMarketplace, type MarketplaceConfig } from './marketplace';
 import type { AppSessionToken } from './serializers';
 import { staffSessionOf, staffSessionRequired, type StaffSession } from './staff-session';
 
@@ -78,20 +79,24 @@ function sessionEnded() {
 export class AppSessionTokens {
   private appTokens: AppTokens;
   private findInstallation: (id: string) => Promise<Installation | undefined>;
+  private getMarketplace: () => MarketplaceConfig | undefined;
   private logging: Pick<GhostLogger, 'error'>;
 
   constructor({
     appTokens,
     findInstallation,
+    getMarketplace = () => undefined,
     logging,
   }: {
     appTokens: AppTokens;
-    /** The installation, unless it doesn't exist or has been uninstalled */
+    getMarketplace?: () => MarketplaceConfig | undefined;
+    /** Persisted installation, independent of this replica's provider configuration. */
     findInstallation: (id: string) => Promise<Installation | undefined>;
     logging: Pick<GhostLogger, 'error'>;
   }) {
     this.appTokens = appTokens;
     this.findInstallation = findInstallation;
+    this.getMarketplace = getMarketplace;
     this.logging = logging;
   }
 
@@ -166,13 +171,23 @@ export class AppSessionTokens {
     return { access_token: issued.accessToken, expires_in: issued.expiresIn };
   }
 
+  // A local pin mismatch denies this session. It says nothing about whether
+  // a different replica can still use the shared client and its tokens.
+  private async forSession(id: string) {
+    const current = await this.findInstallation(id);
+    if (current?.provider && !matchesMarketplace(this.getMarketplace(), current.manifest)) {
+      throw notInstalled();
+    }
+    return current;
+  }
+
   /**
    * The installation as it is now, or null when it's no longer active. Then its client is
    * brought in step again, which deletes any token issued meanwhile; when it's been
    * uninstalled, throws.
    */
   private async stillActive(installation: Installation): Promise<Installation | null> {
-    const current = await this.findInstallation(installation.id);
+    const current = await this.forSession(installation.id);
     if (current?.status === 'active') {
       return current;
     }
@@ -194,7 +209,7 @@ export class AppSessionTokens {
     principal: Principal | null,
   ): Promise<AppSessionToken> {
     const staff = this.staffSessionFor(principal);
-    const installation = await this.findInstallation(id);
+    const installation = await this.forSession(id);
     if (!installation) {
       throw notInstalled();
     }

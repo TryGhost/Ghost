@@ -232,6 +232,21 @@ export function useRouterDestination(): () => string | undefined {
 }
 
 /**
+ * Read the current history entry when a message arrives, even if React has
+ * not rendered it yet. An in-progress navigation invalidates the entry.
+ */
+export function useRouterEntry() {
+  const frameworkRouter = useContext(RouterContext);
+  return useCallback(() => {
+    if (!frameworkRouter || frameworkRouter.held.pathname !== undefined) {
+      return undefined;
+    }
+    const { navigation, location } = frameworkRouter.router.state;
+    return navigation.state === 'idle' ? location : undefined;
+  }, [frameworkRouter]);
+}
+
+/**
  * An async action can finish after the publisher has already left the screen.
  * Check the original entry, including hash links that share the default key.
  */

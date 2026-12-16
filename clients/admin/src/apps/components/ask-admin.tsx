@@ -4,7 +4,7 @@ import { Stack, Text } from '@tryghost/shade/primitives';
 import { ConsentMessage, ConsentScreen } from '@/shared/consent-screen';
 
 export const AskAdmin: React.FC<{ onClose: () => void }> = ({ onClose }) => (
-  <ConsentScreen testId="app-install-not-allowed-dialog">
+  <ConsentScreen testId="app-install-not-allowed-dialog" onCancel={onClose}>
     <ConsentMessage>
       <Stack gap="sm">
         <Text as="h1" size="xl" weight="semibold">
