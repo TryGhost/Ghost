@@ -135,7 +135,7 @@ test.describe('Toggle card', async () => {
                             </div>
                         </div>
                     </div>
-                    <div><div data-kg-settings-panel="true" draggable="true"></div></div>
+                    <div><div data-kg-settings-panel="true"></div></div>
                 </div>
             </div>
             <p><br /></p>
