@@ -279,6 +279,33 @@ export const createDatabaseAutomationsRepository2 = ({
         .first('id'));
     },
 
+    async automationHasUndeletedActions(connection, automationId) {
+      return !!(await connection('automation_actions')
+        .where('automation_id', automationId)
+        .whereNull('deleted_at')
+        .first('id'));
+    },
+
+    async cancelPendingSteps(connection, automationId, now, staleLockCutoff) {
+      const timestamp = toDatabaseDate(now);
+      await connection('automation_run_steps')
+        .update({
+          status: 'automation disabled',
+          finished_at: timestamp,
+          updated_at: timestamp,
+          locked_by: null,
+          locked_at: null,
+        })
+        .where('status', 'pending')
+        .whereIn(
+          'automation_run_id',
+          connection('automation_runs').select('id').where('automation_id', automationId),
+        )
+        .where((builder) => {
+          builder.whereNull('locked_by').orWhere('locked_at', '<', toDatabaseDate(staleLockCutoff));
+        });
+    },
+
     async clearLabelReferences(connection, labelId) {
       await connection('automation_trigger_rules')
         .where('label_id', labelId)
@@ -1009,16 +1036,6 @@ export const createDatabaseAutomationsRepository2 = ({
         .forUpdate();
     },
 
-    async lockActivePaidTiers(connection, tierIds) {
-      const rows: unknown[] = await connection('products')
-        .select('id')
-        .whereIn('id', tierIds)
-        .where({ type: 'paid', active: true })
-        .orderBy('id')
-        .forUpdate();
-      return rows.map((row) => idRowSchema.parse(row).id);
-    },
-
     async lockAutomation(connection, automationId) {
       await connection('automations').select('id').where('id', automationId).forUpdate().first();
     },
@@ -1049,6 +1066,18 @@ export const createDatabaseAutomationsRepository2 = ({
         .whereNull('opened_at')
         .forUpdate();
       return new Set(rows.map((row) => emailRecipientIdRowSchema.parse(row).id));
+    },
+
+    async lockPaidTiers(connection, tierIds, status) {
+      const query = connection('products')
+        .select('id')
+        .whereIn('id', tierIds)
+        .where('type', 'paid');
+      if (status === 'active') {
+        query.where('active', true);
+      }
+      const rows: unknown[] = await query.orderBy('id').forUpdate();
+      return rows.map((row) => idRowSchema.parse(row).id);
     },
 
     async lockReadySteps(trx, { candidateIds, lockId, now, staleLockCutoff }) {
@@ -1142,6 +1171,16 @@ export const createDatabaseAutomationsRepository2 = ({
           .update({ deleted_at: deletedAt, updated_at: deletedAt })
           .whereIn('id', actionIds);
       }
+    },
+
+    async updateAutomation(
+      connection,
+      automationId,
+      { name, description, status, updated_at: updatedAt },
+    ) {
+      await connection('automations')
+        .where('id', automationId)
+        .update({ name, description, status, updated_at: updatedAt });
     },
 
     async updateLockedRunStep(connection, step, changes) {

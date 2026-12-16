@@ -9,27 +9,6 @@ import {
   NON_EMPTY_EMAIL_LEXICAL,
 } from '../../../../utils/automations-fixtures';
 
-const { repositoryEdit } = vi.hoisted(() => ({
-  repositoryEdit: vi.fn(),
-}));
-
-vi.mock(
-  '../../../../../core/server/services/automations/database-automations-repository',
-  async (importOriginal) => {
-    const actual =
-      await importOriginal<
-        typeof import('../../../../../core/server/services/automations/database-automations-repository')
-      >();
-    return {
-      ...actual,
-      createDatabaseAutomationsRepository: vi.fn((options) => ({
-        ...actual.createDatabaseAutomationsRepository(options),
-        edit: repositoryEdit,
-      })),
-    };
-  },
-);
-
 vi.mock(
   '../../../../../core/server/services/automations/database-automations-repository-2',
   async () => {
@@ -83,7 +62,6 @@ describe('automations API', function () {
   afterAll(function () {
     // Unit files share a worker module cache. Do not leave repositories imported
     // with these mocked dependencies for subsequent repository tests.
-    vi.doUnmock('../../../../../core/server/services/automations/database-automations-repository');
     vi.doUnmock(
       '../../../../../core/server/services/automations/database-automations-repository-2',
     );
@@ -92,7 +70,6 @@ describe('automations API', function () {
 
   afterEach(function () {
     sinon.restore();
-    repositoryEdit.mockReset();
   });
 
   describe('getNumberOfAutomations', function () {
@@ -103,48 +80,6 @@ describe('automations API', function () {
 
   describe('edit', function () {
     const automationId = ObjectId().toHexString();
-
-    it.each(['inactive', 'archived'] as const)(
-      'allows status-only edits to %s',
-      async function (status) {
-        const saved = { id: automationId, status };
-        repositoryEdit.mockResolvedValue(saved);
-        assert.strictEqual(await automationsApi.edit(automationId, { status }), saved);
-        assert.deepEqual(repositoryEdit.mock.calls[0], [automationId, { status }]);
-      },
-    );
-
-    it.each(['inactive', 'archived'] as const)(
-      'saves an empty graph for %s automations',
-      async function (status) {
-        const payload = { status, actions: [], edges: [] };
-        const saved = { id: automationId, ...payload };
-        repositoryEdit.mockResolvedValue(saved);
-
-        assert.strictEqual(await automationsApi.edit(automationId, payload), saved);
-
-        expect(repositoryEdit).toHaveBeenCalledExactlyOnceWith(automationId, payload);
-      },
-    );
-
-    it('returns "not found" for status-only edits of unknown automations', async function () {
-      repositoryEdit.mockResolvedValue(null);
-      await assert.rejects(automationsApi.edit(automationId, { status: 'inactive' }), {
-        errorType: 'NotFoundError',
-      });
-    });
-
-    it('rejects activation with no actions', async function () {
-      await assert.rejects(
-        automationsApi.edit(automationId, { status: 'active' as const, actions: [], edges: [] }),
-        {
-          errorType: 'ValidationError',
-          property: 'actions',
-          message: 'Active automations require at least one action.',
-        },
-      );
-      expect(repositoryEdit).not.toHaveBeenCalled();
-    });
 
     it('rejects edges in an empty graph', async function () {
       await assert.rejects(
@@ -158,62 +93,6 @@ describe('automations API', function () {
           property: 'edges',
         },
       );
-      expect(repositoryEdit).not.toHaveBeenCalled();
-    });
-
-    it('allows activation when the full graph is submitted', async function () {
-      const payload = { status: 'active' as const, actions: [buildSendEmailAction()], edges: [] };
-      const saved = { id: automationId, ...payload };
-      repositoryEdit.mockResolvedValue(saved);
-      assert.strictEqual(await automationsApi.edit(automationId, payload), saved);
-      expect(repositoryEdit).toHaveBeenCalledExactlyOnceWith(automationId, payload);
-    });
-
-    it('allows a full-graph archived edit with empty email drafts', async function () {
-      const payload = {
-        status: 'archived' as const,
-        actions: [buildSendEmailAction({ email_subject: '', email_lexical: EMPTY_EMAIL_LEXICAL })],
-        edges: [],
-      };
-      const saved = { id: automationId, ...payload };
-      repositoryEdit.mockResolvedValue(saved);
-      assert.strictEqual(await automationsApi.edit(automationId, payload), saved);
-      expect(repositoryEdit).toHaveBeenCalledExactlyOnceWith(automationId, payload);
-    });
-
-    it('preserves omitted metadata', async function () {
-      const graph = { status: 'inactive' as const, actions: [buildWaitAction()], edges: [] };
-      repositoryEdit.mockResolvedValue({ id: automationId });
-      await automationsApi.edit(automationId, graph);
-      expect(repositoryEdit).toHaveBeenCalledExactlyOnceWith(automationId, graph);
-    });
-
-    it.each([
-      [{ trigger_type: 'free_signup' as const, scope: null, product_id: null, direction: null }],
-      [
-        {
-          trigger_type: 'paid_subscription_started' as const,
-          scope: 'any_paid_tier' as const,
-          product_id: null,
-          direction: null,
-        },
-      ],
-      [ObjectId().toHexString(), ObjectId().toHexString()].map((productId) => ({
-        trigger_type: 'paid_subscription_started' as const,
-        scope: 'specific_paid_tier' as const,
-        product_id: productId,
-        direction: null,
-      })),
-    ])('passes trigger rules to the repository: %j', async function (...trigger_rules) {
-      const data = {
-        status: 'inactive' as const,
-        actions: [buildWaitAction()],
-        edges: [],
-        trigger_rules,
-      };
-      repositoryEdit.mockResolvedValue({ id: automationId });
-      await automationsApi.edit(automationId, data);
-      expect(repositoryEdit).toHaveBeenCalledExactlyOnceWith(automationId, data);
     });
 
     it('rejects activating an automation with an empty email subject', async function () {

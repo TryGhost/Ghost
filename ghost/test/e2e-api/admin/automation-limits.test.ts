@@ -6,11 +6,7 @@ import * as db from '../../../core/server/data/db';
 const labs: { isSet(name: string): boolean } = require('../../../core/shared/labs');
 import type { AutomationStatus } from '../../../core/server/services/automations/automations-repository';
 import type { AddAutomationData } from '../../../core/server/services/automations/automations-repository-2';
-import { add, browse, read } from '../../../core/server/services/automations/automations-api';
-
-const {
-  createDatabaseAutomationsRepository,
-}: typeof import('../../../core/server/services/automations/database-automations-repository') = require('../../../core/server/services/automations/database-automations-repository');
+import { add, browse, edit, read } from '../../../core/server/services/automations/automations-api';
 
 const { agentProvider, fixtureManager, hostLimits } = require('../../utils/e2e-framework');
 
@@ -136,9 +132,19 @@ describe('Automation host limits', () => {
     }
   });
 
-  it('checks capacity when direct edits give active legacy welcome emails their first graphs', async () => {
+  it('checks capacity when active legacy welcome emails gain a graph, ignoring deleted actions', async () => {
     const free = await createWelcome('member-welcome-email-free', 'active');
     const paid = await createWelcome('member-welcome-email-paid', 'active');
+    const deletedAction = ObjectId().toHexString();
+    const now = new Date();
+    await db.knex('automation_actions').insert({
+      id: deletedAction,
+      automation_id: paid.id,
+      type: 'wait',
+      created_at: now,
+      updated_at: now,
+      deleted_at: now,
+    });
     await capAtCurrentCount(1);
     const freeGraph = { ...payload(), name: free.name };
     await agent
@@ -156,9 +162,9 @@ describe('Automation host limits', () => {
       .expectStatus(403);
     assert.equal(blocked.body.errors[0].type, 'HostLimitError');
     assert.equal(await countActiveAutomations(), 1);
-    assert.equal(
-      await db.knex('automation_actions').where('automation_id', paid.id).first(),
-      undefined,
+    assert.deepEqual(
+      await db.knex('automation_actions').where('automation_id', paid.id).pluck('id'),
+      [deletedAction],
     );
     const unchanged = await db.knex('automations').where('id', paid.id).first();
     assert.equal(unchanged.status, 'active');
@@ -226,7 +232,6 @@ describe('Automation host limits', () => {
   it('preserves welcome statuses and permits automation edits without a configured limit', async () => {
     await hostLimits.setHostLimits({});
     const free = await createWelcome('member-welcome-email-free', 'active');
-    const repository = createDatabaseAutomationsRepository({ knex: db.knex });
     await agent
       .put(`automated_emails/${free.id}`)
       .body({ automated_emails: [{ name: free.name, status: 'inactive' }] })
@@ -238,7 +243,7 @@ describe('Automation host limits', () => {
     await Promise.all([add(payload()), browse()]);
     const automation = await read(free.id);
     assert.equal(automation.status, 'active');
-    await repository.edit(free.id, {
+    await edit(free.id, {
       ...omit(automation, ['trigger_rules']),
       status: 'inactive',
     });
@@ -349,23 +354,22 @@ describe('Automation host limits', () => {
   });
 
   it('allows draft edits, deactivation, and active edits without consuming additional slots', async () => {
-    const repository = createDatabaseAutomationsRepository({ knex: db.knex });
     const active = await add(payload());
     const republished = await add(payload());
     await capAtCurrentCount();
     const draft = await add(payload('inactive'));
-    await repository.edit(draft.id, {
+    await edit(draft.id, {
       ...omit(draft, ['trigger_rules']),
       description: 'Edited draft',
     });
-    await repository.edit(active.id, {
+    await edit(active.id, {
       ...omit(active, ['trigger_rules']),
       status: 'inactive',
     });
     assert.equal((await read(draft.id)).description, 'Edited draft');
     assert.equal((await read(active.id)).status, 'inactive');
     assert.equal(await countActiveAutomations(), 1);
-    await repository.edit(republished.id, {
+    await edit(republished.id, {
       ...omit(republished, ['trigger_rules']),
       description: 'Edited active',
     });
@@ -396,8 +400,6 @@ describe('Automation host limits', () => {
   it.each(['add/add', 'edit/edit', 'add/edit', 'same edit'])(
     'serializes concurrent %s activations across transactions',
     async (scenario) => {
-      const firstRepository = createDatabaseAutomationsRepository({ knex: db.knex });
-      const secondRepository = createDatabaseAutomationsRepository({ knex: db.knex });
       const first = await add(payload('inactive'));
       const second = await add(payload('inactive'));
       await capAtCurrentCount(1);
@@ -411,7 +413,7 @@ describe('Automation host limits', () => {
           attempts = [
             () => add(payload()),
             () =>
-              secondRepository.edit(second.id, {
+              edit(second.id, {
                 ...omit(second, ['trigger_rules']),
                 status: 'active',
               }),
@@ -420,12 +422,12 @@ describe('Automation host limits', () => {
         case 'edit/edit':
           attempts = [
             () =>
-              firstRepository.edit(first.id, {
+              edit(first.id, {
                 ...omit(first, ['trigger_rules']),
                 status: 'active',
               }),
             () =>
-              secondRepository.edit(second.id, {
+              edit(second.id, {
                 ...omit(second, ['trigger_rules']),
                 status: 'active',
               }),
@@ -434,12 +436,12 @@ describe('Automation host limits', () => {
         case 'same edit':
           attempts = [
             () =>
-              firstRepository.edit(first.id, {
+              edit(first.id, {
                 ...omit(first, ['trigger_rules']),
                 status: 'active',
               }),
             () =>
-              secondRepository.edit(first.id, {
+              edit(first.id, {
                 ...omit(first, ['trigger_rules']),
                 status: 'active',
               }),
