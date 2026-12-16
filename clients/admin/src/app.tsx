@@ -3,6 +3,7 @@ import { Outlet } from '@tryghost/admin-x-framework';
 import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { UnauthorizedError } from '@tryghost/admin-x-framework/errors';
+import { StandaloneScreenContext } from './layout/sidebar-visibility';
 import { AdminLayout } from './layout/admin-layout';
 import { BillingFrame } from './billing/api';
 import {
@@ -23,7 +24,7 @@ import { SignedOutApp, useAuthNotice } from './auth/api';
 import { useSentry } from './sentry';
 import { BootError, BootLoader } from './boot-states';
 
-function App() {
+function AppShell() {
   const { data: currentUser, error, errorUpdatedAt } = useCurrentUser();
   // Not `isError`: every new observer of the failed query refetches it and
   // reports it pending meanwhile, which would unmount the signed-out screens.
@@ -65,4 +66,11 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  const standalone = useState(false);
+  return (
+    <StandaloneScreenContext.Provider value={standalone}>
+      <AppShell />
+    </StandaloneScreenContext.Provider>
+  );
+}

@@ -128,6 +128,11 @@ describe('Installing an app', () => {
 
     const dialog = appsScreen.installDialog();
     await expect.element(dialog).toMatchTextContent('Podcast');
+    await expect.element(dialog).toMatchTextContent('Install for this publication');
+    await expect.element(dialog).toMatchTextContent('Signed in as');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(page.getByTestId('admin-sidebar')).not.toBeInTheDocument();
+    await expect.element(page.getByTestId('apps-page')).not.toBeInTheDocument();
     await expect.element(dialog).toMatchTextContent('Publish episodes and embed players.');
     // Who made it, which nothing checks, so it's marked as unverified.
     await expect.element(dialog).toMatchTextContent('By Example Audio');
@@ -332,6 +337,7 @@ describe('Installing an app', () => {
 
     await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     await expect.element(appsScreen.installDialog()).toMatchTextContent('Podcasts');
+    await expect.element(appsScreen.installDialog()).toHaveFocus();
 
     await appsScreen.installButton().click();
 

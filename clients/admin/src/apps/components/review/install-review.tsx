@@ -7,12 +7,12 @@ import { AlreadyInstalled } from './already-installed';
 import { Failed } from './failed';
 import { Loading } from './loading';
 import { Review } from './review';
-import { ReviewDialog } from './review-dialog';
 import { REVIEW_CHANGED } from './review-header';
 import { type InstallFailure, apiErrorOf, installFailureOf } from '@/apps/lib/install-failure';
 import { appRoute } from '@/apps/lib/routes';
 import { useAppReturn } from '@/apps/lib/use-app-return';
 import { useInstallFlow } from '@/apps/lib/use-install-flow';
+import { ConsentScreen } from '@/shared/consent-screen';
 
 /** Ghost puts the review it fetched instead in a 409's `details`, which is typed `unknown`. */
 function isPreview(value: unknown): value is AppInstallationPreview {
@@ -30,7 +30,7 @@ function isPreview(value: unknown): value is AppInstallationPreview {
  * it, and confirming installs the app, or moves the site's installation to this link, exactly as
  * reviewed. An app the site already has from this link isn't reviewed here: its page is.
  */
-export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manifestUrl }) => {
+export const InstallReview: React.FC<{ manifestUrl: string | null }> = ({ manifestUrl }) => {
   const navigate = useNavigate();
   const { preview, reload, replace, confirm, isConfirming } = useInstallFlow(manifestUrl);
   const [notice, setNotice] = useState<string>();
@@ -85,7 +85,7 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
         onRetry={() => void reload()}
       />
     ) : (
-      <Loading />
+      <Loading onCancel={close} />
     );
   } else if (confirmFailure) {
     content = (
@@ -99,8 +99,6 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
   } else if (!current || current.manifest_url !== reviewed.manifest_url) {
     content = (
       <Review
-        // An install that turns out to be a move starts afresh, as another screen would.
-        key={current ? 'approve' : 'install'}
         isConfirming={isConfirming}
         notice={notice}
         preview={reviewed}
@@ -114,9 +112,14 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
     );
   }
 
+  // Start at the top again if Ghost replaces the manifest or the approved installation.
+  // The new warning and permissions can otherwise be offscreen on a short display.
   return (
-    <ReviewDialog locked={isConfirming} onClose={close}>
+    <ConsentScreen
+      key={JSON.stringify([reviewed?.digest, current?.revision])}
+      testId="app-install-dialog"
+    >
       {content}
-    </ReviewDialog>
+    </ConsentScreen>
   );
 };

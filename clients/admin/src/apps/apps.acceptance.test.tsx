@@ -518,7 +518,7 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
   });
 
-  it('opens the review from the session over a suspended app, and loads the app once approved', async () => {
+  it('shows a standalone review from the session for a suspended app, and loads the app once approved', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     fakeInstallations([suspended]);
     const { sessionsApi, set } = await fakeAppPage(suspended);
@@ -531,8 +531,10 @@ describe('Managing apps', () => {
 
     await renderAdminApp(APP_ROUTE, { labs });
 
-    await expect.element(appsScreen.needsApproval()).toMatchTextContent('Podcast needs approval');
+    await expect.element(appsScreen.needsApproval()).toMatchTextContent('Review changes');
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(page.getByTestId('admin-sidebar')).not.toBeInTheDocument();
     // The review opens straight away, in place of the app, and the URL stays on the app's route.
     await expect.element(appsScreen.approveChangesButton()).toBeVisible();
     await expect.element(appsScreen.changes()).toMatchTextContent('NameWas: PodcastNow: Podcasts');
@@ -557,7 +559,11 @@ describe('Managing apps', () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     const { sessionsApi } = await fakeAppPage(suspended);
 
-    await renderAdminApp(APP_ROUTE, { labs });
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp(APP_ROUTE, { labs: { ...labs, admin7Design: true } });
+    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+    await expect.element(page.getByTestId('admin-sidebar')).not.toBeInTheDocument();
     await appsScreen.cancelButton().click();
 
     await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
@@ -1293,13 +1299,16 @@ describe('Managing apps', () => {
       });
     });
 
-    it('keeps the footer when the app needs approval', async () => {
+    it('restores the footer and sidebar after cancelling a standalone review', async () => {
       const suspended = installation({ status: 'suspended' });
       await fakeAppPage(suspended);
 
       await renderAdminApp(APP_ROUTE, { labs });
 
-      await expect.element(appsScreen.needsApproval()).toBeInTheDocument();
+      await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+      await expect.element(appsScreen.footer()).not.toBeInTheDocument();
+      await appsScreen.cancelButton().click();
+      await expect.element(appsScreen.sidebarLink()).toBeVisible();
       await expect.element(appsScreen.footer()).toMatchTextContent('Podcast by Example Audio');
       // Content taller than the page scrolls above the footer, which stays in view.
       await page.viewport(1280, 360);
@@ -1988,6 +1997,8 @@ describe('Managing apps', () => {
       void callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: url } }).catch(() => {});
 
       await expect.element(appsScreen.installDialog()).toMatchTextContent('Another app');
+      await expect.element(appsScreen.frame()).not.toBeInTheDocument();
+      await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
       expect(preview.requests[0].body).toEqual({
         app_installation_previews: [{ manifest_url: url }],
       });

@@ -37,6 +37,30 @@ test.describe('Ghost Admin - App install lifecycle', () => {
     await expect(appPage.app.result).toHaveText(/^200 \{"posts":/);
   });
 
+  test('another administrator opens the site’s installation without approving it again', async ({
+    page,
+    browser,
+    baseURL,
+    fixtureApp,
+    ghostAccountAdministrator,
+  }) => {
+    const installationId = await installApp(page, fixtureApp.manifestUrl);
+
+    await withIsolatedPage(browser, { baseURL }, async ({ page: otherPage }) => {
+      const login = new LoginPage(otherPage);
+      await login.goto();
+      await login.signIn(ghostAccountAdministrator.email, ghostAccountAdministrator.password);
+      await expect(new SidebarPage(otherPage).sidebar).toBeVisible();
+
+      const otherApp = new AppPage(otherPage);
+      await otherApp.gotoApp(installationId);
+      await expect(otherApp.frame).toBeVisible();
+      await expect(otherApp.installDialog.modal).toHaveCount(0);
+      await otherApp.app.callAdminApi('/posts/');
+      await expect(otherApp.app.result).toHaveText(/^200 \{"posts":/);
+    });
+  });
+
   test('Ghost refuses an app’s requests to endpoints no app may call', async ({
     page,
     fixtureApp,

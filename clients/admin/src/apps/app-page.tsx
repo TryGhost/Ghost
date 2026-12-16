@@ -47,7 +47,7 @@ import { MissingAppActions } from './components/missing-app-actions';
 import { WithAppFooter } from './components/app-footer';
 import { AppOverlay } from './components/app-overlay';
 import { AppsGate } from './components/apps-gate';
-import { ApproveChangesDialog } from './components/review/approve-changes-dialog';
+import { ApproveChanges } from './components/review/approve-changes';
 import { createAppFrameSession } from './lib/app-frame-session';
 import { createAppTokenHolder } from './lib/app-token';
 import {
@@ -584,10 +584,8 @@ const ActiveApp: React.FC<{
 };
 
 /**
- * A suspended app doesn't load. The review from its session opens over the page straight away, and
- * the page behind it explains why, with a button to review the changes once it's closed. The
- * button, approving, and an outdated review each start a new session, which decides what the page
- * shows next. A review that replaces an outdated one says the app changed.
+ * A suspended app never loads behind consent. Cancel restores the app's own page and
+ * its navigation. Reviewing again starts a fresh session in case the update changed.
  */
 const NeedsApproval: React.FC<{
   installation: AppInstallation;
@@ -597,25 +595,31 @@ const NeedsApproval: React.FC<{
   onOutdated: () => void;
 }> = ({ installation, preview, afterOutdatedReview, onRestart, onOutdated }) => {
   const [reviewing, setReviewing] = useState(true);
-  return (
-    <Centered testId="app-needs-approval">
-      <EmptyIndicator
-        actions={<Button onClick={onRestart}>Review changes</Button>}
-        description="It’s been updated and needs your approval before it can open."
-        title={`${installation.manifest.name} needs approval`}
-      >
-        <LucideIcon.ShieldAlert />
-      </EmptyIndicator>
-      {reviewing && (
-        <ApproveChangesDialog
+  if (reviewing) {
+    return (
+      <div className="size-full" data-testid="app-needs-approval">
+        <ApproveChanges
           afterOutdatedReview={afterOutdatedReview}
           preview={preview}
           onApproved={onRestart}
           onClose={() => setReviewing(false)}
           onOutdated={onOutdated}
         />
-      )}
-    </Centered>
+      </div>
+    );
+  }
+  return (
+    <WithAppFooter app={installation}>
+      <Centered testId="app-needs-approval">
+        <EmptyIndicator
+          actions={<Button onClick={onRestart}>Review changes</Button>}
+          description="It’s been updated and needs your approval before it can open."
+          title={`${installation.manifest.name} needs approval`}
+        >
+          <LucideIcon.ShieldAlert />
+        </EmptyIndicator>
+      </Centered>
+    </WithAppFooter>
   );
 };
 
@@ -822,15 +826,13 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     body = <ActiveApp session={session} onEnded={restart} />;
   } else if (session?.preview) {
     body = (
-      <WithAppFooter app={session.installation}>
-        <NeedsApproval
-          afterOutdatedReview={restartedAfter === 'outdated-review'}
-          installation={session.installation}
-          preview={session.preview}
-          onOutdated={() => restart('outdated-review')}
-          onRestart={restart}
-        />
-      </WithAppFooter>
+      <NeedsApproval
+        afterOutdatedReview={restartedAfter === 'outdated-review'}
+        installation={session.installation}
+        preview={session.preview}
+        onOutdated={() => restart('outdated-review')}
+        onRestart={restart}
+      />
     );
   } else if (blocked) {
     body = <AppsBlocked reason={blocked} onRetry={retry} />;

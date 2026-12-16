@@ -1,12 +1,7 @@
 import React from 'react';
-import {
-  Button,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@tryghost/shade/components';
-import { Text } from '@tryghost/shade/primitives';
+import { Button } from '@tryghost/shade/components';
+import { Inline, Stack, Text } from '@tryghost/shade/primitives';
+import { ConsentMessage } from '@/shared/consent-screen';
 import type { InstallFailure } from '@/apps/lib/install-failure';
 
 /** What the publisher was doing when it failed. */
@@ -62,20 +57,28 @@ function describe(failure: InstallFailure, attempted: Attempted): string {
 export const Failed: React.FC<FailedProps> = ({ failure, attempted, onClose, onRetry }) => {
   const retryable = onRetry && (failure.kind === 'unreachable' || failure.kind === 'error');
   return (
-    <>
-      {/* The details belong to the copy above them, closer than the dialog's own gap. */}
-      <div className="grid gap-3">
-        <DialogHeader className="gap-3">
-          <DialogTitle>{titleOf(failure, attempted)}</DialogTitle>
+    <ConsentMessage>
+      <Stack gap="md">
+        <Stack gap="sm">
+          <Text as="h1" size="xl" weight="semibold">
+            {titleOf(failure, attempted)}
+          </Text>
           {/* Ghost's explanation starts with the same sentence, so it stands in for it. */}
           {failure.kind === 'unconfirmed' && failure.detail ? (
-            <DialogDescription className="wrap-anywhere" data-testid="app-install-unconfirmed">
+            <Text
+              as="p"
+              className="wrap-anywhere"
+              data-testid="app-install-unconfirmed"
+              tone="secondary"
+            >
               {failure.detail}
-            </DialogDescription>
+            </Text>
           ) : (
-            <DialogDescription>{describe(failure, attempted)}</DialogDescription>
+            <Text as="p" tone="secondary">
+              {describe(failure, attempted)}
+            </Text>
           )}
-        </DialogHeader>
+        </Stack>
         {failure.kind === 'problems' && (
           <ul className="border-t" data-testid="app-install-problems">
             {failure.problems.map((problem) => (
@@ -101,8 +104,8 @@ export const Failed: React.FC<FailedProps> = ({ failure, attempted, onClose, onR
             {failure.detail}
           </Text>
         )}
-      </div>
-      <DialogFooter>
+      </Stack>
+      <Inline gap="sm" justify="end">
         {retryable ? (
           <>
             <Button variant="outline" onClick={onClose}>
@@ -113,7 +116,7 @@ export const Failed: React.FC<FailedProps> = ({ failure, attempted, onClose, onR
         ) : (
           <Button onClick={onClose}>OK</Button>
         )}
-      </DialogFooter>
-    </>
+      </Inline>
+    </ConsentMessage>
   );
 };
