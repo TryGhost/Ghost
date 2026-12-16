@@ -230,6 +230,26 @@ describe.skipIf(isSQLite)('ghostStaffLifecycle under auth:engine better-auth', f
       await signIn(owner.email, owner.password).expect(200);
     });
 
+    it('refuses a link sent to an address the user has since changed', async function () {
+      await adminApi('post', 'authentication/password_reset/')
+        .send({ password_reset: [{ email: owner.email }] })
+        .expect(200);
+      const token = await emailedToken(owner.email);
+
+      await models.User.edit(
+        { email: 'owner-moved@example.com' },
+        { id: owner.id, context: { internal: true } },
+      );
+      try {
+        const response = await resetWith(token).expect(400);
+
+        assert.equal(response.body.errors[0].context, 'Password reset link has already been used.');
+        await signIn('owner-moved@example.com', owner.password).expect(200);
+      } finally {
+        await db.knex('users').where({ id: owner.id }).update({ email: owner.email });
+      }
+    });
+
     it('still accepts a link issued before the switch to Better Auth', async function () {
       const user = await models.User.getByEmail(owner.email, { context: { internal: true } });
       const legacyToken = security.tokens.resetToken.generateHash({

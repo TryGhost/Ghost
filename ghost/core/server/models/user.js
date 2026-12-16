@@ -11,6 +11,7 @@ const { generatePassword } = require('../lib/generate-password');
 const {
   PASSWORD_PLACEHOLDER,
   readPasswordHash,
+  spendResetLinks,
   writePasswordHash,
 } = require('../auth/better-auth/credential-password');
 const { countsPublishedPostsOnly } = require('../auth/policy/post-counts');
@@ -279,6 +280,11 @@ const User = ghostBookshelf.Model.extend(
         });
       }
 
+      // A reset link sent to the old address mustn't work once it changes
+      if (self.hasChanged('email') && options.method !== 'insert') {
+        self._emailChanged = true;
+      }
+
       // If the user's email is set & has changed & we are not importing
       if (self.hasChanged('email') && self.get('email') && !options.importing) {
         tasks.push(
@@ -370,18 +376,21 @@ const User = ghostBookshelf.Model.extend(
     },
 
     // After the write: a new user's credential row references users.id
-    onSaved: function onSaved(model, options) {
+    onSaved: async function onSaved(model, options) {
       const result = ghostBookshelf.Model.prototype.onSaved.apply(this, arguments);
+      const executor = options.transacting || ghostBookshelf.knex;
       const hash = model._credentialHash;
-
-      if (!hash) {
-        return result;
-      }
-
+      const emailChanged = model._emailChanged;
       delete model._credentialHash;
-      return writePasswordHash(options.transacting || ghostBookshelf.knex, model.id, hash, {
-        isNew: options.method === 'insert',
-      });
+      delete model._emailChanged;
+
+      if (hash) {
+        // Also spends the user's reset links
+        await writePasswordHash(executor, model.id, hash, { isNew: options.method === 'insert' });
+      } else if (emailChanged) {
+        await spendResetLinks(executor, model.id);
+      }
+      return result;
     },
 
     toJSON: function toJSON(unfilteredOptions) {

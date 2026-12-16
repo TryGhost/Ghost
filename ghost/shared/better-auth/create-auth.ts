@@ -196,10 +196,11 @@ export function createAuth(deps: CreateAuthDeps) {
       resetPasswordTokenExpiresIn: 24 * 60 * 60,
       revokeSessionsOnPasswordReset: true,
       // A suspended user is sent nothing, as legacy does; their token would be refused anyway.
-      // A failure is logged as it is, not under Better Auth's own message
+      // Not awaited, so a staff email answers as fast as an unknown one, and a failure is logged
+      // as it is, not under Better Auth's own message
       async sendResetPassword({ user, token }) {
         if (staffStatus(user) !== 'inactive') {
-          await deps
+          deps
             .sendResetPasswordEmail({ email: user.email, token })
             .catch((err: unknown) => deps.logger.error(err));
         }
