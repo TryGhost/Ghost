@@ -23,6 +23,9 @@ env:
   # so disabling it has no meaningful performance impact in CI.
   # See: https://github.com/nodejs/node/issues/51555
   DISABLE_V8_COMPILE_CACHE: 1
+  # The NX_CLOUD_WORKERS=false repository variable turns off Nx Cloud entirely
+  # (outage or security incident): no remote cache, no workers, no token.
+  NX_NO_CLOUD: ${{ vars.NX_CLOUD_WORKERS == 'false' && 'true' || '' }}
 
 concurrency:
   # Tag pushes get a unique uninterruptible group so a release CI run always
@@ -50,8 +53,11 @@ jobs:
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     timeout-minutes: 15
     env:
-      # Nx cache credentials are trusted to same-repository PRs, never fork PRs.
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      # Nx cache credentials are trusted to same-repository PRs, never fork PRs,
+      # and withheld when NX_CLOUD_WORKERS=false turns off Nx Cloud (see NX_NO_CLOUD).
+      # Other jobs read the result from the use_nx_cloud output.
+      USE_NX_CLOUD: ${{ vars.NX_CLOUD_WORKERS != 'false' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ vars.NX_CLOUD_WORKERS != 'false' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
       IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
       IS_DEVELOPMENT: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/6.x' }}
@@ -60,8 +66,10 @@ jobs:
       # Runs that hold the Nx Cloud token run lint, typecheck, primary-Node unit
       # tests and the Stripe fixture check (job_nx_cloud), and the apps' browser
       # acceptance suites (job_nx_cloud_acceptance), on Nx Cloud workers.
-      # Fork PRs, forks of this repo and the NX_CLOUD_WORKERS=false repository
-      # variable keep them on GitHub runners.
+      # Fork PRs and forks of this repo keep them on GitHub runners. The
+      # NX_CLOUD_WORKERS=false repository variable is the Nx Cloud kill switch:
+      # it moves them back to GitHub runners and also turns off the remote
+      # cache, the token and start-ci-run (see NX_NO_CLOUD and USE_NX_CLOUD).
       USE_NX_WORKERS: ${{ github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       actions: read
@@ -388,7 +396,7 @@ jobs:
           fi
 
       - name: Start Nx Cloud CI run
-        if: github.repository == 'TryGhost/Ghost'
+        if: github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false'
         # Only groups runs in the Nx Cloud dashboard; an Nx Cloud outage shouldn't fail CI.
         continue-on-error: true
         timeout-minutes: 1
@@ -547,6 +555,8 @@ jobs:
       node_test_matrix: ${{ steps.node_matrix.outputs.matrix }}
       unit_test_node_matrix: ${{ steps.node_matrix.outputs.unit_matrix }}
       use_nx_workers: ${{ env.USE_NX_WORKERS }}
+      # Whether jobs get NX_CLOUD_ACCESS_TOKEN; see USE_NX_CLOUD.
+      use_nx_cloud: ${{ env.USE_NX_CLOUD }}
       nx_base: ${{ env.NX_BASE }}
       e2e_timings: ${{ steps.e2e_timings.outputs.json }}
 
@@ -637,7 +647,7 @@ jobs:
     if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Lint
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -670,7 +680,7 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -836,7 +846,7 @@ jobs:
     if: (needs.job_setup.outputs.changed_core == 'true' && needs.job_setup.outputs.is_development == 'true') || needs.job_setup.outputs.has_perf_tests_label == 'true'
     name: Performance tests
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -986,7 +996,7 @@ jobs:
       matrix:
         node: ${{ fromJSON(needs.job_setup.outputs.unit_test_node_matrix) }}
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Only the primary Node leg is instrumented, as in the acceptance job —
       # the other leg covers the same code, and would collide on the
       # unit-coverage artifact name.
@@ -1094,7 +1104,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1108,7 +1118,7 @@ jobs:
     if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.typecheck_projects_str != '')
     name: Typecheck
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1124,7 +1134,7 @@ jobs:
           FORCE_COLOR: 0
           NX_SKIP_LOG_GROUPING: true
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1149,7 +1159,7 @@ jobs:
     name: Lint, typecheck and unit tests (Nx Cloud)
     timeout-minutes: 45
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Its own CI Pipeline Execution: job_setup's start-ci-run opens one
       # without workers for every other job in the run.
       NX_CI_EXECUTION_ENV: nx-workers
@@ -1246,7 +1256,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1293,7 +1303,7 @@ jobs:
         # Separate jobs so the two suites run in parallel rather than back to back.
         suite: [e2e, integration]
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Only the primary Node leg is instrumented — the others cover the same
       # code, and a second leg would collide on the coverage artifact name.
       COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
@@ -1372,7 +1382,7 @@ jobs:
           name: acceptance-coverage-${{ matrix.suite }}
           path: ghost/coverage-${{ matrix.suite }}/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1417,7 +1427,7 @@ jobs:
       matrix:
         coverage: ${{ fromJSON(needs.job_setup.outputs.coverage_enabled == 'true' && '[true, false]' || '[false]') }}
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       COVERAGE_ENABLED: ${{ matrix.coverage }}
     name: E2E API tests (better-auth, mysql8${{ matrix.coverage && ', coverage' || '' }})
     steps:
@@ -1488,7 +1498,7 @@ jobs:
         node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
     name: Legacy tests (Node ${{ matrix.node }}, mysql8)
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1526,7 +1536,7 @@ jobs:
             exit 1
           fi
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1547,7 +1557,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.job_setup.outputs.affected_playwright_matrix) }}
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       CI: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1675,7 +1685,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1697,7 +1707,7 @@ jobs:
     name: App acceptance tests (Nx Cloud)
     timeout-minutes: 40
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Its own CI Pipeline Execution, apart from job_setup's and job_nx_cloud's.
       NX_CI_EXECUTION_ENV: nx-workers-acceptance
       NX_CLOUD_ULTRACACHE_MODE: 'on'
@@ -1823,7 +1833,7 @@ jobs:
               --shard="${shard}/4" >> "$GITHUB_STEP_SUMMARY"
           done
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1917,7 +1927,7 @@ jobs:
         run: |
           [ -f ~/.ghost/logs/*.log ] && cat ~/.ghost/logs/*.log
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1931,7 +1941,7 @@ jobs:
     if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Stripe fixture checks
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-pnpm
@@ -1945,7 +1955,7 @@ jobs:
       - name: Check Stripe fixtures
         run: pnpm nx run @tryghost/e2e:test:fixtures
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1960,7 +1970,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       IS_SHIPPING: ${{ github.repository == 'TryGhost/Ghost' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'true' || '' }}
     steps:
       - name: Checkout repository
@@ -2019,7 +2029,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2159,7 +2169,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
+      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2238,7 +2248,8 @@ jobs:
           # the server's workspace packages in the deploy stage instead of
           # restoring them from the Nx Cloud remote cache. Every build of the
           # deploy stage in this job passes the same value, so they share layers.
-          echo "nx-no-cloud=${{ github.event_name != 'pull_request' && 'true' || '' }}" >> "$GITHUB_OUTPUT"
+          # NX_CLOUD_WORKERS=false turns the cache off for every build.
+          echo "nx-no-cloud=${{ (github.event_name != 'pull_request' || vars.NX_CLOUD_WORKERS == 'false') && 'true' || '' }}" >> "$GITHUB_OUTPUT"
           echo "should-push=$( [ "$USE_ARTIFACT" = "false" ] && echo "true" || echo "false" )" >> $GITHUB_OUTPUT
           echo "owner=$OWNER" >> $GITHUB_OUTPUT
           echo "image-core-name=$IMAGE_CORE_NAME" >> $GITHUB_OUTPUT
@@ -2697,7 +2708,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2869,7 +2880,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.job_setup.outputs.publish_matrix) }}
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

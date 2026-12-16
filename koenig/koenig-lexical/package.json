@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/koenig-lexical",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "description": "Ghost's Lexical-based rich text post editor",
   "repository": {
     "type": "git",
@@ -103,7 +103,6 @@
     "clsx": "catalog:",
     "concurrently": "catalog:",
     "dompurify": "catalog:",
-    "dotenv": "catalog:",
     "emoji-mart": "5.6.0",
     "eslint-plugin-ghost": "catalog:",
     "eslint-plugin-react": "catalog:",
@@ -128,7 +127,6 @@
     "react-colorful": "5.9.0",
     "react-dom": "catalog:",
     "react-error-boundary": "3.1.4",
-    "react-highlight": "0.15.0",
     "react-router-dom": "7.18.7",
     "react-slider": "2.0.6",
     "storybook": "catalog:",

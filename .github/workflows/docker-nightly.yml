@@ -2,9 +2,13 @@ name: Nightly Docker Image
 
 # Publishes the `selfhost` target of Dockerfile.production — full + the runtime
 # contract of the Docker Official Image's `next` variant — for linux/amd64 and
-# linux/arm64, from the newest main commit with a green CI run:
+# linux/arm64, from the newest commit with a green CI run on main and on seven
+# (the next major's branch), tagged by the major in ghost/package.json:
+#   ghcr.io/tryghost/ghost:nightly-<major>, :nightly-<major>-YYYYMMDD
+#   docker.io/ghost/nightly:<major>, :<major>-YYYYMMDD (when Docker Hub secrets are set)
+# main's build also moves the tags from before major tags:
 #   ghcr.io/tryghost/ghost:nightly, :nightly-YYYYMMDD
-#   docker.io/ghost/nightly:latest, :YYYYMMDD (when Docker Hub secrets are set)
+#   docker.io/ghost/nightly:latest, :YYYYMMDD
 # See docker/selfhost/README.md.
 
 on:
@@ -12,8 +16,17 @@ on:
     - cron: '0 3 * * *' # Daily at 03:00 UTC, ahead of the 04:30 GHCR cleanup
   workflow_dispatch:
     inputs:
+      branch:
+        description: 'Branch to build'
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - main
+          - seven
       ref:
-        description: 'Commit on main to build (default: newest main commit with a green CI run)'
+        description: 'Commit on that branch to build (default: newest commit with a green CI run). Needs a single branch.'
         required: false
         type: string
 
@@ -33,7 +46,7 @@ env:
 
 jobs:
   resolve:
-    name: Resolve commit
+    name: Resolve commits
     if: github.repository == 'TryGhost/Ghost'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -41,43 +54,108 @@ jobs:
       actions: read
       contents: read
     outputs:
-      sha: ${{ steps.resolve.outputs.sha }}
+      targets: ${{ steps.resolve.outputs.targets }}
       date: ${{ steps.resolve.outputs.date }}
     steps:
-      - name: Resolve commit to build
+      - name: Resolve commits to build
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_BRANCH: ${{ inputs.branch || 'all' }}
           INPUT_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
-          if [ -n "$INPUT_REF" ]; then
-            SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${INPUT_REF}" --jq .sha)
-          else
-            # ghcr.io/tryghost/ghost:main is pushed before CI's e2e lane runs, so it
-            # can be a broken build. Build from the newest commit CI passed instead.
-            SHA=$(gh api \
-              "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // empty')
-          fi
-          if [ -z "$SHA" ]; then
-            echo "::error::Could not resolve a commit to build"
+          # An API failure inside commit_on fails the job, not an empty result.
+          shopt -s inherit_errexit
+          if [ -n "$INPUT_REF" ] && [ "$INPUT_BRANCH" = "all" ]; then
+            echo "::error::Choose a single branch to build a ref"
             exit 1
           fi
-          # The jobs below run code from this commit with the default branch's
-          # cache scope. Only build commits already on main, so an unmerged ref
-          # passed to workflow_dispatch can't poison main's Actions cache.
-          STATUS=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${SHA}" --jq .status)
-          if [ "$STATUS" != "identical" ] && [ "$STATUS" != "behind" ]; then
-            echo "::error::${SHA} is not on main (compare status: ${STATUS})"
+
+          version_at() {
+            gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/${GITHUB_REPOSITORY}/contents/ghost/package.json?ref=$1" | jq -r .version
+          }
+
+          # The commit to build on a branch: the ref, when given, or the newest
+          # one with a green CI run. Empty when none is on the branch.
+          commit_on() {
+            local branch=$1 ref=$2 candidates candidate status
+            if [ -n "$ref" ]; then
+              candidates=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${ref}" --jq .sha)
+            else
+              # ghcr.io/tryghost/ghost:<branch> is pushed before CI's e2e lane
+              # runs, so it can be a broken build. Build from the newest commit
+              # CI passed instead.
+              candidates=$(gh api \
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=${branch}&event=push&status=success&per_page=20" \
+                --jq '.workflow_runs[].head_sha')
+            fi
+            # The jobs below run code from this commit with the default
+            # branch's cache scope. Only build commits on main or seven, both
+            # protected, so an unmerged ref passed to workflow_dispatch can't
+            # poison main's Actions cache. seven is rebased onto main, so its
+            # newest green commit may no longer be on it.
+            for candidate in $candidates; do
+              status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${branch}...${candidate}" --jq .status)
+              if [ "$status" = "identical" ] || [ "$status" = "behind" ]; then
+                echo "$candidate"
+                return
+              fi
+            done
+          }
+
+          # seven publishes its major only while main's nightly is on another.
+          MAIN_GREEN=$(commit_on main "")
+          MAIN_MAJOR=""
+          if [ -n "$MAIN_GREEN" ]; then
+            MAIN_MAJOR=$(version_at "$MAIN_GREEN" | cut -d. -f1)
+          fi
+
+          targets='[]'
+          for BRANCH in main seven; do
+            if [ "$INPUT_BRANCH" != "all" ] && [ "$INPUT_BRANCH" != "$BRANCH" ]; then
+              continue
+            fi
+            if [ -n "$INPUT_REF" ]; then
+              SHA=$(commit_on "$BRANCH" "$INPUT_REF")
+              if [ -z "$SHA" ]; then
+                echo "::error::${INPUT_REF} is not on ${BRANCH}"
+                exit 1
+              fi
+            elif [ "$BRANCH" = "main" ]; then
+              SHA=$MAIN_GREEN
+            else
+              SHA=$(commit_on "$BRANCH" "")
+            fi
+            if [ -z "$SHA" ]; then
+              echo "::warning::No commit on ${BRANCH} has a green CI run; skipping ${BRANCH}"
+              continue
+            fi
+
+            VERSION=$(version_at "$SHA")
+            MAJOR=$(echo "$VERSION" | cut -d. -f1)
+            if [ "$BRANCH" != "main" ] && [ "$MAJOR" = "$MAIN_MAJOR" ]; then
+              echo "::warning::${BRANCH} is at Ghost ${MAJOR}, as main's nightly is; skipping ${BRANCH}"
+              continue
+            fi
+
+            echo "Building ${BRANCH} at ${SHA} (Ghost ${VERSION})"
+            targets=$(jq -c \
+              --arg branch "$BRANCH" --arg sha "$SHA" --arg major "$MAJOR" \
+              --arg version "${VERSION}+${SHA:0:7}" \
+              '. + [{branch: $branch, sha: $sha, major: $major, version: $version}]' <<< "$targets")
+          done
+
+          if [ "$targets" = "[]" ]; then
+            echo "::error::Nothing to build"
             exit 1
           fi
-          echo "Building ${SHA}"
-          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "targets=${targets}" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build ${{ matrix.arch }}
+    name: Build ${{ matrix.target.branch }} ${{ matrix.arch }}
     needs: [resolve]
     # Native runners per architecture: the deploy stage's pnpm install and tsc
     # builds are far too slow under QEMU emulation.
@@ -87,8 +165,11 @@ jobs:
       contents: read
       packages: write
     strategy:
-      fail-fast: true
+      # One branch's failure doesn't stop the other's nightly.
+      fail-fast: false
       matrix:
+        target: ${{ fromJSON(needs.resolve.outputs.targets) }}
+        arch: [amd64, arm64]
         include:
           - arch: amd64
             platform: linux/amd64
@@ -96,21 +177,16 @@ jobs:
           - arch: arm64
             platform: linux/arm64
             runner: ubuntu-24.04-arm
+    env:
+      GHOST_BUILD_VERSION: ${{ matrix.target.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
+          ref: ${{ matrix.target.sha }}
           persist-credentials: false
-          # The deploy stage packs content/themes/casper|source (submodules).
+          # The deploy stage packs the theme submodules under content/themes.
           submodules: true
-
-      - name: Determine build version
-        env:
-          SHA: ${{ needs.resolve.outputs.sha }}
-        run: |
-          PKG_VERSION=$(jq -r .version ghost/package.json)
-          echo "GHOST_BUILD_VERSION=${PKG_VERSION}+${SHA:0:7}" >> "$GITHUB_ENV"
 
       - name: Setup Docker Registry Mirrors
         uses: ./.github/actions/setup-docker-registry-mirrors
@@ -143,7 +219,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
-            NX_BRANCH=main
+            NX_BRANCH=${{ matrix.target.branch }}
             NX_NO_CLOUD=true
           load: true
           tags: ghost-selfhost:smoke
@@ -191,7 +267,7 @@ jobs:
           fi
 
           curl -fsS -o /dev/null http://127.0.0.1:2368/ghost/
-          docker exec ghost test -d /home/ghost/content/themes/casper
+          docker exec ghost test -d /home/ghost/content/themes/source
           uid=$(docker exec ghost awk '/^Uid:/ { print $2 }' /proc/1/status)
           if [ "$uid" != "1000" ]; then
             echo "::error::Ghost is running as uid ${uid}, expected 1000"
@@ -215,14 +291,14 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
-            NX_BRANCH=main
+            NX_BRANCH=${{ matrix.target.branch }}
             NX_NO_CLOUD=true
           labels: |
             org.opencontainers.image.title=Ghost (nightly)
-            org.opencontainers.image.description=Nightly self-hosting build of Ghost from main. Not for production use.
+            org.opencontainers.image.description=Nightly self-hosting build of Ghost from ${{ matrix.target.branch }}. Not for production use.
             org.opencontainers.image.vendor=TryGhost
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ needs.resolve.outputs.sha }}
+            org.opencontainers.image.revision=${{ matrix.target.sha }}
             org.opencontainers.image.version=${{ env.GHOST_BUILD_VERSION }}
           outputs: type=image,name=${{ env.GHCR_IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=registry,ref=${{ env.GHCR_IMAGE }}:cache-main
@@ -237,14 +313,17 @@ jobs:
       - name: Upload digest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digest-${{ matrix.arch }}
+          name: digest-${{ matrix.target.branch }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/digests/*
           retention-days: 1
           if-no-files-found: error
 
   publish:
-    name: Publish
+    name: Publish ${{ matrix.target.branch }}
     needs: [resolve, build]
+    # Publishes each branch whose builds both passed, even when the other
+    # branch's failed.
+    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Holds the Docker Hub credentials, restricted to deployments from main
@@ -253,17 +332,33 @@ jobs:
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
       HAS_DOCKERHUB: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
-      SHA: ${{ needs.resolve.outputs.sha }}
+      BRANCH: ${{ matrix.target.branch }}
+      SHA: ${{ matrix.target.sha }}
+      MAJOR: ${{ matrix.target.major }}
       DATE: ${{ needs.resolve.outputs.date }}
     steps:
       - name: Download digests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: digest-*
+          pattern: digest-${{ matrix.target.branch }}-*
           merge-multiple: true
           path: ${{ runner.temp }}/digests
+
+      - name: Check both architectures were built
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          set -euo pipefail
+          count=$(find . -type f | wc -l)
+          if [ "$count" != "2" ]; then
+            echo "::error::Expected 2 digests for ${BRANCH}, found ${count}; a build failed"
+            exit 1
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -292,25 +387,31 @@ jobs:
           for digest in *; do
             sources+=("${GHCR_IMAGE}@sha256:${digest}")
           done
+          tags=(-t "${GHCR_IMAGE}:nightly-${MAJOR}" -t "${GHCR_IMAGE}:nightly-${MAJOR}-${DATE}")
+          if [ "$BRANCH" = "main" ]; then
+            tags+=(-t "${GHCR_IMAGE}:nightly" -t "${GHCR_IMAGE}:nightly-${DATE}")
+          fi
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.revision=${SHA}" \
             --annotation "index:org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            -t "${GHCR_IMAGE}:nightly" \
-            -t "${GHCR_IMAGE}:nightly-${DATE}" \
+            "${tags[@]}" \
             "${sources[@]}"
-          docker buildx imagetools inspect "${GHCR_IMAGE}:nightly"
+          docker buildx imagetools inspect "${GHCR_IMAGE}:nightly-${MAJOR}"
 
       # Copies the GHCR index (and its blobs) across registries; nothing is rebuilt.
       - name: Publish to Docker Hub
         if: env.HAS_DOCKERHUB == 'true'
         run: |
           set -euo pipefail
+          tags=(-t "${DOCKERHUB_IMAGE}:${MAJOR}" -t "${DOCKERHUB_IMAGE}:${MAJOR}-${DATE}")
+          if [ "$BRANCH" = "main" ]; then
+            tags+=(-t "${DOCKERHUB_IMAGE}:latest" -t "${DOCKERHUB_IMAGE}:${DATE}")
+          fi
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.revision=${SHA}" \
             --annotation "index:org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            -t "${DOCKERHUB_IMAGE}:latest" \
-            -t "${DOCKERHUB_IMAGE}:${DATE}" \
-            "${GHCR_IMAGE}:nightly-${DATE}"
+            "${tags[@]}" \
+            "${GHCR_IMAGE}:nightly-${MAJOR}-${DATE}"
 
       - name: Skip Docker Hub
         if: env.HAS_DOCKERHUB != 'true'

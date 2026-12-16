@@ -10,7 +10,7 @@ name: Renovate
 on:
   schedule:
     # Wake the runner only inside the windows where Renovate is actually
-    # allowed to open or maintain PRs (see `schedule` in renovate.json5),
+    # allowed to open or maintain PRs (see `windows` in the PR cap step below),
     # plus a single weekday daytime tick to keep vulnerability-alert state
     # fresh in the Dependency Dashboard. Ticks outside those windows aren't
     # no-ops in practice — each one is a 20-30min full extract — so the
@@ -22,7 +22,7 @@ on:
     # Hourly cadence inside active windows roughly matches Ghost's CI
     # duration, giving each merge a fresh rebase + green CI window.
     #
-    # Times are UTC; matches renovate.json5's `schedule` block.
+    # Times are UTC; matches `windows` in the PR cap step below.
     # Weekday early-morning window (Mon-Sat 00:00-05:59 UTC). Last tick is
     # 03:47 rather than the end of the window: Actions has been delivering
     # these up to ~70min late, so a later cron lands outside the window and
@@ -118,6 +118,16 @@ jobs:
             RED_LIMIT=4
           fi
 
+          # Renovate's windows, passed as global config (RENOVATE_CONFIG) so
+          # that an ignoreSchedule run can drop them without overriding the
+          # package rules' own schedules, as forcing `schedule: null` would.
+          # renovate.json5 sets no top-level schedule, so these apply.
+          # - schedule: all weekend, weekday evenings 23:00-23:59, and
+          #   00:00-05:59 Mon-Sat (to 05:59 to absorb Actions scheduler drift).
+          # - automergeSchedule: the same windows.
+          windows='["* * * * 0,6","* 23 * * 1-5","* 0-5 * * 1-6"]'
+          schedule_config="{\"schedule\":$windows,\"automergeSchedule\":$windows}"
+
           # Count only the PRs Renovate can merge itself. The cap is only
           # released by Renovate merging something, so a PR it will never
           # merge must not count. Three kinds of PR are excluded:
@@ -191,13 +201,16 @@ jobs:
             force="{\"prHourlyLimit\":$remaining}"
 
             if [ "$IGNORE_SCHEDULE" = "true" ]; then
-              force="{\"schedule\":null,\"automergeSchedule\":null,\"prHourlyLimit\":$remaining}"
+              # Drop only the global windows. Package rules' own schedules,
+              # such as the weekly groups, still apply.
+              schedule_config='{}'
             fi
 
             echo "Renovate may create up to $remaining PR(s) in this run."
           fi
 
           echo "RENOVATE_FORCE=$force" >> "$GITHUB_ENV"
+          echo "RENOVATE_CONFIG=$schedule_config" >> "$GITHUB_ENV"
 
       - name: Self-hosted Renovate
         uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
@@ -224,4 +237,5 @@ jobs:
           # `allowedCommands` is the current name; the old
           # `allowedPostUpgradeCommands` is silently ignored on Renovate >= 41,
           # which left every npm PR with a failed `renovate/artifacts` status.
-          RENOVATE_ALLOWED_COMMANDS: '["^pnpm install --no-frozen-lockfile --filter @internal/scripts --prod --ignore-scripts$", "^node tools/scripts/release/generate-changeset\\.ts$"]'
+          # The oxfmt reformat task runs the formatter at the new version.
+          RENOVATE_ALLOWED_COMMANDS: '["^pnpm install --no-frozen-lockfile --filter @internal/scripts --prod --ignore-scripts$", "^node tools/scripts/release/generate-changeset\\.ts$", "^pnpm dlx oxfmt@\\d+\\.\\d+\\.\\d+$"]'

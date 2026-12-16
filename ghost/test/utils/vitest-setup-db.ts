@@ -19,7 +19,7 @@
 import { beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 
 const crypto = require('crypto');
-const chalk = require('chalk').default;
+const { styleText } = require('node:util');
 
 // Register tsx's CommonJS hook so test files (and the Ghost server code they
 // pull in) can require() .ts sources. Scoped here rather than a global
@@ -230,7 +230,8 @@ afterEach(async () => {
   const timeout = setTimeout(() => {
     // eslint-disable-next-line no-console
     console.error(
-      chalk.yellow(
+      styleText(
+        'yellow',
         '\n[SLOW TEST] It takes longer than 2s to wait for all events ' +
           'to settle in the afterEach hook\n',
       ),

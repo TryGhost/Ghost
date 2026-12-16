@@ -16,7 +16,6 @@
     "@octokit/plugin-retry": "catalog:",
     "@octokit/plugin-throttling": "catalog:",
     "@sentry/bundler-plugin-core": "catalog:",
-    "camelcase-keys": "10.0.3",
     "execa": "catalog:",
     "js-yaml": "catalog:",
     "semver": "catalog:",

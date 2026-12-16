@@ -276,6 +276,8 @@ export class PostEditorPage extends AdminPage {
   }
 
   async appendToBody(text: string): Promise<void> {
+    // The editor stays read-only until the edit lease's first presence answer.
+    await this.lexicalEditor.and(this.page.locator('[contenteditable="true"]')).waitFor();
     await this.lexicalEditor.click();
     // The click can land the caret mid-content; select all and collapse the
     // selection so the text is genuinely appended at the end

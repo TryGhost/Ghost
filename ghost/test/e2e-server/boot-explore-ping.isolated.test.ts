@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+import { decode, verify } from 'jsonwebtoken';
 import sinon from 'sinon';
 import supertest from 'supertest';
 import type { GhostServer } from '../../core/server/ghost-server';
@@ -42,6 +45,7 @@ describe('Explore ping during boot', function () {
     );
     const initialized = Promise.withResolvers<void>();
     const received = Promise.withResolvers<Record<string, unknown>>();
+    const wire = Promise.withResolvers<{ token: unknown; body: string }>();
     const release = Promise.withResolvers<void>();
     let boot: Promise<GhostServer> | undefined;
     let ghostServer: GhostServer | undefined;
@@ -96,6 +100,10 @@ describe('Explore ping during boot', function () {
         await release.promise;
         return {};
       });
+    // The exact bytes and headers the ping put on the wire
+    endpoint.on('request', (req: IncomingMessage, interceptor: unknown, body: string) => {
+      wire.resolve({ token: req.headers['x-ghost-explore-token'], body });
+    });
 
     try {
       const bootPromise: Promise<GhostServer> = startGhost({ frontend: true, server: true });
@@ -130,6 +138,29 @@ describe('Explore ping during boot', function () {
       ghostServer = await within(bootPromise, 'Boot waited for the Explore response');
       sinon.assert.calledOnceWithExactly(ready);
       sinon.assert.calledOnce(ping);
+
+      // The token verifies against the key this site publishes for Explore, and
+      // binds the site URL, site UUID, Explore URL and body it was sent with
+      const { token, body } = await wire.promise;
+      assert.equal(typeof token, 'string');
+      const { body: jwks } = await supertest(configUtils.getServerUrl())
+        .get('/ghost/.well-known/explore/jwks.json')
+        .expect(200);
+      const kid = decode(token as string, { complete: true })?.header.kid;
+      const jwk = jwks.keys.find((key: { kid: string }) => key.kid === kid);
+      assert.ok(jwk, 'The token kid is not published at the explore JWKS');
+      const claims = verify(token as string, crypto.createPublicKey({ key: jwk, format: 'jwk' }), {
+        algorithms: ['RS256'],
+        issuer: payload.url as string,
+        subject: payload.site_uuid as string,
+        audience: 'https://explore.example/update',
+      });
+      assert.equal(typeof claims, 'object');
+      assert.equal(
+        (claims as Record<string, unknown>).body_sha256,
+        crypto.createHash('sha256').update(Buffer.from(body, 'utf8')).digest('base64url'),
+      );
+      assert.deepEqual(JSON.parse(body), payload);
       assert.equal(settingsCache.get('stripe_connect_livemode'), null);
       assert.equal(settingsCache.get('explore_ping_growth'), false);
       await supertest(configUtils.getServerUrl()).get('/ghost/api/admin/site/').expect(200);

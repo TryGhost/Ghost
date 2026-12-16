@@ -50,6 +50,14 @@ How we write GitHub Actions workflows safely. Follow these when adding or editin
   pull requests whose head repository matches the current repository. This
   deliberately trusts same-repository PR code with cache access; fork PRs receive
   no token. Keep this exception limited to Nx cache credentials.
+- **Nx Cloud kill switch:** setting the `NX_CLOUD_WORKERS` repository variable to
+  `false` turns off Nx Cloud entirely, for an outage or a security incident.
+  CI moves tasks from Nx Cloud workers back to GitHub runners, sets
+  `NX_NO_CLOUD=true` so no job reads or writes the remote cache, withholds
+  `NX_CLOUD_ACCESS_TOKEN` and skips `nx start-ci-run`. In `ci.yml`, give a new
+  job the token through `needs.job_setup.outputs.use_nx_cloud`; any other
+  workflow that holds the token must check the variable itself. Delete the
+  variable to turn Nx Cloud back on.
 - Prefer OIDC (`id-token: write`) over long-lived stored secrets where the provider supports it.
 
 ## Supply chain
