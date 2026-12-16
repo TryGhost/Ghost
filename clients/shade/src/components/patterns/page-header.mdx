@@ -35,14 +35,16 @@ bindings stay in the feature that renders it.
 ## Page titles
 
 Render one `PageHeader.Title` inside `PageHeader.Left`, with an optional
-`PageHeader.Count` inside the title. For a title outside `PageHeader`,
-such as a member name beside an avatar, use the
-[`page-title` style](?path=/docs/tokens-tokens-guide--docs#page-titles).
+`PageHeader.Count` inside the title. For a heading outside `PageHeader`,
+choose the [page title style](?path=/docs/tokens-tokens-guide--docs#page-titles)
+for the screen. Use `page-title` for a member name beside an avatar and
+`page-title-medium` for the tag name on Tag detail or the post title on
+Post analytics.
 
 Let `ListPage.Header` size the title. At the top of an Admin 7 desktop list,
 the title and count scale smoothly with the page gutter. At minimum padding
 they stay compact and the header is already in its sticky position.
-Detail titles keep the expanded style.
+Detail titles keep their size as the page scrolls.
 
 Scrolling **12px** triggers a **120ms** transition to the compact size.
 Scrolling back above that point restores the size for the current gutter.
@@ -210,7 +212,8 @@ At the top of a list, narrow the desktop window and watch the title and
 count shrink together. At minimum padding, check that the header stays put
 from the first pixel of scrolling. In a wide window, scroll 12px and stop.
 The same heading should finish shrinking without shifting the list and stay
-compact as you resize. Return to the top and compare the fully expanded
-title with the detail page title. Try search at narrow widths. Actions can
-wrap to make room for search, but should stay on that row as the title
-shrinks. Repeat with reduced motion enabled.
+compact as you resize. Return to the top and check that the title expands
+again. At narrow desktop widths, check that long tag names wrap and
+try opening search on a list. Actions can wrap to make room for search,
+but should stay on that row as the title shrinks. Repeat with reduced
+motion enabled.

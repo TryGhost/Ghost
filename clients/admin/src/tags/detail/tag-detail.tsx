@@ -50,8 +50,7 @@ type TagImageFieldName = 'featureImage' | 'twitterImage' | 'ogImage';
 type SaveStatus = 'idle' | 'pending' | 'success' | 'error';
 
 const TagDetail: React.FC = () => {
-  // Where list pages show their titles large (admin7Design), the tag's name
-  // shows large under the breadcrumb.
+  // On Admin 7 desktop the tag name sits below the breadcrumb.
   const { largeTitles } = usePageChrome();
   const { tagSlug = '' } = useParams<{ tagSlug: string }>();
   const navigate = useNavigate();
@@ -475,9 +474,12 @@ const TagDetail: React.FC = () => {
             {largeTitles && (
               <div className="flex min-w-0 items-baseline gap-3 lg:pr-40">
                 {!isCreating && isLoading ? (
-                  <Skeleton className="h-(--large-title-size) w-64" />
+                  <Skeleton className="page-title-medium h-lh w-64" containerClassName="flex" />
                 ) : (
-                  <H1 className="page-title min-w-0 break-words" data-testid="tag-detail-title">
+                  <H1
+                    className="page-title-medium min-w-0 break-words"
+                    data-testid="tag-detail-title"
+                  >
                     {isCreating ? draft?.name || 'New tag' : title}
                   </H1>
                 )}

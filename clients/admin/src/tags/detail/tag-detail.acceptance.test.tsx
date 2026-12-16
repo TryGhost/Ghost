@@ -34,27 +34,33 @@ function fakeTagWorld(t: Tag) {
 }
 
 describe('Tag detail', () => {
-  it('keeps the expanded list title size when opening a tag in Admin 7', async () => {
+  it('keeps long tag names at the medium title size across Admin 7 desktop widths', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(1728, 900);
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
-    const news = tag({ name: 'News', slug: 'news' });
-    fakeTags([news]);
+    const news = tag({
+      name: 'News and announcements from independent publishers around the world',
+      slug: 'news',
+    });
     fakeTagWorld(news);
     fakeAdminStats.memberCount();
     fakeAdminStats.mrr();
-    await renderAdminApp('/tags', { labs: { admin7Design: true } });
-    const heading = page.getByRole('heading', { name: 'Tags', level: 1 });
-    await expect.element(heading).toBeVisible();
-    const expandedSize = getComputedStyle(heading.element()).fontSize;
-    await tagsScreen.link('News').click();
-    await expect.element(tagDetailScreen.title()).toBeVisible();
-    const detailSize = () => getComputedStyle(tagDetailScreen.title().element()).fontSize;
-    expect(detailSize()).toBe(expandedSize);
+    await renderAdminApp(`/tags/${news.slug}`, { labs: { admin7Design: true } });
+    await expect.element(tagDetailScreen.title()).toMatchTextContent(news.name);
+    const title = tagDetailScreen.title().element();
+    function expectMediumTitle() {
+      const style = getComputedStyle(title);
+      expect(style.fontSize).toBe('28px');
+      expect(style.fontWeight).toBe('540');
+      expect(style.letterSpacing).toBe('-0.7px');
+      expect(style.lineHeight).toBe('35px');
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    }
 
-    // At minimum padding only the list switches to the compact size.
+    expectMediumTitle();
     await page.viewport(1280, 900);
-    await expect.poll(detailSize).toBe('28px');
+    expectMediumTitle();
+    expect(title.clientHeight).toBeGreaterThan(35);
   });
 
   it('keeps the legacy code injection accordion without auto-scroll', async () => {

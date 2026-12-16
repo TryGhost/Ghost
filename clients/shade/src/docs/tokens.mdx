@@ -157,9 +157,10 @@ Settings sidebar group labels and `SettingGroupTitle` also use `settings-heading
 
 ## Page titles
 
-The Admin 7 desktop frame uses `large-page-titles` and supplies `--page-area-width` for the space beside the sidebar. Shade sets the type for `PageHeader.Title` and any heading with `page-title` in that frame. Use `page-title` on custom page headings, such as a tag name or a Settings page title. Leave the post editor's title to the editor.
+The Admin 7 desktop frame uses `large-page-titles` and supplies `--page-area-width` for the space beside the sidebar. Shade sets the type for `PageHeader.Title` in that frame. Leave the post editor's title to the editor.
 
-- **Detail** titles use `--large-title-size` (28–36px), `--page-title-leading` and `--page-title-tracking`.
+- **Standard** page titles use `--large-title-size` (28–36px), `--page-title-leading` and `--page-title-tracking`. Use `page-title` on custom headings such as the member name or a Settings page title.
+- **Medium** titles use `page-title-medium` for names that can run long, such as the tag name on Tag detail and the post title on Post analytics. They stay at 28px (`--text-3xl`) with a 1.25 line height and −0.025em letter spacing.
 - **List** titles scale with the space above them. As the desktop gutter narrows from 100px to 40px, the title scales from 36px to 18px and the count from 17px to 14px.
 - **Compact** list titles match the sidebar site name. Both use `--page-title-compact-size` (18px), tight leading and tight tracking.
 
