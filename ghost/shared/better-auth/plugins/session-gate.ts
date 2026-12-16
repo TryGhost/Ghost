@@ -4,6 +4,7 @@ import { constantTimeEqual, makeSignature } from 'better-auth/crypto';
 import { ROUTES } from '../routes';
 import { allowsUnverifiedSession, recordUnverifiedSession } from './device-verification';
 import { staffStatus, type StaffStatuses } from './staff-lifecycle';
+import { allowsSetupPath, hasPendingSetup } from './two-factor-setup';
 import {
   type CookiePair,
   cookieHeaders,
@@ -79,7 +80,8 @@ async function revokeSessionCopies(ctx: Ctx, copies: CookiePair[]) {
  * endpoint (plan §5.4). Listed first, so it runs before every other plugin's
  * hooks. A session whose user is no longer active (one that outlived a
  * suspension in the create/revoke race) is deleted; an unverified one is
- * anonymous outside device verification and sign-out. Either way the
+ * anonymous outside device verification and sign-out, or app setup when
+ * sign-in held it back for one. Either way the
  * endpoint runs without the cookie, as resolvePrincipal treats it. A repeated
  * session cookie is narrowed to its one live copy first, or the request runs
  * anonymous; sign-out instead revokes every signed copy at once.
@@ -131,7 +133,12 @@ export const ghostSessionGate = ({ staffStatuses }: { staffStatuses: StaffStatus
             // An additional field Better Auth returns but doesn't type
             const { session } = found;
             const verified = 'verified' in session ? session.verified : undefined;
-            if (verified === true || allowsUnverifiedSession(ctx.path)) {
+            if (
+              verified === true ||
+              ((await hasPendingSetup(ctx, session))
+                ? allowsSetupPath(ctx.path)
+                : allowsUnverifiedSession(ctx.path))
+            ) {
               return headers && { context: { headers } };
             }
             await recordUnverifiedSession(ctx, session);

@@ -37,7 +37,7 @@ const parseYaml = require('../../../../../core/server/services/route-settings/ya
 describe('DB version integrity', function () {
   // Only these variables should need updating
   const currentFixturesHash = '6b95ec92aa9846cbc44e75de6d29d8d0';
-  const currentSettingsHash = '40e5f27974ee9679c89c5d4189971e61';
+  const currentSettingsHash = 'ea1e44c1d7da26ec3e7b9dc7708e2b37';
   const currentRoutesHash = 'd8c25fa01bf6d22a2bcb05ba0de70dc1';
 
   // If this test is failing, then it is likely a change has been made that requires a DB version bump,

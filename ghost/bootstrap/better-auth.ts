@@ -26,10 +26,26 @@ function betterAuthDependencies(): CreateAuthDeps {
   const {
     createSignInCodeEmail,
   }: typeof import('../core/server/auth/emails/sign-in-code') = require('../core/server/auth/emails/sign-in-code');
+  const {
+    createTwoFactorNoticeEmail,
+  }: typeof import('../core/server/auth/emails/two-factor-notice') = require('../core/server/auth/emails/two-factor-notice');
+  const {
+    shouldCreateInDevelopmentTables,
+  }: typeof import('../core/server/data/schema/in-development') = require('../core/server/data/schema/in-development');
   const { CLIENT_IP_HEADER } = require('../core/server/auth/better-auth/client-ip');
   const { APP_TOKEN_PREFIX } = require('../core/server/auth/app-token-prefix');
   const adminCookies = require('../core/server/auth/admin-cookies');
   const staffStatus = require('../core/shared/staff-status');
+
+  const emailDeps = {
+    mailer: new GhostMailer(),
+    t,
+    getSiteTitle: () => settingsCache.get('title'),
+    getSiteLogo: () =>
+      blogIcon.getIconUrl({ absolute: true, fallbackToDefault: false }) ||
+      'https://static.ghost.org/v4.0.0/images/ghost-orb-1.png',
+    getSiteUrl: () => urlUtils.urlFor('home', true),
+  };
 
   return {
     db: knex,
@@ -58,15 +74,7 @@ function betterAuthDependencies(): CreateAuthDeps {
     // Only `true` turns it on, as in `auth/session`
     isStaffDeviceVerificationEnabled: () => config.get('security:staffDeviceVerification') === true,
     isEmailMfaRequired: () => settingsCache.get('require_email_mfa') === true,
-    sendDeviceVerificationCode: createSignInCodeEmail({
-      mailer: new GhostMailer(),
-      t,
-      getSiteTitle: () => settingsCache.get('title'),
-      getSiteLogo: () =>
-        blogIcon.getIconUrl({ absolute: true, fallbackToDefault: false }) ||
-        'https://static.ghost.org/v4.0.0/images/ghost-orb-1.png',
-      getSiteUrl: () => urlUtils.urlFor('home', true),
-    }),
+    sendDeviceVerificationCode: createSignInCodeEmail(emailDeps),
     getRequestOrigin: (headers) =>
       require('../core/server/auth/session').default.getOriginOfRequest({
         headers: Object.fromEntries(headers),
@@ -82,6 +90,20 @@ function betterAuthDependencies(): CreateAuthDeps {
       isActive: staffStatus.isActiveStaffStatus,
       warn: staffStatus.WARN_STAFF_STATUSES,
     },
+    // `user_two_factors` is in development, so only where it exists
+    ...(shouldCreateInDevelopmentTables() && {
+      staffTwoFactor: {
+        isEnabled: () => labs.isSet('staffAuthenticatorApp'),
+        isRequired: () => settingsCache.get('require_two_factor') === true,
+        getIssuer: () => settingsCache.get('title') || 'Ghost',
+        codeLimiter: spamPrevention.userTwoFactor,
+        sendNotice: createTwoFactorNoticeEmail(emailDeps),
+        cookieNames: {
+          pending: adminCookies.TWO_FACTOR_COOKIE_NAME,
+          trust: adminCookies.TWO_FACTOR_TRUST_COOKIE_NAME,
+        },
+      },
+    }),
   };
 }
 

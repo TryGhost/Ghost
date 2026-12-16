@@ -25,14 +25,8 @@ const controller = {
     },
     permissions: false,
     query() {
-      const betterAuth = require('../../auth').isBetterAuth;
-      return {
-        ...publicConfig.site,
-        auth: {
-          engine: betterAuth ? 'better-auth' : 'legacy',
-          client: betterAuth ? 'better-auth' : 'ghost',
-        },
-      };
+      const { getPublicAuth } = require('../../auth/public-auth');
+      return { ...publicConfig.site, auth: getPublicAuth() };
     },
   },
 };

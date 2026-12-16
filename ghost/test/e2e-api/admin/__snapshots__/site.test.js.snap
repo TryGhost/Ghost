@@ -8,6 +8,9 @@ Object {
     "auth": Object {
       "client": Any<String>,
       "engine": Any<String>,
+      "methods": Object {
+        "totp": Any<Boolean>,
+      },
     },
     "cover_image": "https://static.ghost.org/v5.0.0/images/publication-cover.jpg",
     "description": "Thoughts, stories and ideas",

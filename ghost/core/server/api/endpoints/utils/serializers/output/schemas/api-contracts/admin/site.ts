@@ -24,6 +24,8 @@ export const record = z.strictObject({
     .strictObject({
       engine: z.enum(['legacy', 'better-auth']),
       client: z.enum(['ghost', 'better-auth']),
+      /** Authenticator apps can be used to sign in (some staff may have one) */
+      methods: z.strictObject({ totp: z.boolean() }),
     })
     .optional(),
 });

@@ -44,6 +44,11 @@ module.exports = (model, frame) => {
     }));
   }
 
+  // Only when asked for and the viewer may see it; absent means unknown, not off
+  if (frame.twoFactorUsers) {
+    jsonModel.two_factor_enabled = frame.twoFactorUsers.has(model.id);
+  }
+
   if (utils.isContentAPI(frame)) {
     for (const field of NULL_WHEN_EMPTY_IN_CONTENT_API) {
       if (jsonModel[field] === '') {

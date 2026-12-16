@@ -16,6 +16,13 @@ import {
 } from './plugins/device-verification';
 import { ghostSessionGate } from './plugins/session-gate';
 import { ghostStaleCookies, type StaleCookie } from './plugins/stale-cookies';
+import {
+  TRUST_DEVICE_COOKIE,
+  TWO_FACTOR_COOKIE,
+  ghostStaffTwoFactor,
+  hasTwoFactorSignIn,
+  type StaffTwoFactorOptions,
+} from './plugins/staff-two-factor';
 import { ghostStaffLifecycle, type StaffStatuses } from './plugins/staff-lifecycle';
 import { ROUTES } from './routes';
 import {
@@ -74,6 +81,11 @@ export type CreateAuthDeps = {
   /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
   appTokenPrefix: string;
   staffStatuses: StaffStatuses;
+  /** Authenticator apps; omitted where `user_two_factors` doesn't exist, which turns them off */
+  staffTwoFactor?: Omit<StaffTwoFactorOptions, 'trustDeviceMaxAgeSeconds'> & {
+    /** The pending sign-in's and trusted device's cookie names, before any prefix */
+    cookieNames: { pending: string; trust: string };
+  };
 };
 
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
@@ -145,6 +157,12 @@ export function createAuth(deps: CreateAuthDeps) {
           ? { name: `__Secure-${name}`, path: '/ghost' }
           : { name: `__Host-${name}`, path: '/' },
       );
+  const cookieAttributes = {
+    path: cookiePath,
+    sameSite: ssl ? ('none' as const) : ('lax' as const),
+    secure: ssl,
+    httpOnly: true,
+  };
   const appPlugins = deps.apps
     ? appOAuthPlugins({ adminOrigin, appTokenPrefix: deps.appTokenPrefix })
     : [];
@@ -257,6 +275,7 @@ export function createAuth(deps: CreateAuthDeps) {
             if (
               rotated?.verified ||
               !deps.isStaffDeviceVerificationEnabled() ||
+              (ctx && (await hasTwoFactorSignIn(ctx, session.userId, deps.staffTwoFactor))) ||
               (ctx && (await verifiesNewSession(session, ctx, deps)))
             ) {
               data.verified = true;
@@ -281,6 +300,19 @@ export function createAuth(deps: CreateAuthDeps) {
       ghostStaleCookies(staleCookies),
       ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail, staffStatuses }),
       ghostSso({ staffStatuses }),
+      // Ahead of ghostDeviceVerification: a user with an app gets its step, not an email code
+      ...(deps.staffTwoFactor
+        ? [
+            ghostStaffTwoFactor({
+              isEnabled: deps.staffTwoFactor.isEnabled,
+              isRequired: deps.staffTwoFactor.isRequired,
+              getIssuer: deps.staffTwoFactor.getIssuer,
+              codeLimiter: deps.staffTwoFactor.codeLimiter,
+              sendNotice: deps.staffTwoFactor.sendNotice,
+              trustDeviceMaxAgeSeconds: deps.sessionMaxAgeMs / 1000,
+            }),
+          ]
+        : []),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,
         isEmailMfaRequired: deps.isEmailMfaRequired,
@@ -329,6 +361,17 @@ export function createAuth(deps: CreateAuthDeps) {
             httpOnly: true,
           },
         },
+        // twoFactor's pending sign-in and trusted device, kept off the frontend like the others
+        ...(deps.staffTwoFactor && {
+          [TWO_FACTOR_COOKIE]: {
+            name: `${cookiePrefix}${deps.staffTwoFactor.cookieNames.pending}`,
+            attributes: cookieAttributes,
+          },
+          [TRUST_DEVICE_COOKIE]: {
+            name: `${cookiePrefix}${deps.staffTwoFactor.cookieNames.trust}`,
+            attributes: cookieAttributes,
+          },
+        }),
       },
     },
   });

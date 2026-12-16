@@ -55,6 +55,25 @@ const messages = {
 };
 
 /**
+ * Under better-auth: signs the user out everywhere, then in here, verified
+ * (plan §5.1). The link only proves the email address, so a user who signs in
+ * with an authenticator app signs in again with it.
+ */
+async function replaceSessionsForPasswordReset(frame: ResetPasswordFrame, userId: string) {
+  await auth.staffSessions.revokeUserSessions(userId);
+  if (await auth.staffSessions.requiresTwoFactorSignIn(userId)) {
+    return;
+  }
+  frame.setHeader(
+    'Set-Cookie',
+    await auth.staffSessions.createVerifiedSession(userId, {
+      ipAddress: frame.options.ip,
+      userAgent: frame.options.userAgent,
+    }),
+  );
+}
+
+/**
  * Sends a password reset email. Does nothing for an unknown or suspended
  * email address
  */
@@ -194,16 +213,7 @@ const controller = {
       );
 
       if (isBetterAuth) {
-        // Signs the user out everywhere, then in here, verified (plan §5.1)
-        const userId = doResetParams.user.id;
-        await auth.staffSessions.revokeUserSessions(userId);
-        frame.setHeader(
-          'Set-Cookie',
-          await auth.staffSessions.createVerifiedSession(userId, {
-            ipAddress: frame.options.ip,
-            userAgent: frame.options.userAgent,
-          }),
-        );
+        await replaceSessionsForPasswordReset(frame, doResetParams.user.id);
       } else {
         const session = requestSession(frame);
         if (!session) {

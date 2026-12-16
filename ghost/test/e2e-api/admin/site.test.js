@@ -1,7 +1,14 @@
 const assert = require('node:assert/strict');
-const { agentProvider, configUtils, matchers } = require('../../utils/e2e-framework');
-const { anyEtag, stringMatching, anyContentLength, anyContentVersion, anyUuid, anyString } =
-  matchers;
+const { agentProvider, configUtils, matchers, mockManager } = require('../../utils/e2e-framework');
+const {
+  anyEtag,
+  stringMatching,
+  anyContentLength,
+  anyContentVersion,
+  anyUuid,
+  anyString,
+  anyBoolean,
+} = matchers;
 
 describe('Site API', function () {
   let agent;
@@ -12,6 +19,7 @@ describe('Site API', function () {
 
   afterEach(async function () {
     await configUtils.restore();
+    mockManager.restore();
   });
 
   it('can retrieve config and all expected properties', async function () {
@@ -21,8 +29,8 @@ describe('Site API', function () {
         site: {
           version: stringMatching(/\d+\.\d+/),
           site_uuid: anyUuid,
-          // Follows the lane's auth:engine
-          auth: { engine: anyString, client: anyString },
+          // Follows the lane's auth:engine and labs flags
+          auth: { engine: anyString, client: anyString, methods: { totp: anyBoolean } },
         },
       })
       .matchHeaderSnapshot({
@@ -35,11 +43,30 @@ describe('Site API', function () {
   it('tells Admin which client signs staff in on each engine', async function () {
     configUtils.set('auth:engine', 'legacy');
     let { body } = await agent.get('site/').expectStatus(200);
-    assert.deepEqual(body.site.auth, { engine: 'legacy', client: 'ghost' });
+    assert.deepEqual(body.site.auth, {
+      engine: 'legacy',
+      client: 'ghost',
+      methods: { totp: false },
+    });
 
     configUtils.set('auth:engine', 'better-auth');
     ({ body } = await agent.get('site/').expectStatus(200));
-    assert.deepEqual(body.site.auth, { engine: 'better-auth', client: 'better-auth' });
+    assert.deepEqual(body.site.auth, {
+      engine: 'better-auth',
+      client: 'better-auth',
+      methods: { totp: false },
+    });
+  });
+
+  it('offers authenticator apps only on Better Auth with the flag on', async function () {
+    mockManager.mockLabsEnabled('staffAuthenticatorApp');
+    configUtils.set('auth:engine', 'legacy');
+    let { body } = await agent.get('site/').expectStatus(200);
+    assert.deepEqual(body.site.auth.methods, { totp: false });
+
+    configUtils.set('auth:engine', 'better-auth');
+    ({ body } = await agent.get('site/').expectStatus(200));
+    assert.deepEqual(body.site.auth.methods, { totp: true });
   });
 
   it('leaves auth off the frontend’s site endpoint', async function () {
