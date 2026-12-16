@@ -71,12 +71,18 @@ const FunnelArrow: React.FC = () => {
 };
 
 interface BlockTooltipProps {
+  averageColor: string;
   dataColor: string;
   value: string;
   avgValue: string;
 }
 
-const BlockTooltip: React.FC<BlockTooltipProps> = ({ dataColor, value, avgValue }) => {
+const BlockTooltip: React.FC<BlockTooltipProps> = ({
+  averageColor,
+  dataColor,
+  value,
+  avgValue,
+}) => {
   return (
     <div className="absolute top-6 left-1/2 z-50 flex w-[200px] -translate-x-1/2 flex-col items-stretch gap-1.5 rounded-md bg-background px-4 py-2 text-sm opacity-0 shadow-md transition-all group-hover/block:top-3 group-hover/block:opacity-100">
       <div className="flex items-center justify-between gap-4">
@@ -93,7 +99,10 @@ const BlockTooltip: React.FC<BlockTooltipProps> = ({ dataColor, value, avgValue 
       </div>
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2 text-muted-foreground">
-          <div className="size-2 rounded-full bg-chart-gray opacity-80"></div>
+          <div
+            className="size-2 rounded-full opacity-80"
+            style={{ backgroundColor: averageColor }}
+          />
           Average
         </div>
         <div className="text-right font-mono">{avgValue}</div>
@@ -321,7 +330,7 @@ const Newsletter: React.FC = () => {
           ref={containerRef}
           className={cn(
             'flex w-full items-center gap-2',
-            admin7Design && 'min-w-0 px-1',
+            admin7Design && 'min-w-0',
             mobile && 'max-lg:@max-[800px]/traffic:min-w-0',
           )}
         >
@@ -400,8 +409,9 @@ const Newsletter: React.FC = () => {
       return (
         <VisitorRow
           key={linkId}
-          name={<span className="flex min-w-0 items-center">{linkContent}</span>}
+          name={<span className="relative flex min-w-0 flex-1 items-center">{linkContent}</span>}
           percentage={percentage}
+          truncateName={false}
           visits={link.count || 0}
         />
       );
@@ -432,6 +442,7 @@ const Newsletter: React.FC = () => {
     );
   });
   const showBothTables = shouldShowFeedback && showClicksCard;
+  const averageColor = admin7Design ? 'var(--chart-darkgray)' : 'var(--chart-gray)';
 
   const metrics = newsletterMetrics.map(
     ({ label, count, filter, color, fill, rate, rateLabel, average }, index) => {
@@ -442,8 +453,8 @@ const Newsletter: React.FC = () => {
         data.push({
           datatype: 'Average',
           value: average,
-          fill: 'url(#gradientGray)',
-          color: 'var(--chart-gray)',
+          fill: averageColor,
+          color: averageColor,
         });
       }
       data.push({
@@ -470,6 +481,7 @@ const Newsletter: React.FC = () => {
         >
           {average !== undefined && (
             <BlockTooltip
+              averageColor={averageColor}
               avgValue={formatPercentage(average)}
               dataColor={color}
               value={formatPercentage(rate)}
@@ -689,13 +701,15 @@ const Newsletter: React.FC = () => {
                     <div
                       className={cn(
                         admin7Design
-                          ? 'mt-2 flex items-center gap-2 text-sm text-muted-foreground'
+                          ? 'mt-2 flex items-start gap-2 pl-2 text-sm text-muted-foreground'
                           : 'mt-2 flex items-start gap-2 pl-4 text-sm text-green',
-                        mobile && 'max-sm:pl-0',
+                        !admin7Design && mobile && 'max-sm:pl-0',
                       )}
                     >
                       {admin7Design ? (
-                        <LucideIcon.Pen size={14} />
+                        <span className="grid h-[1lh] w-7 shrink-0 place-items-center">
+                          <LucideIcon.ArrowUp size={16} strokeWidth={1.5} />
+                        </span>
                       ) : (
                         <LucideIcon.ArrowUp size={20} strokeWidth={1.5} />
                       )}

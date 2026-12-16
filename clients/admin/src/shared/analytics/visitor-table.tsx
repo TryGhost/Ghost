@@ -52,6 +52,7 @@ export function VisitorTable({
 
 interface VisitorRowProps {
   name: ReactNode;
+  truncateName?: boolean;
   icon?: ReactNode;
   visits: number;
   percentage: number;
@@ -62,6 +63,7 @@ interface VisitorRowProps {
 
 export function VisitorRow({
   name,
+  truncateName = true,
   icon,
   visits,
   percentage,
@@ -69,7 +71,7 @@ export function VisitorRow({
   onClick,
   href,
 }: VisitorRowProps) {
-  const title = <span className="relative block truncate">{name}</span>;
+  const title = truncateName ? <span className="relative block truncate">{name}</span> : name;
   return (
     <TableRow className="h-10 border-b-0 [&>td]:py-0" data-testid={testId}>
       <TableCell className="static w-full max-w-0 text-md font-medium">

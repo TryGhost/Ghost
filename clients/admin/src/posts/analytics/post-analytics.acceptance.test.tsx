@@ -1228,6 +1228,33 @@ describe('Post analytics growth', () => {
 });
 
 describe('Post analytics newsletter', () => {
+  it('fills the Admin 7 link cell with the focused URL editor', async () => {
+    seedPostAnalyticsWorld();
+    fakeAdminStats.memberCount();
+    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterClicks();
+    await renderAdminApp(`/posts/analytics/${POST_ID}/newsletter`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    await page.getByRole('button', { name: 'Edit link', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Link URL' });
+    await expect.element(input).toHaveFocus();
+    const cell = input.element().closest('td')!;
+    const update = page.getByRole('button', { name: 'Update', exact: true }).element();
+    const padding = getComputedStyle(cell);
+    const bounds = cell.getBoundingClientRect();
+    expect(input.element().getBoundingClientRect().left).toBeCloseTo(
+      bounds.left + parseFloat(padding.paddingLeft),
+      0,
+    );
+    expect(update.getBoundingClientRect().right).toBeCloseTo(
+      bounds.right - parseFloat(padding.paddingRight),
+      0,
+    );
+  });
+
   it.each([320, 390, 820])('fits newsletter links and feedback at %spx', async (width) => {
     await page.viewport(width, 1000);
     onTestFinished(() => page.viewport(1280, 800));

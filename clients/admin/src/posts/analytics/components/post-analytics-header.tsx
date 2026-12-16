@@ -187,15 +187,29 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
     }
   };
 
+  // At 45°, an 18.75% repeat spans 3px along each edge of the 8px square.
+  // Start at 50% to center one stripe, softening each edge over half a pixel.
+  const readerIndicator = admin7Design
+    ? activeVisitors > 0
+      ? 'bg-green'
+      : 'bg-[repeating-linear-gradient(-45deg,var(--chart-gray)_50%_53.125%,var(--muted)_56.25%_62.5%,var(--chart-gray)_65.625%_68.75%)]'
+    : activeVisitors
+      ? 'bg-green-500'
+      : 'border border-muted-foreground';
   const readerStatus = webAnalyticsEnabled && !post?.email_only && (
     <div
       className="column-label flex items-center gap-2 text-muted-foreground"
       title="Active readers in the last 5 minutes · Updates every 60 seconds"
     >
       <span>{isActiveVisitorsLoading ? '' : formatNumber(activeVisitors)} reading now</span>
-      <div
-        className={`size-2 rounded-full ${isActiveVisitorsLoading ? 'animate-pulse bg-muted' : activeVisitors ? 'bg-green-500' : 'border border-muted-foreground'}`}
-      ></div>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'size-2',
+          admin7Design ? 'order-first shrink-0' : 'rounded-full',
+          isActiveVisitorsLoading ? 'animate-pulse bg-muted' : readerIndicator,
+        )}
+      />
     </div>
   );
 
@@ -276,12 +290,18 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
   );
 
   const summary = !isPostLoading && (
-    <div className={cn('flex items-start gap-6 md:items-center', admin7Design && 'pt-2')}>
+    <div
+      className={cn(
+        'flex gap-6',
+        admin7Design && !compact ? 'items-center' : 'items-start md:items-center',
+        admin7Design && 'pt-2',
+      )}
+    >
       {!compact && post?.feature_image && (
         <div
           className={cn(
             'aspect-[16/10] w-full max-w-[100px] bg-cover bg-center md:max-w-[132px]',
-            admin7Design ? 'rounded-[2px]' : 'rounded-md',
+            admin7Design ? 'self-start rounded-[2px]' : 'rounded-md',
           )}
           style={{
             backgroundImage: `url(${post.feature_image})`,
