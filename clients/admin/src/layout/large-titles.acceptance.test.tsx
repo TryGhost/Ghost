@@ -136,6 +136,13 @@ describe('Large list page titles (admin7Design)', () => {
     const fontSize = () => getComputedStyle(title).fontSize;
     await expect.poll(fontSize).toBe('18px');
 
+    const siteTitle = sidebarScreen.shellNav().getByText('Test Site', { exact: true }).element();
+    const titleTop = textTop(title);
+    scroller.scrollTo({ top: 4 });
+    expect(scroller.scrollTop).toBe(4);
+    expect(textTop(title)).toBe(titleTop);
+    expect(Math.abs(titleTop - textTop(siteTitle))).toBeLessThan(1);
+
     scroller.scrollTo({ top: 200 });
     await page.viewport(1728, 900);
     await settleTransitions();

@@ -99,7 +99,8 @@ const ListPage: ListPageComponent = Object.assign(
       return () => setTitles((count) => count - 1);
     }, []);
     const active = largeTitles && titles > 0;
-    const { condensed, ready, markerRef } = useListPageTitle();
+    const { mode, ready, markerRef } = useListPageTitle();
+    const condensed = mode !== 'expanded';
 
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
@@ -140,7 +141,11 @@ const ListPage: ListPageComponent = Object.assign(
               <div
                 ref={markerRef}
                 aria-hidden="true"
-                className="mb-(--list-page-title-offset) h-0 w-[calc(var(--large-title-space)-var(--page-gutter,0px))] shrink-0"
+                className={cn(
+                  'h-0 w-[calc(var(--large-title-space)-var(--page-gutter,0px))] shrink-0',
+                  // Only reserve space to scroll away if the title can expand.
+                  mode !== 'minimum-gutter' && 'mb-(--list-page-title-offset)',
+                )}
               />
             )}
             {children}

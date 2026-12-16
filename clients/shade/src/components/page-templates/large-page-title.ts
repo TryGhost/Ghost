@@ -32,7 +32,7 @@ const SCROLL_MARGIN = 11;
 /** Use a compact title when the gutter has no room to spare or the list scrolls. */
 export function useListPageTitle() {
   const [marker, markerRef] = useState<HTMLElement | null>(null);
-  const [condensed, setCondensed] = useState(false);
+  const [mode, setMode] = useState<'expanded' | 'scrolled' | 'minimum-gutter'>('expanded');
   const [ready, setReady] = useState(false);
 
   useLayoutEffect(() => {
@@ -46,8 +46,12 @@ export function useListPageTitle() {
     const root = scrollParent(marker);
     const measure = () => {
       const { top, width } = marker.getBoundingClientRect();
+      if (width === 0) {
+        setMode('minimum-gutter');
+        return;
+      }
       const rootTop = root?.getBoundingClientRect().top ?? 0;
-      setCondensed(width === 0 || rootTop - top > SCROLL_MARGIN);
+      setMode(rootTop - top > SCROLL_MARGIN ? 'scrolled' : 'expanded');
     };
     measure();
 
@@ -68,5 +72,5 @@ export function useListPageTitle() {
     };
   }, [marker]);
 
-  return { condensed, ready, markerRef };
+  return { mode, ready, markerRef };
 }
