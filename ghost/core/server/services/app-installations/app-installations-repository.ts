@@ -350,6 +350,28 @@ export class AppInstallationsRepository {
     return installation;
   }
 
+  // The spike has one provider placement. Find its occupant independently
+  // of the app ID in this replica's configuration.
+  private marketplaceRows(executor: Knex) {
+    return this.withApprovedManifest(executor)
+      .whereIn('approved.source', ['provider_install', 'provider_update'])
+      .whereNotNull('installation.current_app_id');
+  }
+
+  async currentMarketplace(): Promise<Installation | undefined> {
+    const row = await this.marketplaceRows(this.knex).first<
+      z.input<typeof InstallationRow> | undefined
+    >(INSTALLATION_COLUMNS);
+    if (!row) {
+      return undefined;
+    }
+    const installation = decodeInstallation(row);
+    if (!installation) {
+      throw alreadyInstalled(row.app_id);
+    }
+    return installation;
+  }
+
   /** Only a deliberate operator recovery can return to a previous provider address. */
   async usedProviderUrl(id: string, url: string): Promise<boolean> {
     return Boolean(
@@ -517,6 +539,14 @@ export class AppInstallationsRepository {
     }: { transacting: Knex.Transaction; source?: 'provider_install' | 'install' },
   ): Promise<Installation> {
     const { manifest } = loaded;
+    // Verification ran outside this transaction. Recheck the placement under
+    // lock before inserting in case another replica provisioned a different ID.
+    if (
+      source === 'provider_install' &&
+      (await this.marketplaceRows(transacting).forUpdate().first('installation.id'))
+    ) {
+      throw alreadyInstalled(manifest.id);
+    }
     const id = new ObjectId().toHexString();
     const manifestId = new ObjectId().toHexString();
     const now = toDatabaseDate(new Date());

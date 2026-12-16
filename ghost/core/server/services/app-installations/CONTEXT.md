@@ -261,11 +261,11 @@ URL with the same app ID and key. Browse verifies the new origin before moving
 the installation and ending its sessions. Returning to a previously used URL
 requires explicit recovery so stale replicas cannot undo the move.
 
-For signer replacement or a return to a retired address, drain replicas with old
+For a new app ID, signer replacement or a return to a retired address, drain replicas with old
 configuration first. Check the target app ID, URL and public key independently.
 Start one replica with the new configuration and set
 `GHOST_REPLACE_MARKETPLACE_MANIFEST_ID` to the current manifest ID reported
 in the configuration conflict log. Remove the variable after that start.
-Confirm Browse opens the expected app. A new signer gets a fresh installation
-after verification. A move with the same signer keeps the installation.
+Confirm Browse opens the expected app. A new app ID or signer gets a fresh installation
+after verification. A move with the same app ID and signer keeps the installation.
 A stale ID or failed verification leaves the previous record intact.

@@ -299,7 +299,9 @@ export class AppInstallationsService {
     allowMove = false,
   ): Promise<Installation> {
     // Existing providers go through the normal live manifest check when the session opens.
-    let current = await this.repository.currentInstallationOf(marketplace.appId);
+    let current =
+      (await this.repository.currentMarketplace()) ??
+      (await this.repository.currentInstallationOf(marketplace.appId));
     if (!current) {
       const { loaded, started } = await this.loadMarketplace(marketplace);
       await this.review(loaded, started);
@@ -311,7 +313,9 @@ export class AppInstallationsService {
         if (!(error instanceof errors.ConflictError) || error.code !== 'APP_ALREADY_INSTALLED') {
           throw error;
         }
-        current = await this.repository.currentInstallationOf(marketplace.appId);
+        current =
+          (await this.repository.currentMarketplace()) ??
+          (await this.repository.currentInstallationOf(marketplace.appId));
       }
     }
     if (current && !current.provider) {
@@ -328,6 +332,7 @@ export class AppInstallationsService {
     }
     if (
       allowMove &&
+      current.app_id === marketplace.appId &&
       current.manifest.identity_key.x === marketplace.publicKey &&
       !(await this.repository.usedProviderUrl(current.id, marketplace.manifestUrl))
     ) {
@@ -376,7 +381,7 @@ export class AppInstallationsService {
   // Operator-only recovery. No request parameter or staff action can enter this path.
   // Naming the exact previous manifest makes the instruction single-use across replicas.
   private async replaceMarketplace(marketplace: MarketplaceConfig, previousId: string) {
-    const current = await this.repository.currentInstallationOf(marketplace.appId);
+    const current = await this.repository.currentMarketplace();
     if (
       !current?.provider ||
       current.manifest_id !== previousId ||
@@ -384,7 +389,10 @@ export class AppInstallationsService {
     ) {
       throw alreadyInstalled(marketplace.appId);
     }
-    if (current.manifest.identity_key.x === marketplace.publicKey) {
+    if (
+      current.app_id === marketplace.appId &&
+      current.manifest.identity_key.x === marketplace.publicKey
+    ) {
       await this.moveMarketplace(current, marketplace);
       return;
     }
