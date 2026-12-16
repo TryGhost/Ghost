@@ -1115,6 +1115,7 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(automationsApi.recordEmailSent, {
       automationActionRevisionId: 'revision-id',
       automationRunStepId: step.id,
+      mailgunMessageId: null,
       memberEmail: 'member@example.com',
       memberId: 'member-id',
       memberName: 'Test Member',

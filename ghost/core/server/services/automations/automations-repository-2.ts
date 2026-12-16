@@ -90,7 +90,7 @@ export type AutomatedEmailRecipientWithMailgunId = {
 export type RecordEmailSentOptions = Readonly<{
   automationActionRevisionId: string;
   automationRunStepId: string;
-  mailgunMessageId?: string;
+  mailgunMessageId?: string | null;
   memberEmail: string;
   memberId: string;
   memberName: string | null;
@@ -109,7 +109,7 @@ export type EmailRecipientToInsert = {
   member_name: string | null;
   automation_action_revision_id: string;
   automation_run_step_id: string;
-  mailgun_message_id?: string;
+  mailgun_message_id: string | null;
   track_clicks: boolean;
   track_opens: boolean;
 };

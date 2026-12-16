@@ -612,7 +612,7 @@ const sendEmailBatch = async ({
       emailSend,
       sent: true,
       toRecord: {
-        ...(mailgunMessageId ? { mailgunMessageId } : {}),
+        mailgunMessageId: mailgunMessageId || null,
         trackClicks,
         // Only Mailgun sends can produce open events for automation emails.
         trackOpens: trackOpens && Boolean(mailgunMessageId),
