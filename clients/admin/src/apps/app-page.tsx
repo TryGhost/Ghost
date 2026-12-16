@@ -603,22 +603,23 @@ const Suspended: React.FC<{
 }> = ({ installation, onRestart, checkStatus }) => {
   // A different administrator may have acted while this review was open.
   // Read Ghost's installation first. Cancel alone shouldn't start a session.
-  const { data, isFetchedAfterMount, isSuccess } = useReadAppInstallation(installation.id, {
+  const read = useReadAppInstallation(installation.id, {
     enabled: checkStatus,
     defaultErrorHandler: false,
     searchParams: SESSION_END_SEARCH_PARAMS,
     refetchOnMount: 'always',
     retry: false,
   });
-  const status =
-    checkStatus && isFetchedAfterMount && isSuccess
-      ? data?.app_installations[0]?.status
-      : undefined;
+  const current = checkStatus && read.isFetchedAfterMount ? read : undefined;
+  const status = current?.isSuccess ? current.data?.app_installations[0]?.status : undefined;
   useEffect(() => {
     if (status === 'active') {
       onRestart();
     }
   }, [status, onRestart]);
+  if (refusesStaffUser(current?.error)) {
+    return <NoAppsAccess />;
+  }
   if (status === 'uninstalled') {
     return <NotInstalled />;
   }

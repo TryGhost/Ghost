@@ -80,6 +80,19 @@ const apiError = (status: number, message: string, code?: string, details?: unkn
     headers: { 'content-type': 'application/json' },
   });
 
+const roleDenied = () =>
+  new Response(
+    JSON.stringify({
+      errors: [
+        {
+          type: 'NoPermissionError',
+          message: 'You do not have permission to read app_installations',
+        },
+      ],
+    }),
+    { status: 403, headers: { 'content-type': 'application/json' } },
+  );
+
 /** How Ghost turns away the apps routes while the `apps` flag is off: a 404 without a code. */
 const appsTurnedOff = () =>
   new Response(
@@ -633,6 +646,20 @@ describe('Managing apps', () => {
     },
   );
 
+  it('shows lost app access on direct Cancel if the administrator’s role changed during review', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { sessionsApi } = await fakeAppPage(suspended);
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+
+    fakeAdminEndpoint('GET', readPath(suspended.id), roleDenied);
+    await appsScreen.cancelButton().click();
+
+    await expect.element(page.getByTestId('apps-access-denied')).toBeVisible();
+    await expect.element(appsScreen.reviewChangesButton()).not.toBeInTheDocument();
+    expect(sessionsApi.requests).toHaveLength(1);
+  });
+
   it('loads a suspended app when its changes were withdrawn after the review was closed', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     const { sessionsApi, set } = await fakeAppPage(suspended);
@@ -1096,19 +1123,7 @@ describe('Managing apps', () => {
   it('says the staff user doesn’t have access to apps when their role can’t read installations', async () => {
     fakeInstallations([installation()]);
     const { sessionsApi } = await fakeAppPage(installation());
-    sessionsApi.set(
-      new Response(
-        JSON.stringify({
-          errors: [
-            {
-              type: 'NoPermissionError',
-              message: 'You do not have permission to read app_installations',
-            },
-          ],
-        }),
-        { status: 403, headers: { 'content-type': 'application/json' } },
-      ),
-    );
+    sessionsApi.set(roleDenied());
 
     await renderAdminApp(APP_ROUTE, { labs });
 
