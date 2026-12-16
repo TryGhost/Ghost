@@ -27,16 +27,10 @@ export function usePageChrome(): PageChrome {
 const LARGE_TITLE_HEADER_PADDING = 16;
 
 /**
- * How far the page scrolls while the large title hands over to the header:
- * from half of it before the header sticks to half of it after.
- */
-export const LARGE_TITLE_HANDOVER = 80;
-
-/**
  * How far the sticky header is pulled up over the large title, so the row it
  * starts with sits level with the title.
  */
-export const LARGE_TITLE_HEADER_OVERLAP = `calc(var(--large-title-size) * 0.575 + ${LARGE_TITLE_HEADER_PADDING}px + var(--control-height) / 2)`;
+export const LARGE_TITLE_HEADER_OVERLAP = `calc(var(--list-page-title-size) * 0.575 + ${LARGE_TITLE_HEADER_PADDING}px + var(--control-height) / 2)`;
 
 function scrollParent(element: HTMLElement): HTMLElement | null {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -45,56 +39,6 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
     }
   }
   return null;
-}
-
-/**
- * Hands the large title over to the sticky header as the page scrolls, by the
- * scroll position across LARGE_TITLE_HANDOVER (styles.css). Where the browser
- * ties animations to scrolling itself (scroll-driven animations), it does so
- * in step with the scroll and this does nothing; elsewhere it sets
- * `--large-title-condense` on the list page, from 0 to 1, each frame the page
- * scrolls, directly on the element so scrolling doesn't re-render. Attach
- * `markerRef` to the handover's marker.
- */
-export function useLargeTitleCondense() {
-  const [marker, markerRef] = useState<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const root = marker && scrollParent(marker);
-    const host = marker?.closest<HTMLElement>('[data-large-title-host]');
-    if (
-      !marker ||
-      !root ||
-      !host ||
-      typeof ResizeObserver === 'undefined' ||
-      (typeof CSS !== 'undefined' && CSS.supports?.('animation-timeline: view()'))
-    ) {
-      return;
-    }
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const past = root.getBoundingClientRect().top - marker.getBoundingClientRect().top;
-      const progress = Math.min(1, Math.max(0, past / LARGE_TITLE_HANDOVER));
-      host.style.setProperty('--large-title-condense', progress.toFixed(3));
-    };
-    const schedule = () => {
-      if (!frame) {
-        frame = requestAnimationFrame(update);
-      }
-    };
-    update();
-    root.addEventListener('scroll', schedule, { passive: true });
-    const resizeObserver = new ResizeObserver(schedule);
-    resizeObserver.observe(root);
-    return () => {
-      root.removeEventListener('scroll', schedule);
-      resizeObserver.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [marker]);
-
-  return { markerRef };
 }
 
 /**

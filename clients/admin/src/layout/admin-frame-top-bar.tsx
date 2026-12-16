@@ -101,7 +101,6 @@ function SearchPill() {
   );
 }
 
-/** Today's date and the time, its colon blinking */
 function Clock() {
   const [now, setNow] = React.useState(() => new Date());
 
@@ -110,19 +109,15 @@ function Clock() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const date = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   const hours = String(now.getHours()).padStart(2, '0');
   const minutes = String(now.getMinutes()).padStart(2, '0');
 
   return (
-    <div className={cn('flex items-center gap-2', LABEL, MUTED)}>
-      <span>{date}</span>
-      <time dateTime={now.toISOString()}>
-        {hours}
-        <span className="motion-safe:animate-[admin-frame-blink_1s_infinite]">:</span>
-        {minutes}
-      </time>
-    </div>
+    <time className={cn(LABEL, MUTED)} dateTime={`${hours}:${minutes}`}>
+      {hours}
+      <span className="motion-safe:animate-[admin-frame-blink_1s_infinite]">:</span>
+      {minutes}
+    </time>
   );
 }
 
@@ -156,13 +151,18 @@ function Stat({ label, to, children }: { label: string; to: string; children: Re
 /** The time, and the site's numbers linking to Analytics */
 function SiteNumbers() {
   const stats = useFrameStats();
+  // At 45°, an 18.75% repeat spans 3px along each edge of the 8px square.
+  const visitorIndicator =
+    stats.online === 0
+      ? 'bg-[repeating-linear-gradient(-45deg,var(--color-gray-800)_50%_53.125%,var(--color-gray-950)_56.25%_62.5%,var(--color-gray-800)_65.625%_68.75%)]'
+      : 'bg-green';
 
   return (
     <>
       <Clock />
       {stats.online !== null && (
         <Link className={cn('group flex h-full items-center gap-2', LABEL)} to="/analytics">
-          <span aria-hidden="true" className="block size-2 bg-green" />
+          <span aria-hidden="true" className={cn('block size-2', visitorIndicator)} />
           <span className={cn('transition-colors group-hover:text-white', MUTED)}>
             {statText(stats.online, formatNumber)} Online
           </span>

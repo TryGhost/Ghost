@@ -40,7 +40,7 @@ Place actions in reading and keyboard order:
 1. **Icon-only secondary actions:** ordered by importance or frequency, with the
    overflow menu (•••) last when present.
 2. **Labelled secondary actions:** icon + label, ordered by importance or frequency.
-3. **A gap** separating secondary actions from the primary.
+3. **A wider gap** before the primary when there are two or more secondary actions.
 4. **An optional single primary action:** icon + label, at the right edge.
 
 For example: Search → More actions → Filter → Date range → gap → New member. Importance
@@ -48,10 +48,12 @@ is a product decision within each group. The component preserves the supplied DO
 order; it does not infer importance or sort children. A page without a meaningful
 primary action should omit it.
 
-`PageHeader.ActionGroup` provides **8px** between secondary controls.
-`PageHeader.ActionGroup.Primary` provides **20px** separation from the preceding
-secondary control. Put at most one primary action in that slot. A primary alone
-has no leading separation. Avoid additional margins or gaps on individual actions.
+With just two actions, keep them together in one `PageHeader.ActionGroup`. They
+sit **8px** apart, even when the second action is the primary. With three or more
+actions, secondary controls stay **8px** apart and `PageHeader.ActionGroup.Primary`
+leaves **20px** before the primary. Put at most one primary action in that slot.
+A primary alone has no leading separation. Avoid additional margins or gaps on
+individual actions.
 
 <Canvas of={PageHeaderStories.Structure} />
 

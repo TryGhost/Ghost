@@ -405,7 +405,7 @@ export const LargeTitles: Story = {
     docs: {
       description: {
         story:
-          'With large titles on, scroll the list: the large title hands over to the sticky header, which sticks with its own small title.',
+          'Scroll slowly or stop as the header sticks. The title and count settle into their compact style, and the two actions stay 8px apart.',
       },
     },
   },
@@ -423,14 +423,16 @@ export const LargeTitles: Story = {
               </PageHeader.Left>
               <PageHeader.Actions>
                 <PageHeader.ActionGroup>
-                  <Button variant="outline">
-                    <FilterIcon className="size-4" />
+                  <PageHeader.Action label="Filter">
+                    <FilterIcon />
                     Filter
-                  </Button>
-                  <Button>
-                    <Plus className="size-4" />
-                    Add member
-                  </Button>
+                  </PageHeader.Action>
+                  <PageHeader.ActionGroup.Primary>
+                    <PageHeader.Action label="Add member">
+                      <Plus />
+                      Add member
+                    </PageHeader.Action>
+                  </PageHeader.ActionGroup.Primary>
                 </PageHeader.ActionGroup>
               </PageHeader.Actions>
             </PageHeader>

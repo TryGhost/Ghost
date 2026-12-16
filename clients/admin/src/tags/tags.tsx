@@ -72,17 +72,18 @@ const Tags: React.FC = () => {
                       </DropdownMenuCheckboxItem>
                     </PageHeader.ActionGroup.MobileMenuContent>
                   </PageHeader.ActionGroup.MobileMenu>
-                </PageHeader.ActionGroup>
-                <PageHeader.ActionGroup>
-                  <Button asChild>
-                    <AdminLink
-                      className="font-bold max-sm:w-(--control-height) max-sm:px-0"
-                      to="/tags/new"
-                    >
-                      <LucideIcon.Plus className="size-4" />
-                      <span className="hidden sm:inline">New tag</span>
-                    </AdminLink>
-                  </Button>
+                  <PageHeader.ActionGroup.Primary>
+                    <Button asChild>
+                      <AdminLink
+                        aria-label="New tag"
+                        className="font-bold max-sm:w-(--control-height) max-sm:px-0"
+                        to="/tags/new"
+                      >
+                        <LucideIcon.Plus className="size-4" />
+                        <span className="hidden sm:inline">New tag</span>
+                      </AdminLink>
+                    </Button>
+                  </PageHeader.ActionGroup.Primary>
                 </PageHeader.ActionGroup>
               </PageHeader.Actions>
             </PageHeader>

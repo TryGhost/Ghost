@@ -267,7 +267,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
         <H1
           aria-hidden="true"
           className={cn(
-            'large-title-header-title text-lg font-semibold tracking-[0.1px] whitespace-nowrap',
+            'large-title-header-title flex items-center gap-1 text-xl font-semibold tracking-tight whitespace-nowrap',
             className,
           )}
           data-page-header="title"
@@ -279,10 +279,10 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
             <Stack data-page-header="large-title" gap="none">
               {aboveChildren}
               <H1
-                className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
+                className="flex items-center gap-2 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:text-xl [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal"
                 data-large-title=""
                 // Inline, over Text's own line height
-                style={{ fontSize: 'var(--large-title-size)', lineHeight: 1.15 }}
+                style={{ fontSize: 'var(--list-page-title-size)', lineHeight: 1.15 }}
               >
                 {headingChildren}
               </H1>
@@ -335,13 +335,14 @@ function PageHeaderLeft({ className, children }: PropsWithChildrenAndClassName) 
 
 type PageHeaderActionGroupPrimaryProps = PropsWithChildrenAndClassName;
 function PageHeaderActionGroupPrimary({ children, className }: PageHeaderActionGroupPrimaryProps) {
+  const { admin7Design } = useShade();
   if (React.Children.toArray(children).length === 0) {
     return null;
   }
   return (
     <PrimaryActionContext.Provider value={true}>
       <Inline
-        className={cn('ms-3 shrink-0 first:ms-0', className)}
+        className={cn('shrink-0', admin7Design ? 'nth-[n+3]:ms-3' : 'ms-3 first:ms-0', className)}
         data-page-header="primary"
         gap="none"
       >

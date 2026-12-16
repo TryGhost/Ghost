@@ -178,7 +178,7 @@
   --field-surface: var(--control-surface);
   --field-readonly-surface: var(--control-readonly-surface);
   --field-disabled-surface: var(--control-disabled-surface);
-  --field-border: var(--color-gray-400);
+  --field-border: var(--color-gray-300);
   --field-shadow: 0 0 #0000;
   --field-chip-surface: var(--secondary);
   --field-chip-internal-surface: transparent;

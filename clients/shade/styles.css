@@ -228,120 +228,48 @@ html.theme-switching *::after {
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
 }
 
-/* A list page's large title handing over to its sticky header as the page
-   scrolls (ListPage, with large titles on): the title eases out over the first half of the
-   handover, the header's solid background eases in over the second, and once
-   the header has stuck (data-condensed), its small title fades in in its own
-   time, however fast the page is scrolling. Tied to scrolling by the browser where it can, so in step with it;
-   elsewhere by --large-title-condense (useLargeTitleCondense). */
-@keyframes large-title-out {
-  from {
-    opacity: 1;
-    animation-timing-function: ease-in;
-  }
-  50%,
-  to {
-    opacity: 0;
-  }
+/* Cap list headings independently of detail pages and long post titles. */
+[data-large-title-host] {
+  --list-page-title-size: min(40px, var(--large-title-size));
 }
 
-@keyframes large-title-row-settle {
-  from {
-    translate: 0 0;
-    animation-timing-function: ease-out;
-  }
-  50%,
-  to {
-    translate: 0 8px;
-  }
-}
-
-@keyframes large-title-in {
-  from,
-  50% {
-    opacity: 0;
-    animation-timing-function: ease-out;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* Out quickly as the large title comes back; in slowly once it has gone */
-.large-title-header-title {
-  opacity: 0;
-  transition: opacity 150ms ease-out;
-}
-
+/* Cross the sticky threshold to trigger a complete transition, even if the
+   scroll stops there. Fade one title out before revealing the other. */
+[data-large-title],
 [data-large-title-header][data-condensed] .large-title-header-title {
   opacity: 1;
-  transition-duration: 450ms;
+  transition: opacity 140ms ease-out 70ms;
+}
+
+[data-large-title-host]:has([data-large-title-header][data-condensed]) [data-large-title],
+.large-title-header-title {
+  opacity: 0;
+  transition: opacity 70ms ease-in;
+}
+
+[data-large-title-header]::before {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+[data-large-title-header][data-condensed]::before {
+  opacity: 1;
+}
+
+[data-large-title-header] [data-page-header='main'] {
+  transition: translate 200ms ease-out;
+}
+
+[data-large-title-header][data-condensed] [data-page-header='main'] {
+  translate: 0 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .large-title-header-title {
-    transition: none;
-  }
-}
-
-@supports (animation-timeline: view()) {
-  [data-large-title-host] {
-    timeline-scope: --large-title-handover;
-  }
-
-  [data-large-title-marker] {
-    view-timeline: --large-title-handover block;
-  }
-
   [data-large-title],
   [data-large-title-header]::before,
-  [data-large-title-header] [data-page-header='main'] {
-    animation-duration: auto;
-    animation-fill-mode: both;
-    animation-timing-function: linear;
-    animation-timeline: --large-title-handover;
-    animation-range: exit;
-  }
-
-  [data-large-title] {
-    animation-name: large-title-out;
-  }
-
-  [data-large-title-header]::before {
-    animation-name: large-title-in;
-  }
-
-  /* The header's first row settles into place as it sticks, padding moving
-     from below it to above it */
-  [data-large-title-header] [data-page-header='main'] {
-    animation-name: large-title-row-settle;
-  }
-}
-
-@supports not (animation-timeline: view()) {
-  [data-large-title] {
-    opacity: clamp(0, calc(1 - var(--large-title-condense, 0) * 2), 1);
-  }
-
-  [data-large-title-header]::before {
-    opacity: clamp(0, calc(var(--large-title-condense, 0) * 2 - 1), 1);
-  }
-
-  [data-large-title-header] [data-page-header='main'] {
-    translate: 0 calc(min(var(--large-title-condense, 0) * 2, 1) * 8px);
-  }
-}
-
-/* With reduced motion, the header's first row doesn't move with the scroll:
-   it takes its settled place as the header sticks */
-@media (prefers-reduced-motion: reduce) {
-  [data-large-title-header] [data-page-header='main'] {
-    animation: none;
-    translate: none;
-  }
-
-  [data-large-title-header][data-condensed] [data-page-header='main'] {
-    translate: 0 8px;
+  [data-large-title-header] [data-page-header='main'],
+  .large-title-header-title {
+    transition: none !important;
   }
 }
 

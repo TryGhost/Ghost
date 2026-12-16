@@ -2,13 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Stack } from '@/components/primitives/stack';
 import { PageHeaderLargeTitleContext } from '@/components/patterns/page-header-large-title';
 import { cn } from '@/lib/utils';
-import {
-  LARGE_TITLE_HANDOVER,
-  LARGE_TITLE_HEADER_OVERLAP,
-  useLargeTitleCondense,
-  usePageChrome,
-  useScrolledPast,
-} from './large-page-title';
+import { LARGE_TITLE_HEADER_OVERLAP, usePageChrome, useScrolledPast } from './large-page-title';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
@@ -27,18 +21,15 @@ const LARGE_TITLE_HEADER_CLASS_NAME =
 
 /**
  * Where a list page's title shows large (PageHeader.Title renders into it),
- * with the space above it and the markers its handover to the header is
- * measured by: one spanning the handover, one where the header sticks.
+ * with the space above it and a marker where the header sticks.
  */
 function ListPageLargeTitleSlot({
   hidden,
   slotRef,
-  handoverMarkerRef,
   stickMarkerRef,
 }: {
   hidden: boolean;
   slotRef: (element: HTMLElement | null) => void;
-  handoverMarkerRef: (element: HTMLElement | null) => void;
   stickMarkerRef: (element: HTMLElement | null) => void;
 }) {
   return (
@@ -49,16 +40,6 @@ function ListPageLargeTitleSlot({
       style={{ paddingTop: 'var(--large-title-space)' }}
     >
       <div ref={slotRef} />
-      <div
-        ref={hidden ? undefined : handoverMarkerRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0"
-        data-large-title-marker=""
-        style={{
-          bottom: `calc(${LARGE_TITLE_HEADER_OVERLAP} - ${LARGE_TITLE_HANDOVER / 2}px)`,
-          height: LARGE_TITLE_HANDOVER,
-        }}
-      />
       <div
         ref={hidden ? undefined : stickMarkerRef}
         aria-hidden="true"
@@ -158,7 +139,6 @@ const ListPage: ListPageComponent = Object.assign(
       return () => setTitles((count) => count - 1);
     }, []);
     const active = largeTitles && titles > 0;
-    const { markerRef: handoverMarkerRef } = useLargeTitleCondense();
     const { scrolledPast, markerRef: stickMarkerRef } = useScrolledPast();
 
     const largeTitle = useMemo(
@@ -204,7 +184,6 @@ const ListPage: ListPageComponent = Object.assign(
           >
             {largeTitles && (
               <ListPageLargeTitleSlot
-                handoverMarkerRef={handoverMarkerRef}
                 hidden={!active}
                 slotRef={setSlot}
                 stickMarkerRef={stickMarkerRef}
