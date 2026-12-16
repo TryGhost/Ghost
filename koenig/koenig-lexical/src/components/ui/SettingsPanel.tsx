@@ -1,4 +1,4 @@
-import KoenigComposerContext from '../../context/KoenigComposerContext';
+import KoenigComposerContext, {type AutocompleteLink} from '../../context/KoenigComposerContext';
 import React from 'react';
 import clsx from 'clsx';
 import useSettingsPanelReposition from '../../hooks/useSettingsPanelReposition';
@@ -166,12 +166,12 @@ interface InputUrlSettingProps {
 // Enter a link with autocompletion
 export function InputUrlSetting({dataTestId, label, value, onChange}: InputUrlSettingProps) {
     const {cardConfig} = React.useContext(KoenigComposerContext);
-    const [listOptions, setListOptions] = React.useState<{value: string; label: string}[]>([]);
+    const [listOptions, setListOptions] = React.useState<AutocompleteLink[]>([]);
 
     React.useEffect(() => {
         if (cardConfig?.fetchAutocompleteLinks) {
-            cardConfig.fetchAutocompleteLinks().then((links: {value: string; label: string}[]) => {
-                setListOptions(links.map((link: {value: string; label: string}) => {
+            cardConfig.fetchAutocompleteLinks().then((links) => {
+                setListOptions(links.map((link) => {
                     return {value: link.value, label: link.label};
                 }));
             });
@@ -198,7 +198,7 @@ interface InputListSettingProps {
     dataTestId?: string;
     description?: string;
     label: string;
-    listOptions?: {value: string; label: string}[];
+    listOptions?: AutocompleteLink[];
     // Does not pass an event, only the value
     onChange: (value: string) => void;
     placeholder?: string;
@@ -207,11 +207,11 @@ interface InputListSettingProps {
 
 // A text input with autocomplete suggestions
 export function InputListSetting({dataTestId, description, label, listOptions, onChange, placeholder, value}: InputListSettingProps) {
-    function onClick(item: {value: string}) {
+    function onClick(item: AutocompleteLink) {
         onChange(item.value);
     }
 
-    const getItem = (item: {value: string; label: string}, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => {
+    const getItem = (item: AutocompleteLink, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => {
         return (
             <InputListItem
                 key={item.value}
