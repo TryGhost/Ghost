@@ -101,26 +101,6 @@ function SearchPill() {
   );
 }
 
-function Clock() {
-  const [now, setNow] = React.useState(() => new Date());
-
-  React.useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-
-  return (
-    <time className={cn(LABEL, MUTED)} dateTime={`${hours}:${minutes}`}>
-      {hours}
-      <span className="motion-safe:animate-[admin-frame-blink_1s_infinite]">:</span>
-      {minutes}
-    </time>
-  );
-}
-
 /** A number, or a dash while it loads */
 function statText<T>(stat: FrameStat<T>, format: (value: T) => string): string {
   return stat === undefined || stat === null ? '–' : format(stat);
@@ -148,7 +128,7 @@ function Stat({ label, to, children }: { label: string; to: string; children: Re
   );
 }
 
-/** The time, and the site's numbers linking to Analytics */
+/** The site's numbers linking to Analytics */
 function SiteNumbers() {
   const stats = useFrameStats();
   // At 45°, an 18.75% repeat spans 3px along each edge of the 8px square.
@@ -159,7 +139,6 @@ function SiteNumbers() {
 
   return (
     <>
-      <Clock />
       {stats.online !== null && (
         <Link className={cn('group flex h-full items-center gap-2', LABEL)} to="/analytics">
           <span aria-hidden="true" className={cn('block size-2', visitorIndicator)} />
@@ -223,7 +202,7 @@ function HelpLink() {
 
 /**
  * The frame's top bar: places on the left, search in the middle, and the
- * time and the site's numbers on the right. A three-column grid, so search
+ * site's numbers on the right. A three-column grid, so search
  * stays centred whatever is either side of it. On View site, the right side
  * customizes the site's design instead.
  */
