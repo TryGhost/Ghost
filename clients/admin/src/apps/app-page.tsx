@@ -792,6 +792,10 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
   const { settled, session, error, outdated, restart, retry } = useAppSession(installationId);
   const { fromApp, close } = useAppReturn();
   const [dismissed, setDismissed] = useState<AppInstallation>();
+  const restartSession = useCallback(() => {
+    setDismissed(undefined);
+    restart();
+  }, [restart]);
   const cancelReview = (installation: AppInstallation) =>
     fromApp ? close() : setDismissed(installation);
   const failure = sessionFailureOf(error);
@@ -809,16 +813,12 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
   }, [error, notFound, appFailed, signingIn]);
 
   let body: React.ReactNode;
-  if (dismissed) {
-    // A late session response must not reopen a review the publisher closed.
+  if (isActiveAppSession(session)) {
+    // Another administrator may have approved while a dismissed review was refreshing.
+    body = <ActiveApp session={session} onEnded={restartSession} />;
+  } else if (dismissed) {
     body = (
-      <Suspended
-        installation={dismissed}
-        onRestart={() => {
-          setDismissed(undefined);
-          restart();
-        }}
-      />
+      <Suspended installation={session?.installation ?? dismissed} onRestart={restartSession} />
     );
   } else if (!settled && outdated) {
     const cancel = () => cancelReview(outdated);
@@ -833,8 +833,6 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
         <LoadingIndicator size="md" />
       </Centered>
     );
-  } else if (isActiveAppSession(session)) {
-    body = <ActiveApp session={session} onEnded={restart} />;
   } else if (session?.preview) {
     body = (
       <div className="size-full" data-testid="app-needs-approval">

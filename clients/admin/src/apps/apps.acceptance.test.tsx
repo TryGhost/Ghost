@@ -676,6 +676,40 @@ describe('Managing apps', () => {
     },
   );
 
+  it('opens a direct visit when another administrator approved during a cancelled refresh', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { set } = await fakeAppPage(suspended);
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+
+    const active = installation({ revision: 2 });
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      set(active);
+      return apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED');
+    });
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fakeAdminEndpoint('POST', '/apps/installations/installation-1/sessions/', async () => {
+      await pending;
+      return { app_sessions: [{ installation: active, preview: null, token: SESSION_TOKEN }] };
+    });
+    try {
+      await appsScreen.approveChangesButton().click();
+      await page
+        .getByTestId('app-refreshing-review')
+        .getByRole('button', { name: 'Cancel' })
+        .click();
+      await expect.element(appsScreen.reviewChangesButton()).toBeVisible();
+    } finally {
+      release();
+    }
+
+    await expect.element(appsScreen.frame()).toBeVisible();
+    expect((await appState()).context?.session).toEqual({ revision: 2 });
+  });
+
   it('can return to the calling listing if refreshing the approval fails', async () => {
     const target = installation({
       id: 'installation-2',
