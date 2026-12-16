@@ -598,6 +598,41 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(2);
   });
 
+  it.each([
+    ['active', 'initial'],
+    ['uninstalled', 'initial'],
+    ['uninstalled', 'refreshed'],
+  ] as const)(
+    'checks the installation on direct Cancel when the app became %s during the %s review',
+    async (status, review) => {
+      const { set, sessionsApi } = await fakeAppPage(
+        installation({ status: 'suspended', revision: 1 }),
+      );
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+
+      if (review === 'refreshed') {
+        fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+          set(installation({ status: 'suspended', revision: 2 }));
+          return apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED');
+        });
+        await appsScreen.approveChangesButton().click();
+        await expect.element(appsScreen.notice()).toBeVisible();
+      }
+      const starts = sessionsApi.requests.length;
+      set(installation({ status, revision: review === 'refreshed' ? 3 : 2 }));
+      await appsScreen.cancelButton().click();
+
+      if (status === 'uninstalled') {
+        await expect.element(appsScreen.notInstalled()).toBeVisible();
+        expect(sessionsApi.requests).toHaveLength(starts);
+      } else {
+        await expect.element(appsScreen.frame()).toBeVisible();
+        expect((await appState()).context?.session).toEqual({ revision: 2 });
+      }
+    },
+  );
+
   it('loads a suspended app when its changes were withdrawn after the review was closed', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     const { sessionsApi, set } = await fakeAppPage(suspended);

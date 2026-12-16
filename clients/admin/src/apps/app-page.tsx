@@ -599,7 +599,29 @@ const ActiveApp: React.FC<{
 const Suspended: React.FC<{
   installation: AppInstallation;
   onRestart: () => void;
-}> = ({ installation, onRestart }) => {
+  checkStatus: boolean;
+}> = ({ installation, onRestart, checkStatus }) => {
+  // A different administrator may have acted while this review was open.
+  // Read Ghost's installation first. Cancel alone shouldn't start a session.
+  const { data, isFetchedAfterMount, isSuccess } = useReadAppInstallation(installation.id, {
+    enabled: checkStatus,
+    defaultErrorHandler: false,
+    searchParams: SESSION_END_SEARCH_PARAMS,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const status =
+    checkStatus && isFetchedAfterMount && isSuccess
+      ? data?.app_installations[0]?.status
+      : undefined;
+  useEffect(() => {
+    if (status === 'active') {
+      onRestart();
+    }
+  }, [status, onRestart]);
+  if (status === 'uninstalled') {
+    return <NotInstalled />;
+  }
   return (
     <WithAppFooter app={installation}>
       <Centered testId="app-needs-approval">
@@ -820,7 +842,11 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     // Cancel hides a pending review. A failed refresh or a missing installation
     // still belongs on the corresponding app page.
     body = (
-      <Suspended installation={session?.installation ?? dismissed} onRestart={restartSession} />
+      <Suspended
+        checkStatus={settled}
+        installation={session?.installation ?? dismissed}
+        onRestart={restartSession}
+      />
     );
   } else if (!settled && outdated) {
     const cancel = () => cancelReview(outdated);
