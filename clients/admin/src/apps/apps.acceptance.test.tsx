@@ -1907,6 +1907,35 @@ describe('Managing apps', () => {
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 
+    it('respects Back within the same app while checking an install request', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:request_install'] }) });
+      fakeInstallations([caller]);
+      await fakeAppPage(caller);
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      answer(await callAppFrame(APP_ORIGIN, 'navigate', '/episodes'));
+      await expect.poll(currentRoute).toBe(APP_ROUTE + '/episodes');
+
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const grant = fakeAdminEndpoint('GET', '/apps/installations/', async () => {
+        await pending;
+        return { app_installations: [caller] };
+      });
+      const result = callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } });
+      try {
+        await expect.poll(() => grant.requests.length).toBe(1);
+        window.history.back();
+        await expect.poll(currentRoute).toBe(APP_ROUTE);
+      } finally {
+        release();
+      }
+      expect(refusal(await result)).toMatch(/rejected/);
+      expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
     it('checks one app across signers and rechecks the caller’s grant on every lookup', async () => {
       const caller = installation({ manifest: manifest({ scopes: ['app:read'] }) });
       const installed = fakeInstallations([caller]);

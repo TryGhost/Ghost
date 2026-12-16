@@ -37,7 +37,7 @@ export interface AppFrameHandlers {
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
   open(place: Place): boolean;
   /** Rechecks the caller's grant before a lookup or install review. */
-  checkSession(signal: AbortSignal): Promise<CheckedSession>;
+  checkSession(signal: AbortSignal, purpose?: 'install'): Promise<CheckedSession>;
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
   /** Hides the overlay frame and Admin's tint. */
@@ -201,7 +201,7 @@ export function bindAppFrame({
           if (!scopes.includes('app:request_install')) {
             throw new BridgeError('blocked', 'Install review requires app:request_install');
           }
-          await handlers.checkSession(ended);
+          await handlers.checkSession(ended, 'install');
           if (ended.aborted) {
             throw sessionEnded();
           }

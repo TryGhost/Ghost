@@ -1,6 +1,7 @@
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import type { Layout, SafeArea, StartContext, Theme } from '@tryghost/app-contra
 import {
   Link,
   useFramework,
+  useIsCurrentLocation,
   useLocation,
   useNavigate,
   useParams,
@@ -330,6 +332,11 @@ const AppFrame: React.FC<{
   // the router when the app asks, because React may not have rendered a navigation that has started
   // or finished. The router stays the same for the whole session.
   const routerDestination = useRouterDestination();
+  const isCurrentLocation = useIsCurrentLocation();
+  const currentEntry = useRef(isCurrentLocation);
+  useLayoutEffect(() => {
+    currentEntry.current = isCurrentLocation;
+  }, [isCurrentLocation]);
   const navigateForApp = (to: string, options?: { replace?: boolean; state?: unknown }) => {
     const destination = routerDestination();
     if (destination !== undefined && !isAppLocation(id, { pathname: destination })) {
@@ -355,7 +362,9 @@ const AppFrame: React.FC<{
         ghostVersion,
         token: tokenHolder,
       }),
-      checkSession: async (signal) => {
+      checkSession: async (signal, purpose) => {
+        // Back within the same app preserves the frame but changes the return page.
+        const stillOnCaller = currentEntry.current;
         // A grant can change in another tab. A cached or already pending sidebar request
         // can predate the change, so start a fresh read for this call.
         let result;
@@ -380,6 +389,9 @@ const AppFrame: React.FC<{
         ) {
           onEnded();
           throw sessionEnded();
+        }
+        if (purpose === 'install' && !stillOnCaller()) {
+          throw new BridgeError('rejected', 'The publisher left the page requesting installation');
         }
         return {
           caller: { ...caller, status: caller.status },
