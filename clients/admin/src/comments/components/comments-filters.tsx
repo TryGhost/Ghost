@@ -5,7 +5,7 @@ import { useCommentFilterFields } from '@/comments/use-comment-filter-fields';
 import { useMemberValueSource, usePostResourceValueSource } from '@/shared/filter-sources';
 
 interface CommentsFiltersProps {
-  barContainer?: HTMLElement | null;
+  barContainer: HTMLElement | null;
   filters: Filter[];
   siteTimezone: string;
   includeDateFilter?: boolean;
@@ -52,7 +52,7 @@ const CommentsFilters: React.FC<CommentsFiltersProps> = ({
       fields={filterFields}
       filters={filters}
       keyboardShortcut="f"
-      popoverAlign={hasFilters ? 'start' : 'end'}
+      popoverAlign="end"
       showClearButton={hasFilters}
       showSearchInput={false}
       onChange={onFiltersChange}

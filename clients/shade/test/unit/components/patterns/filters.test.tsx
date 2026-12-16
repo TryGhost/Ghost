@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '../../utils/test-utils';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { createFilter } from '../../../../src/components/patterns/filters-helpers';
 import {
   Filter,
@@ -851,7 +852,7 @@ describe('Filters', () => {
     });
   });
 
-  describe('focus on a newly revealed value input', () => {
+  describe('add-filter picker and input focus', () => {
     // The add-filter popover renders a cmdk command menu, which needs both of
     // these and jsdom provides neither.
     beforeAll(() => {
@@ -869,6 +870,122 @@ describe('Filters', () => {
         }
       } as unknown as typeof ResizeObserver;
       HTMLElement.prototype.scrollIntoView = vi.fn();
+    });
+
+    function HeaderFilters({
+      disabled = false,
+      view,
+    }: {
+      disabled?: boolean;
+      view?: Filter<string>[];
+    }) {
+      const [filters, setFilters] = useState<Filter<string>[]>([]);
+      const [bar, setBar] = useState<HTMLDivElement | null>(null);
+      return (
+        <TooltipProvider>
+          <Filters
+            addButton={<Filters.Trigger disabled={disabled} />}
+            allowMultiple={false}
+            barContainer={bar}
+            fields={[
+              { key: 'name', label: 'Name', type: 'text' },
+              { key: 'status', label: 'Status', type: 'select', options: ALL_OPTIONS },
+            ]}
+            filters={view ?? filters}
+            keyboardShortcut="f"
+            onChange={setFilters}
+          />
+          <div ref={setBar} />
+        </TooltipProvider>
+      );
+    }
+
+    it('keeps Filter in the header and starts a fresh picker when switching from +', async () => {
+      render(<HeaderFilters />);
+      const header = screen.getByRole('button', { name: 'Filter' });
+      fireEvent.click(header);
+      fireEvent.click(await screen.findByRole('option', { name: 'Name' }));
+      const input = await screen.findByRole('textbox');
+      await waitFor(() => expect(document.activeElement).toBe(input));
+
+      const plus = screen.getByRole('button', { name: 'Add filter' });
+      fireEvent.click(plus);
+      fireEvent.change(await screen.findByPlaceholderText('Search fields...'), {
+        target: { value: 'stat' },
+      });
+      fireEvent.click(await screen.findByRole('option', { name: 'Status' }));
+      expect(await screen.findByRole('option', { name: 'Published' })).toBeDefined();
+
+      fireEvent.click(header);
+      expect(await screen.findByRole('option', { name: 'Status' })).toBeDefined();
+      expect(screen.queryByRole('option', { name: 'Published' })).toBeNull();
+      expect(screen.getByPlaceholderText('Search fields...').getAttribute('value')).toBe('');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(plus.getAttribute('aria-expanded')).toBe('false');
+      expect(header.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(document.activeElement).toBe(header));
+    });
+
+    it('discards an open picker when the next view removes its trigger', async () => {
+      const view = [createFilter('name', 'is', ['Alice'])];
+      const { rerender } = render(<HeaderFilters view={view} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add filter' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'Status' }));
+      expect(await screen.findByRole('option', { name: 'Published' })).toBeDefined();
+
+      rerender(<HeaderFilters view={[]} />);
+      rerender(<HeaderFilters view={view} />);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('does not open a disabled header button with the keyboard shortcut', () => {
+      render(<HeaderFilters disabled />);
+      fireEvent.keyDown(document.body, { key: 'f' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('keeps a disabled standalone trigger visible while fields are available', () => {
+      render(
+        <Filters
+          addButton={
+            <button type="button" disabled>
+              Add filter
+            </button>
+          }
+          fields={[{ key: 'name', label: 'Name', type: 'text' }]}
+          filters={[]}
+          keyboardShortcut="f"
+          onChange={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Add filter' }).hasAttribute('disabled')).toBe(
+        true,
+      );
+      fireEvent.keyDown(document.body, { key: 'f' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('uses the header for F and disables adding only while all fields are in use', async () => {
+      render(<HeaderFilters />);
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'Name' }));
+      fireEvent.keyDown(document.body, { key: 'f' });
+      expect(screen.getByRole('button', { name: 'Filter' }).getAttribute('aria-expanded')).toBe(
+        'true',
+      );
+      fireEvent.click(await screen.findByRole('option', { name: 'Status' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'Published' }));
+
+      expect(screen.getByRole('button', { name: 'Filter' }).hasAttribute('disabled')).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Add filter' })).toBeNull();
+      fireEvent.keyDown(document.body, { key: 'f' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove filter' })[0]);
+      expect(screen.getByRole('button', { name: 'Filter' }).hasAttribute('disabled')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Add filter' })).toBeDefined();
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     function FocusTestFilters({

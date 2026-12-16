@@ -1,24 +1,15 @@
 import { type Filter, FilterBar, Filters, useMobileFilters } from '@tryghost/shade/patterns';
-import { Inline } from '@tryghost/shade/primitives';
 import type { ReactNode } from 'react';
-import { cn } from '@tryghost/shade/utils';
 import { usePostFilterFields } from '@/posts/list/use-post-filter-fields';
 import type { PostResource } from '@/posts/list/post-resource';
 import type { User } from '@tryghost/admin-x-framework/api/users';
 
 interface PostsFiltersProps {
-  barContainer?: HTMLElement | null;
+  barContainer: HTMLElement | null;
   resource: PostResource;
   filters: Filter<string>[];
   params?: Parameters<typeof usePostFilterFields>[2];
   currentUser?: User;
-  /**
-   * Renders the trigger for the page header rather than the filter bar: on
-   * narrow viewports it collapses to its icon, and expands again from `lg`.
-   * Only has an effect while there are no filters — once there are, the
-   * component belongs in the filter bar at full size.
-   */
-  iconOnly?: boolean;
   /**
    * Save/Edit view, pinned to the right of the bar beside Clear. Passed in
    * rather than rendered here, because whether it belongs in the bar at all
@@ -41,7 +32,6 @@ export function PostsFilters({
   filters,
   params,
   currentUser,
-  iconOnly = false,
   viewActions,
   onFiltersChange,
 }: PostsFiltersProps) {
@@ -65,41 +55,24 @@ export function PostsFilters({
     </FilterBar.Actions>
   ) : undefined;
 
-  const controls = (
-    // Testid on the wrapper — `Filters` doesn't forward arbitrary props.
-    <Inline
-      align="center"
-      className={cn(!iconOnly && 'w-full')}
-      data-testid="posts-filters"
-      gap="sm"
-    >
-      <Filters
-        addButton={<Filters.Trigger />}
-        // Each field maps to one URL param; a second chip per field
-        // would sit there without being in the URL.
-        allowMultiple={false}
-        barContainer={barContainer}
-        // `order-last` keeps the trailing buttons after the chips;
-        // `pr-40` reserves the lane the pinned actions occupy.
-        className={
-          mobile
-            ? undefined
-            : cn('[&>button]:order-last', iconOnly ? 'w-auto' : 'w-full', hasFilters && 'sm:!pr-40')
-        }
-        clearButton={trailingActions}
-        fields={fields}
-        filters={filters}
-        inlineActions={viewActions}
-        keyboardShortcut="f"
-        popoverAlign="start"
-        showClearButton={hasFilters}
-        // Hides only the four-item *field* list's search; the tag and
-        // author value pickers keep their own.
-        showSearchInput={false}
-        onChange={onFiltersChange}
-      />
-    </Inline>
+  return (
+    <Filters
+      addButton={<Filters.Trigger />}
+      allowMultiple={false}
+      barContainer={barContainer}
+      // Reserve space for the pinned actions beside the chips.
+      className={hasFilters && !mobile ? 'sm:!pr-40 [&>button]:order-last' : undefined}
+      clearButton={trailingActions}
+      fields={fields}
+      filters={filters}
+      inlineActions={viewActions}
+      keyboardShortcut="f"
+      popoverAlign="start"
+      showClearButton={hasFilters}
+      // Hides only the four-item *field* list's search; the tag and
+      // author value pickers keep their own.
+      showSearchInput={false}
+      onChange={onFiltersChange}
+    />
   );
-
-  return controls;
 }

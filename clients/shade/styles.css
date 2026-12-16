@@ -359,7 +359,10 @@ html.theme-switching *::after {
   border-bottom: 1px solid var(--border);
 }
 
-[data-large-title-header] [data-page-header='page-header']:has(~ [data-slot='filter-bar']) {
+/* A FilterBar can sit directly after PageHeader or in the header picker's
+   portal container. Either way, the bar replaces the separator. */
+[data-large-title-header]
+  [data-page-header='page-header']:has(~ [data-slot='filter-bar'], ~ * > [data-slot='filter-bar']) {
   border-bottom-width: 0;
 }
 
@@ -373,7 +376,10 @@ html.theme-switching *::after {
   margin-top: 24px;
 }
 
-[data-large-title-header] [data-page-header='page-header'] ~ [data-slot='filter-bar'] {
+[data-large-title-header]
+  [data-page-header='page-header']
+  ~ :is([data-slot='filter-bar'], :has(> [data-slot='filter-bar'])),
+[data-large-title-header] [data-page-header='page-header'] ~ * > [data-slot='filter-bar'] {
   margin-top: 0;
 }
 

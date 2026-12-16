@@ -14,7 +14,6 @@ import { Select, SelectContent, SelectItem, SelectValue } from '@/components/ui/
 import { Stack } from '@/components/primitives';
 import { useShade } from '@/providers/shade-context';
 import { formatNumber } from '@/utils';
-import { FilterBar } from '@/components/patterns/filter-bar';
 import { Box } from '@/components/primitives/box';
 import {
   Breadcrumb,
@@ -121,10 +120,13 @@ function MembersHeader({
   const [filters, setFilters] = React.useState<Filter[]>(
     filtered ? [{ id: 'status', field: 'status', operator: 'is', values: ['paid'] }] : [],
   );
+  const [barContainer, setBarContainer] = React.useState<HTMLDivElement | null>(null);
   const filterControls = (
     <Filters
       addButton={<Filters.Trigger />}
+      barContainer={barContainer}
       fields={[
+        { key: 'name', label: 'Name', type: 'text', placeholder: 'Enter name...' },
         {
           key: 'status',
           label: 'Status',
@@ -153,7 +155,7 @@ function MembersHeader({
           <PageHeader.ActionGroup mobileMenuBreakpoint={mobile ? 10000 : 640}>
             <SearchAction initialQuery={expandedSearch ? 'Jamie' : ''} />
             <MoreActions />
-            {filters.length === 0 && filterControls}
+            {filterControls}
             {mobile && (
               <PageHeader.ActionGroup.MobileMenu>
                 <PageHeader.ActionGroup.MobileMenuTrigger>
@@ -179,7 +181,7 @@ function MembersHeader({
           </PageHeader.ActionGroup>
         </PageHeader.Actions>
       </PageHeader>
-      {filters.length > 0 && <FilterBar>{filterControls}</FilterBar>}
+      <Box ref={setBarContainer} className="empty:hidden" />
     </Stack>
   );
 }
@@ -262,8 +264,7 @@ export const FilteredList: Story = {
   parameters: {
     docs: {
       description: {
-        story:
-          'Active filters move to a separate row; the remaining header utilities keep their order.',
+        story: 'Use Filter in the header or + after the active filters to add another condition.',
       },
     },
   },

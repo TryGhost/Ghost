@@ -9,6 +9,7 @@ import {
   renderAdminApp,
   segmentFixture,
 } from '@test-utils/acceptance';
+import { membersScreen } from '@/members/members.screen';
 
 it('says the segments could not be loaded, rather than that the segment is gone, and retries', async () => {
   fakeMembers([member({ name: 'Vip One' })]);
@@ -48,6 +49,8 @@ it('shows the breadcrumb above a large name that wraps beside the buttons (Admin
   const search = page.getByRole('button', { name: 'Search members', exact: true });
   await expect.element(title).toMatchTextContent(`${name} 1`);
   await expect.element(search).toBeVisible();
+  await expect.element(membersScreen.addFilterButton()).toBeVisible();
+  await expect(membersScreen.filterButton()).toHaveCount(0);
 
   const breadcrumb = page.getByRole('navigation', { name: 'breadcrumb' });
   const titleBox = title.element().getBoundingClientRect();

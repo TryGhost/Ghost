@@ -20,14 +20,10 @@ import { usePerTestIsolation } from '@/helpers/playwright/isolation';
 // them, so each test needs a site with no views saved by another test.
 usePerTestIsolation();
 
-/**
- * Opens the unfiltered members list from the sidebar's Members link. The add-filter
- * button is named "Filter" only while the list has no filters, so waiting for that
- * name keeps the next filter from going to the filter bar of the list being left.
- */
 async function showAllMembers(sidebar: SidebarPage, membersPage: MembersListPage) {
   await sidebar.getNavLink('Members').click();
-  await expect(membersPage.filterButton).toHaveAccessibleName('Filter');
+  await expect(membersPage.filterButton).toBeVisible();
+  await expect(membersPage.clearFiltersButton).toBeHidden();
 }
 
 /**
