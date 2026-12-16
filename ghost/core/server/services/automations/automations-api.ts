@@ -16,28 +16,17 @@ import requestExternal from '../../lib/request-external';
 import { create as createTinybirdClient } from '../stats/utils/tinybird';
 // @ts-expect-error This module lacks type definitions.
 import TinybirdServiceWrapper from '../tinybird';
-import { getAutomationActivationLimit } from './automation-limit';
-import type { Automation } from './automations-repository';
-import type { AddAutomationData, EditAutomationData } from './automations-schemas';
+import { DEFAULT_EMAIL_DESIGN_SETTING_SLUG } from '../member-welcome-emails/constants';
+import { enforceAutomationActivationLimit, getAutomationActivationLimit } from './automation-limit';
+import { validateAutomationData } from './automation-validation';
+import type { EditAutomationData } from './automations-schemas';
 import { createDatabaseAutomationsRepository } from './database-automations-repository';
 import { parseFakeWaitHoursMultiplier } from './fake-wait-hours-multiplier';
 import type { TrackEmailClickedOptions } from './automations-repository-2';
 import { createDatabaseAutomationsRepository2 } from './database-automations-repository-2';
 import { createAutomationsApi2 } from './automations-api-2';
 
-const messages = {
-  automationNotFound: 'Automation not found.',
-  duplicateAutomationActionIdentity: 'Automation action identifiers must be unique.',
-  invalidAutomationEdgeEndpoint: 'Automation edges must reference actions in the submitted graph.',
-  duplicateAutomationEdge: 'Automation edges must be unique.',
-  invalidAutomationEdge: 'Automation edges cannot connect an action to itself.',
-  invalidAutomationGraphShape:
-    'Automation graph must be a single linear path without branches or cycles.',
-  emptyActionsWhenActive: 'Active automations require at least one action.',
-  emptyEmailSubjectWhenActive: 'Active automations require a subject line for every email.',
-  emptyEmailBodyWhenActive: 'Active automations require a body for every email.',
-  invalidEmailLexical: 'Email lexical must be a well-formed Lexical document.',
-};
+const messages = { automationNotFound: 'Automation not found.' };
 
 const fakeWaitHoursMultiplier = parseFakeWaitHoursMultiplier(
   config.get('automations:fakeWaitHoursMultiplier'),
@@ -50,15 +39,25 @@ const repository = createDatabaseAutomationsRepository({
 // NOTE: We are transitioning to this new API. This will be removed soon. See NY-1704.
 const automationsApi2 = createAutomationsApi2({
   domainEvents,
+  enforceActivationLimit: enforceAutomationActivationLimit,
   fakeWaitHoursMultiplier,
   getActivationLimit: getAutomationActivationLimit,
   getSiteId: () => config.get('tinybird:stats:id') || settingsCache.get('site_uuid'),
   getTinybirdClient,
+  graphDependencies: {
+    defaultEmailDesignSlug: DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
+    formatEmailLexical: (lexical) =>
+      urlUtils.lexicalToTransformReady(lexical, {
+        nodes: lexicalLib.nodes,
+        transformMap: lexicalLib.urlTransformMap,
+      }),
+  },
   labs,
   repository: createDatabaseAutomationsRepository2({
     knex,
   }),
   urlUtils,
+  validateEmailLexical: (lexical) => lexicalLib.validate(lexical),
 });
 
 function getTinybirdClient() {
@@ -101,14 +100,11 @@ export const readRunHistory = automationsApi2.readRunHistory.bind(automationsApi
 
 export const browseActionLinks = automationsApi2.browseActionLinks.bind(automationsApi2);
 
-export async function add(data: AddAutomationData) {
-  await validateAutomationData(data);
-  return await repository.add(data);
-}
+export const add = automationsApi2.add;
 
 export async function edit(automationId: string, data: EditAutomationData) {
   if ('actions' in data && data.actions !== undefined) {
-    await validateAutomationData(data);
+    await validateAutomationData(data, (lexical) => lexicalLib.validate(lexical));
   }
   const automation = await repository.edit(automationId, data);
   if (!automation) {
@@ -117,192 +113,6 @@ export async function edit(automationId: string, data: EditAutomationData) {
     });
   }
   return automation;
-}
-
-async function validateAutomationData(data: Pick<Automation, 'status' | 'actions' | 'edges'>) {
-  if (data.status === 'active' && data.actions.length === 0) {
-    throwValidationError(messages.emptyActionsWhenActive, 'actions');
-  }
-  validateGraph(data.actions, data.edges);
-  await validateEmailLexical(data.actions);
-  validateActiveEmailSteps(data.status, data.actions);
-}
-
-async function validateEmailLexical(actions: Automation['actions']) {
-  await Promise.all(
-    actions.map(async (action) => {
-      if (action.type !== 'send_email') {
-        return;
-      }
-
-      const lexical = action.data.email_lexical;
-
-      // Empty editor documents are valid draft state and are classified by
-      // active-body validation below. Invalid JSON is not skipped here.
-      if (isEmptyLexical(lexical)) {
-        return;
-      }
-
-      if (!(await lexicalLib.validate(lexical))) {
-        throwValidationError(messages.invalidEmailLexical, 'actions');
-      }
-    }),
-  );
-}
-
-// Drafts may persist empty email steps, but an active automation must have a
-// complete subject and body for every email it sends — mirroring the editor's
-// publish-time validation.
-function validateActiveEmailSteps(status: Automation['status'], actions: Automation['actions']) {
-  if (status !== 'active') {
-    return;
-  }
-
-  for (const action of actions) {
-    if (action.type !== 'send_email') {
-      continue;
-    }
-
-    if (!action.data.email_subject.trim()) {
-      throwValidationError(messages.emptyEmailSubjectWhenActive, 'actions');
-    }
-
-    if (isEmptyLexical(action.data.email_lexical)) {
-      throwValidationError(messages.emptyEmailBodyWhenActive, 'actions');
-    }
-  }
-}
-
-function isEmptyLexical(lexical: string): boolean {
-  let parsed;
-  try {
-    parsed = JSON.parse(lexical);
-  } catch {
-    return false;
-  }
-
-  const children = parsed?.root?.children;
-
-  if (!Array.isArray(children)) {
-    return false;
-  }
-
-  if (children.length === 0) {
-    return true;
-  }
-
-  if (children.length !== 1 || children[0]?.type !== 'paragraph') {
-    return false;
-  }
-
-  // Lexical's renderer accepts paragraphs without children, but these are
-  // malformed documents rather than valid empty drafts.
-  if (!Array.isArray(children[0].children)) {
-    throwValidationError(messages.invalidEmailLexical, 'actions');
-  }
-
-  return children[0].children.length === 0;
-}
-
-function validateGraph(actions: Automation['actions'], edges: Automation['edges']) {
-  const actionIdentities = new Set<string>();
-
-  // Every action in the submitted graph must have a unique ObjectId so edges
-  // can refer to a single, unambiguous node.
-  for (const action of actions) {
-    if (actionIdentities.has(action.id)) {
-      throwValidationError(messages.duplicateAutomationActionIdentity, 'actions');
-    }
-    actionIdentities.add(action.id);
-  }
-
-  const edgeIdentities = new Set<string>();
-  const outgoing = new Map<string, string>();
-  const incoming = new Map<string, string>();
-
-  // Edges are stored without ids, so source/target pairs are their identity.
-  // While collecting them, also track incoming/outgoing degree so we can
-  // reject branches before checking the full path shape.
-  for (const edge of edges) {
-    if (
-      !actionIdentities.has(edge.source_action_id) ||
-      !actionIdentities.has(edge.target_action_id)
-    ) {
-      throwValidationError(messages.invalidAutomationEdgeEndpoint, 'edges');
-    }
-
-    if (edge.source_action_id === edge.target_action_id) {
-      throwValidationError(messages.invalidAutomationEdge, 'edges');
-    }
-
-    const edgeIdentity = `${edge.source_action_id}->${edge.target_action_id}`;
-    if (edgeIdentities.has(edgeIdentity)) {
-      throwValidationError(messages.duplicateAutomationEdge, 'edges');
-    }
-    edgeIdentities.add(edgeIdentity);
-
-    if (outgoing.has(edge.source_action_id) || incoming.has(edge.target_action_id)) {
-      throwValidationError(messages.invalidAutomationGraphShape, 'edges');
-    }
-
-    outgoing.set(edge.source_action_id, edge.target_action_id);
-    incoming.set(edge.target_action_id, edge.source_action_id);
-  }
-
-  validateLinearGraph(actionIdentities, outgoing, incoming);
-}
-
-function validateLinearGraph(
-  actionIdentities: Set<string>,
-  outgoing: Map<string, string>,
-  incoming: Map<string, string>,
-) {
-  // Automations with fewer than 2 actions should have no edges.
-  if (actionIdentities.size <= 1) {
-    if (outgoing.size !== 0 || incoming.size !== 0) {
-      throwValidationError(messages.invalidAutomationGraphShape, 'edges');
-    }
-    return;
-  }
-
-  // A linear path with N actions must have exactly N - 1 edges.
-  if (outgoing.size !== actionIdentities.size - 1) {
-    throwValidationError(messages.invalidAutomationGraphShape, 'edges');
-  }
-
-  const heads = [...actionIdentities].filter((identity) => !incoming.has(identity));
-  const tails = [...actionIdentities].filter((identity) => !outgoing.has(identity));
-
-  // A valid path has one start node with no incoming edge and one end node
-  // with no outgoing edge.
-  if (heads.length !== 1 || tails.length !== 1) {
-    throwValidationError(messages.invalidAutomationGraphShape, 'edges');
-  }
-
-  const visited = new Set<string>();
-  let cursor: string | undefined = heads[0];
-
-  // Walk from the head through outgoing edges. Revisiting a node means a
-  // cycle; visiting fewer nodes than submitted means the graph is disconnected.
-  while (cursor) {
-    if (visited.has(cursor)) {
-      throwValidationError(messages.invalidAutomationGraphShape, 'edges');
-    }
-
-    visited.add(cursor);
-    cursor = outgoing.get(cursor);
-  }
-
-  if (visited.size !== actionIdentities.size) {
-    throwValidationError(messages.invalidAutomationGraphShape, 'edges');
-  }
-}
-
-function throwValidationError(message: string, property?: string): never {
-  throw new errors.ValidationError({
-    message,
-    property,
-  });
 }
 
 export const requestPoll = automationsApi2.requestPoll.bind(automationsApi2);

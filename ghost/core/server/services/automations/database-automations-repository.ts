@@ -1,4 +1,3 @@
-import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import errors from '@tryghost/errors';
 import ObjectId from 'bson-objectid';
 import { type Knex } from 'knex';
@@ -8,6 +7,7 @@ import urlUtils from '../../../shared/url-utils';
 import { DEFAULT_EMAIL_DESIGN_SETTING_SLUG } from '../member-welcome-emails/constants';
 import { buildAutomation } from './automation-detail';
 import { replaceAutomationGraph } from './automation-graph';
+import { validateTriggerReferences } from './automation-validation';
 import type { Automation, AutomationsRepository } from './automations-repository';
 import type { AutomationRow, AutomationsRepository2 } from './automations-repository-2';
 import type { EditAutomationData } from './automations-schemas';
@@ -37,75 +37,6 @@ export function createDatabaseAutomationsRepository({
   });
 
   return {
-    async add(data) {
-      return await knex.transaction(async (trx) => {
-        await repository2.lockAutomationChanges(trx);
-        switch (data.status) {
-          case 'active':
-            await getLimitService().errorIfWouldGoOverLimit('limitAutomations', {
-              transacting: trx,
-            });
-            break;
-          case 'inactive':
-          case 'archived':
-            break;
-          default: {
-            const _exhaustive: never = data.status;
-            throw new errors.InternalServerError({
-              message: `Unexpected automation status: ${_exhaustive}`,
-            });
-          }
-        }
-        const tierIds = [
-          ...new Set(
-            data.trigger_rules.flatMap((rule) => (rule.product_id ? [rule.product_id] : [])),
-          ),
-        ];
-        if (tierIds.length > 0) {
-          // Lock the products so they aren't archived or deleted while we're adding.
-          const tiers = await trx('products')
-            .select('id')
-            .whereIn('id', tierIds)
-            .where({ type: 'paid', active: true })
-            .orderBy('id')
-            .forUpdate();
-          if (tiers.length !== tierIds.length) {
-            throw new errors.ValidationError({
-              message: 'Trigger tiers must all be active paid tiers.',
-              property: 'trigger_rules',
-            });
-          }
-        }
-
-        await validateTriggerReferences(trx, data.trigger_rules);
-
-        const now = new Date();
-        const automation: AutomationRow = {
-          id: ObjectId().toHexString(),
-          slug: null,
-          name: data.name,
-          description: data.description,
-          status: data.status,
-          created_at: toDatabaseDate(now),
-          updated_at: toDatabaseDate(now),
-        };
-
-        await trx('automations').insert(automation);
-
-        const rules = data.trigger_rules.map((rule) => ({
-          ...rule,
-          id: ObjectId().toHexString(),
-          automation_id: automation.id,
-          created_at: now,
-        }));
-        await repository2.insertTriggerRules(trx, rules);
-
-        await replaceAutomationGraph(repository2, graphDependencies, trx, automation.id, data);
-
-        return await buildAutomation(repository2, urlUtils, trx, automation);
-      });
-    },
-
     async edit(id: string, data: EditAutomationData): Promise<Automation | null> {
       return await knex.transaction(async (trx) => {
         await repository2.lockAutomationChanges(trx);
@@ -161,7 +92,7 @@ export function createDatabaseAutomationsRepository({
           data.status === 'active' && data.trigger_rules === undefined
             ? await repository2.loadTriggerRuleDefinitions(trx, id)
             : triggerRules;
-        await validateTriggerReferences(trx, rulesToValidate);
+        await validateTriggerReferences(repository2, trx, rulesToValidate);
 
         const updatedAutomation = await updateAutomation(repository2, trx, {
           ...automation,
@@ -260,38 +191,4 @@ function requireAutomation(automation: AutomationRow | null, id: string): Automa
   }
 
   return automation;
-}
-
-async function validateTriggerReferences(
-  trx: Knex.Transaction,
-  rules: readonly AutomationTriggerRuleDefinition[],
-): Promise<void> {
-  for (const rule of rules) {
-    switch (rule.trigger_type) {
-      case 'free_signup':
-      case 'paid_subscription_started':
-      case 'paid_subscription_changed':
-        break;
-      case 'label_added': {
-        const label = await trx('labels')
-          .select('id')
-          .where('id', rule.label_id)
-          .forUpdate()
-          .first();
-        if (!label) {
-          throw new errors.ValidationError({
-            message: 'Trigger label must exist.',
-            property: 'trigger_rules',
-          });
-        }
-        break;
-      }
-      default: {
-        const _exhaustive: never = rule;
-        throw new errors.InternalServerError({
-          message: `Unexpected automation trigger rule: ${_exhaustive}`,
-        });
-      }
-    }
-  }
 }

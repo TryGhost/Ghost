@@ -1,6 +1,6 @@
 import type { ReadonlyDeep } from 'type-fest';
 import type { AutomationStepStatus } from './automation-step-status';
-import type { AddAutomationData, EditAutomationData } from './automations-schemas';
+import type { EditAutomationData } from './automations-schemas';
 import type { AutomationTriggerRule, AutomationTriggerRuleDefinition } from './trigger-rules';
 
 export type Pagination = {
@@ -148,6 +148,5 @@ export type AutomationRunMember = {
 };
 
 export type AutomationsRepository = {
-  add(data: AddAutomationData): Promise<Automation>;
   edit(id: string, data: EditAutomationData): Promise<Automation | null>;
 };

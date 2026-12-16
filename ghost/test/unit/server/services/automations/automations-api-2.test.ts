@@ -24,6 +24,10 @@ import {
   type TestAutomationsRepositoryConnection,
 } from './test-automations-repository-2';
 import { alphabeticalDescribe } from '../../../../utils/alphabetical-describe';
+import {
+  EMPTY_EMAIL_LEXICAL,
+  NON_EMPTY_EMAIL_LEXICAL,
+} from '../../../../utils/automations-fixtures';
 
 type Repository = AutomationsRepository2<TestAutomationsRepositoryConnection>;
 
@@ -170,6 +174,7 @@ describe('automations API', function () {
   ) =>
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
+      enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,
       getActivationLimit: () => null,
       getSiteId: () => {
@@ -178,6 +183,10 @@ describe('automations API', function () {
       getTinybirdClient: () => {
         throw new Error('getTinybirdClient should not be called');
       },
+      graphDependencies: {
+        defaultEmailDesignSlug: 'test-default-design',
+        formatEmailLexical: (lexical) => lexical,
+      },
       labs: createFakeLabs(true),
       repository: createTestAutomationsRepository2(),
       urlUtils: {
@@ -185,6 +194,7 @@ describe('automations API', function () {
           throw new Error('transformReadyToAbsolute should not be called');
         },
       },
+      validateEmailLexical: async (lexical) => lexical === NON_EMPTY_EMAIL_LEXICAL,
       ...overrides,
     });
 
@@ -244,6 +254,64 @@ describe('automations API', function () {
       const expected = actual.toSorted();
 
       expect(actual).toEqual(expected);
+    });
+  });
+
+  alphabeticalDescribe('add', function () {
+    const wait: AddAutomationData['actions'][number] = {
+      id: ObjectId().toHexString(),
+      type: 'wait',
+      data: { wait_hours: 1 },
+    };
+    const email: AddAutomationData['actions'][number] = {
+      id: ObjectId().toHexString(),
+      type: 'send_email',
+      data: {
+        email_subject: 'Welcome',
+        email_lexical: NON_EMPTY_EMAIL_LEXICAL,
+        email_design_setting_id: ObjectId().toHexString(),
+      },
+    };
+    const valid: AddAutomationData = {
+      name: 'New automation',
+      description: '',
+      trigger_rules: [
+        { trigger_type: 'free_signup', scope: null, product_id: null, direction: null },
+      ],
+      status: 'active',
+      actions: [wait, email],
+      edges: [{ source_action_id: wait.id, target_action_id: email.id }],
+    };
+
+    it('rejects invalid graphs and email content before opening a transaction', async function () {
+      const repository = createTestAutomationsRepository2();
+      const withTransaction = vi.spyOn(repository, 'withTransaction');
+      const api = createApi({ repository });
+      const invalidPayloads: AddAutomationData[] = [
+        { ...valid, actions: [wait, wait] },
+        { ...valid, edges: [] },
+        {
+          ...valid,
+          edges: [{ source_action_id: wait.id, target_action_id: ObjectId().toHexString() }],
+        },
+        { ...valid, actions: [] },
+        ...[
+          { email_lexical: 'invalid' },
+          { email_subject: '' },
+          { email_lexical: EMPTY_EMAIL_LEXICAL },
+        ].map((overrides) => ({
+          ...valid,
+          actions: [{ ...email, data: { ...email.data, ...overrides } }],
+          edges: [],
+        })),
+      ];
+      for (const payload of invalidPayloads) {
+        await assert.rejects(api.add(payload), {
+          errorType: 'ValidationError',
+          statusCode: 422,
+        });
+      }
+      expect(withTransaction).not.toHaveBeenCalled();
     });
   });
 

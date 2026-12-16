@@ -109,12 +109,17 @@ async function loadRuntime() {
   const welcomeEmails = welcomeEmailsModule.default ?? welcomeEmailsModule;
   const automationsApi2 = createAutomationsApi2({
     domainEvents: { dispatch: () => {} },
+    enforceActivationLimit: async () => {},
     fakeWaitHoursMultiplier: 1,
     getActivationLimit: () => null,
     getSiteId: () => {
       throw new Error('The drain benchmark does not search automation runs.');
     },
     getTinybirdClient: () => null,
+    graphDependencies: {
+      defaultEmailDesignSlug: 'default',
+      formatEmailLexical: (lexical) => lexical,
+    },
     labs: { isSet: () => true },
     repository: createDatabaseAutomationsRepository2({ knex }),
     urlUtils: {
@@ -122,6 +127,7 @@ async function loadRuntime() {
         throw new Error('The drain benchmark does not browse action links.');
       },
     },
+    validateEmailLexical: async () => true,
   });
   const automationsApi: Parameters<typeof poll>[0]['automationsApi'] = {
     ...createDatabaseAutomationsRepository({ knex }),
