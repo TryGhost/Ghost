@@ -93,6 +93,7 @@ export {
   RouterProvider,
   useNavigate,
   useRouterDestination,
+  useRouterEntry,
   useIsCurrentLocation,
   ViewTransitionControllerProvider,
   useRouteHasParams,

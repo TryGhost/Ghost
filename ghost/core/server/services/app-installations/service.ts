@@ -253,7 +253,13 @@ export class AppInstallationsService {
     this.logging = logging;
     this.sessionTokens = new AppSessionTokens({
       appTokens,
-      findInstallation: (id) => this.currentInstallation(id),
+      // A stale replica must never disable the site's shared OAuth client
+      // just because the provider moved away from its configured address.
+      findInstallation: async (id) => {
+        const installation = await this.repository.find(id);
+        return installation?.status === 'uninstalled' ? undefined : installation;
+      },
+      getMarketplace,
       logging,
     });
   }

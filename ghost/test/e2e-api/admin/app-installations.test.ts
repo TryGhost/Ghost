@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { AppSession } from '../../../core/server/services/app-installations/service';
 import { transactionsWaitingOn } from '../../utils/lock-waits';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
@@ -563,6 +564,38 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       await start(installation.id, 409);
       assert.deepEqual((await service().read(installation.id)).manifest.scopes, []);
       assert.equal((await manifestRows()).length, 1);
+    });
+
+    it('refuses a stale session without deleting a moved provider’s new tokens', async function () {
+      configure();
+      serve(manifest());
+      const { id } = (await provision()).body.app_installations[0];
+      const next = 'https://other.example.com/ghost-app.json';
+      const tokens = appTokens();
+      const issue = tokens.issue.bind(tokens);
+      let moved = false;
+      let fresh: AppSession | undefined;
+      sinon.stub(tokens, 'issue').callsFake(async (...args: unknown[]) => {
+        const result = await issue(args[0] as Parameters<typeof issue>[0]);
+        if (!moved) {
+          moved = true;
+          // Another replica moves the provider and issues a token before
+          // this replica finishes checking its original session.
+          configure({ manifestUrl: next });
+          serve(manifest(), next).persist();
+          const principal = await ownerPrincipal();
+          await service().provisionMarketplace(principal);
+          fresh = await service().startSession(id, principal);
+          configure();
+        }
+        return result;
+      });
+      serve(manifest());
+      await start(id, 404);
+      assert.equal(await service().readAccess(id), null);
+      configure({ manifestUrl: next });
+      assert.ok(fresh?.token);
+      assert.ok(await tokens.validate(fresh.token.access_token));
     });
 
     it('automatically applies signed changes, then denies sessions and calls once config is removed', async function () {
