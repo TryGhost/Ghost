@@ -2,7 +2,7 @@ import { PageHeader } from '@tryghost/shade/patterns';
 import GiftLinkModal from '@/posts/analytics/modals/gift-link-modal';
 import PostShareModal from '@/shared/analytics/post-share-modal';
 import PostAnalyticsEmailSendingStatus from '@/posts/analytics/email-sending-status/post-analytics-email-sending-status';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,7 +29,7 @@ import {
   PageMenuItem,
 } from '@tryghost/shade/components';
 import { H1 } from '@tryghost/shade/primitives';
-import { LucideIcon, cn, formatNumber, useIsMobile } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatNumber, getScrollParent, useIsMobile } from '@tryghost/shade/utils';
 import { usePageChrome } from '@tryghost/shade/page-templates';
 import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 import { editorReturnState } from '@/editor/api';
@@ -54,26 +54,6 @@ import { useFeatureFlag, useHandleError } from '@tryghost/admin-x-framework/hook
 import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-status/email-sending-status-context';
 import { useQueryClient } from '@tanstack/react-query';
 
-/**
- * Holds the header and its tabs together, sticky as a whole, where `sticky`;
- * otherwise only the tabs stick. It scrolls up until its first row (the
- * breadcrumb) sits where a list page's collapsed header row does, 24px from
- * the top, level with the sidebar's menu. It stays below overlays (z-50) and
- * above the content, which keeps its own raised layers, like the newsletter
- * charts' hover cards (z-50), to itself (PostAnalyticsContent).
- */
-const HeaderChrome: React.FC<{ sticky: boolean; children: React.ReactNode }> = ({
-  sticky,
-  children,
-}) =>
-  sticky ? (
-    <div className="sticky top-[calc(24px-var(--large-title-space))] z-40 -mx-(--page-gutter) bg-background px-(--page-gutter)">
-      {children}
-    </div>
-  ) : (
-    <>{children}</>
-  );
-
 interface PostAnalyticsHeaderProps {
   currentTab?: string;
   children?: React.ReactNode;
@@ -83,8 +63,13 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
   // Where list pages show their titles large (admin7Design), the post's title
   // goes large too, a step down as it can run long, under the same space.
   const { largeTitles } = usePageChrome();
+  const admin7Design = useFeatureFlag('admin7Design');
   const mobile = useFeatureFlag('admin7Mobile');
   const compact = useIsMobile() && mobile;
+  const sticky = largeTitles && !compact;
+  const headerRef = useRef<HTMLElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [condensed, setCondensed] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const webAnalyticsEnabled = useWebAnalyticsEnabled();
@@ -100,6 +85,24 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
   const { hasNewsletterAnalytics, isEmailSent } = useEmailSendingStatusContext();
   const canManageGiftLink = useCanManageGiftLink(post);
   const editorPath = `/editor/post/${postId}`;
+
+  // Hand the title to the breadcrumb when it passes behind the sticky first
+  // row. A new tab can mount mid-scroll, so check once before paint too.
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const title = titleRef.current;
+    if (!sticky || !header || !title) {
+      setCondensed(false);
+      return;
+    }
+    setCondensed(title.getBoundingClientRect().bottom < header.getBoundingClientRect().bottom);
+    const observer = new IntersectionObserver(
+      ([entry]) => setCondensed(entry.boundingClientRect.bottom < (entry.rootBounds?.top ?? 0)),
+      { root: getScrollParent(header), rootMargin: `-${header.offsetHeight}px 0px 0px` },
+    );
+    observer.observe(title);
+    return () => observer.disconnect();
+  }, [sticky, isPostLoading]);
 
   const publicationSummary =
     post &&
@@ -186,7 +189,7 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
 
   const readerStatus = webAnalyticsEnabled && !post?.email_only && (
     <div
-      className="flex items-center gap-2 text-muted-foreground"
+      className="column-label flex items-center gap-2 text-muted-foreground"
       title="Active readers in the last 5 minutes · Updates every 60 seconds"
     >
       <span>{isActiveVisitorsLoading ? '' : formatNumber(activeVisitors)} reading now</span>
@@ -272,172 +275,184 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
     </>
   );
 
-  return (
-    <>
-      <HeaderChrome sticky={largeTitles && !compact}>
-        <header
+  const summary = !isPostLoading && (
+    <div className={cn('flex items-start gap-6 md:items-center', admin7Design && 'pt-2')}>
+      {!compact && post?.feature_image && (
+        <div
           className={cn(
-            'z-50 -mx-(--page-gutter)',
-            largeTitles ? 'bg-background' : 'bg-white/70 backdrop-blur-md dark:bg-background',
+            'aspect-[16/10] w-full max-w-[100px] bg-cover bg-center md:max-w-[132px]',
+            admin7Design ? 'rounded-[2px]' : 'rounded-md',
           )}
+          style={{
+            backgroundImage: `url(${post.feature_image})`,
+          }}
+        ></div>
+      )}
+      <div className={cn(compact && 'w-full min-w-0', sticky && 'min-w-0 wrap-anywhere')}>
+        <H1
+          ref={titleRef}
+          className={cn(
+            '-ml-px max-w-[920px] indent-0',
+            largeTitles
+              ? 'text-[length:var(--large-title-size-sm)]! leading-[1.15]! font-title! tracking-[-0.025em]!'
+              : '!text-xl md:leading-[1.2em]',
+            compact && 'text-xl! leading-tight! text-pretty wrap-anywhere',
+          )}
+          data-header="header-title"
         >
+          {post?.title}
+        </H1>
+        {publicationSummary && (
           <div
             className={cn(
-              'relative flex min-h-[102px] w-full items-start justify-between gap-5 px-(--page-gutter) pb-0',
-              largeTitles ? 'pt-(--large-title-space)!' : 'pt-[28px]!',
-              compact && 'min-h-0 pt-5!',
+              'mt-0.5 flex items-center justify-start leading-[1.65em] text-muted-foreground',
+              compact && 'text-pretty',
             )}
-            data-header="header"
+          >
+            {publicationSummary}
+          </div>
+        )}
+        <PostAnalyticsEmailSendingStatus key={postId} />
+        {compact && readerStatus && <div className="mt-1 text-sm">{readerStatus}</div>}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <header
+        ref={headerRef}
+        className={cn(
+          sticky
+            ? 'sticky top-0 z-40 -mx-(--page-gutter) mt-[calc(var(--large-title-space)-24px)] h-16 shrink-0 pt-6'
+            : 'z-50 -mx-(--page-gutter)',
+          largeTitles ? 'bg-background' : 'bg-white/70 backdrop-blur-md dark:bg-background',
+        )}
+      >
+        <div
+          className={cn(
+            'relative flex min-h-[102px] w-full items-start justify-between gap-5 px-(--page-gutter) pb-0',
+            largeTitles ? 'pt-(--large-title-space)!' : 'pt-[28px]!',
+            compact && 'min-h-0 pt-5!',
+            sticky && 'min-h-0 pt-0!',
+          )}
+          data-header="header"
+        >
+          <div
+            className={cn('flex w-full flex-col', sticky ? 'min-w-0' : compact ? 'gap-4' : 'gap-6')}
           >
             <div
               className={cn(
-                'flex w-full flex-col',
-                largeTitles ? 'gap-1' : 'gap-6',
-                compact && 'gap-4',
+                'flex w-full justify-between',
+                compact || sticky
+                  ? 'items-center gap-2'
+                  : 'flex-col flex-wrap md:flex-row md:items-center',
               )}
             >
+              <PageHeader.Breadcrumb>
+                <Breadcrumb>
+                  <BreadcrumbList>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink asChild>
+                        <button
+                          className="cursor-pointer rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:outline-hidden"
+                          type="button"
+                          onClick={() => navigate('/analytics/')}
+                        >
+                          Analytics
+                        </button>
+                      </BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage className={condensed ? 'font-semibold' : undefined}>
+                        {condensed ? post?.title : 'Post analytics'}
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
+              </PageHeader.Breadcrumb>
               <div
                 className={cn(
-                  'flex w-full justify-between',
-                  compact ? 'items-center gap-2' : 'flex-col flex-wrap md:flex-row md:items-center',
+                  'flex items-center gap-2',
+                  sticky ? 'shrink-0' : !compact && 'w-full md:w-auto',
                 )}
               >
-                <PageHeader.Breadcrumb>
-                  <Breadcrumb>
-                    <BreadcrumbList>
-                      <BreadcrumbItem>
-                        <BreadcrumbLink asChild>
-                          <button
-                            className="cursor-pointer rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:outline-hidden"
-                            type="button"
-                            onClick={() => navigate('/analytics/')}
-                          >
-                            Analytics
-                          </button>
-                        </BreadcrumbLink>
-                      </BreadcrumbItem>
-                      <BreadcrumbSeparator />
-                      <BreadcrumbItem>
-                        <BreadcrumbPage>Post analytics</BreadcrumbPage>
-                      </BreadcrumbItem>
-                    </BreadcrumbList>
-                  </Breadcrumb>
-                </PageHeader.Breadcrumb>
-                <div className={cn('flex items-center gap-2', !compact && 'w-full md:w-auto')}>
-                  {!compact && readerStatus && (
-                    <div className="mr-3 flex grow items-center gap-2 md:grow-0">
-                      {readerStatus}
-                    </div>
-                  )}
-                  {!isPostLoading && (
-                    <PageHeader.ActionGroup>
-                      {moreActions}
-                      {shareAction && (
-                        <PageHeader.ActionGroup.Primary>
-                          {shareAction}
-                        </PageHeader.ActionGroup.Primary>
-                      )}
-                    </PageHeader.ActionGroup>
-                  )}
-                </div>
-              </div>
-              {!isPostLoading && (
-                <div className="flex items-start gap-6 md:items-center">
-                  {!compact && post?.feature_image && (
-                    <div
-                      className="aspect-[16/10] w-full max-w-[100px] rounded-md bg-cover bg-center md:max-w-[132px]"
-                      style={{
-                        backgroundImage: `url(${post.feature_image})`,
-                      }}
-                    ></div>
-                  )}
-                  <div className={compact ? 'w-full min-w-0' : undefined}>
-                    <H1
-                      className={cn(
-                        '-ml-px max-w-[920px] indent-0',
-                        largeTitles
-                          ? 'text-[length:var(--large-title-size-sm)]! leading-[1.15]! font-title! tracking-[-0.025em]!'
-                          : '!text-xl md:leading-[1.2em]',
-                        compact && 'text-xl! leading-tight! text-pretty wrap-anywhere',
-                      )}
-                      data-header="header-title"
-                    >
-                      {post?.title}
-                    </H1>
-                    {publicationSummary && (
-                      <div
-                        className={cn(
-                          'mt-0.5 flex items-center justify-start leading-[1.65em] text-muted-foreground',
-                          compact && 'text-pretty',
-                        )}
-                      >
-                        {publicationSummary}
-                      </div>
+                {!compact && readerStatus && (
+                  <div className="mr-3 flex grow items-center gap-2 md:grow-0">{readerStatus}</div>
+                )}
+                {!isPostLoading && (
+                  <PageHeader.ActionGroup>
+                    {moreActions}
+                    {shareAction && (
+                      <PageHeader.ActionGroup.Primary>{shareAction}</PageHeader.ActionGroup.Primary>
                     )}
-                    <PostAnalyticsEmailSendingStatus key={postId} />
-                    {compact && readerStatus && <div className="mt-1 text-sm">{readerStatus}</div>}
-                  </div>
-                </div>
-              )}
+                  </PageHeader.ActionGroup>
+                )}
+              </div>
             </div>
+            {!sticky && summary}
           </div>
-        </header>
-        <Navbar
-          className={cn(
-            '-mb-8 transform-gpu flex-col items-start gap-y-0 border-none py-8 lg:flex-row lg:items-center',
-            compact && 'pt-4',
-            largeTitles && !compact
-              ? 'bg-background'
-              : 'sticky top-0 z-50 bg-white/70 backdrop-blur-md dark:bg-background',
-          )}
-        >
-          {!isPostLoading && (
-            <PageMenu className="min-h-[34px]" value={currentTab} responsive>
-              {availableTabs.includes('Overview') && (
-                <PageMenuItem
-                  value="Overview"
-                  onClick={() => {
-                    navigate(`/posts/analytics/${postId}`);
-                  }}
-                >
-                  Overview
-                </PageMenuItem>
-              )}
-              {availableTabs.includes('Web') && (
-                <PageMenuItem
-                  value="Web"
-                  onClick={() => {
-                    navigate(`/posts/analytics/${postId}/web`);
-                  }}
-                >
-                  Web traffic
-                </PageMenuItem>
-              )}
-              {availableTabs.includes('Newsletter') && (
-                <PageMenuItem
-                  value="Newsletter"
-                  onClick={() => {
-                    navigate(`/posts/analytics/${postId}/newsletter`);
-                  }}
-                >
-                  Newsletter
-                </PageMenuItem>
-              )}
-              {availableTabs.includes('Growth') && (
-                <PageMenuItem
-                  value="Growth"
-                  onClick={() => {
-                    navigate(`/posts/analytics/${postId}/growth`);
-                  }}
-                >
-                  Growth
-                </PageMenuItem>
-              )}
-            </PageMenu>
-          )}
-          {children}
-        </Navbar>
-      </HeaderChrome>
+        </div>
+      </header>
+      {sticky && summary}
+      <Navbar
+        className={cn(
+          'sticky transform-gpu flex-col items-start gap-y-0 border-none lg:flex-row lg:items-center',
+          sticky
+            ? 'top-16 z-40 -mx-(--page-gutter) shrink-0 bg-background px-(--page-gutter) pt-5 pb-4'
+            : admin7Design
+              ? 'top-0 z-50 bg-background py-4'
+              : 'top-0 z-50 -mb-8 bg-white/70 py-8 backdrop-blur-md dark:bg-background',
+          compact && 'pt-4',
+        )}
+      >
+        {!isPostLoading && (
+          <PageMenu className="min-h-[34px]" value={currentTab} responsive>
+            {availableTabs.includes('Overview') && (
+              <PageMenuItem
+                value="Overview"
+                onClick={() => {
+                  navigate(`/posts/analytics/${postId}`);
+                }}
+              >
+                Overview
+              </PageMenuItem>
+            )}
+            {availableTabs.includes('Web') && (
+              <PageMenuItem
+                value="Web"
+                onClick={() => {
+                  navigate(`/posts/analytics/${postId}/web`);
+                }}
+              >
+                Web traffic
+              </PageMenuItem>
+            )}
+            {availableTabs.includes('Newsletter') && (
+              <PageMenuItem
+                value="Newsletter"
+                onClick={() => {
+                  navigate(`/posts/analytics/${postId}/newsletter`);
+                }}
+              >
+                Newsletter
+              </PageMenuItem>
+            )}
+            {availableTabs.includes('Growth') && (
+              <PageMenuItem
+                value="Growth"
+                onClick={() => {
+                  navigate(`/posts/analytics/${postId}/growth`);
+                }}
+              >
+                Growth
+              </PageMenuItem>
+            )}
+          </PageMenu>
+        )}
+        {children}
+      </Navbar>
 
       {canManageGiftLink && postId && (
         <GiftLinkModal

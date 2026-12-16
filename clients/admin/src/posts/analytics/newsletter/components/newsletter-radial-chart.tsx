@@ -21,6 +21,7 @@ export interface NewsletterRadialChartProps {
   className?: string;
   fitToContainer?: boolean;
   tooltip?: boolean;
+  thin?: boolean;
   size?: 'sm' | 'md' | 'lg' | 'responsive';
 }
 
@@ -32,6 +33,7 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
   className,
   fitToContainer = false,
   tooltip = true,
+  thin = false,
   size = 'responsive',
 }) => {
   const normalizePercentageValue = (value: unknown): number => {
@@ -91,8 +93,14 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
   const sizeConfig = getSizeConfig();
 
   const chartComponentConfig = {
-    innerRadius: fitToContainer ? '62%' : sizeConfig.innerRadiusStart,
-    outerRadius: fitToContainer ? '94%' : sizeConfig.innerRadiusStart + sizeConfig.barWidth,
+    innerRadius: thin
+      ? data.length > 1
+        ? '75%'
+        : '84%'
+      : fitToContainer
+        ? '62%'
+        : sizeConfig.innerRadiusStart,
+    outerRadius: thin || fitToContainer ? '94%' : sizeConfig.innerRadiusStart + sizeConfig.barWidth,
     startAngle: 90,
     endAngle: -270,
   };
@@ -126,8 +134,13 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
           </radialGradient>
         </defs>
         <Recharts.PolarAngleAxis angleAxisId={0} domain={[0, 1]} tick={false} type="number" />
-        <Recharts.RadialBar cornerRadius={10} dataKey="value" minPointSize={-2} background>
-          {data.length > 1 && (
+        <Recharts.RadialBar
+          cornerRadius={thin ? 2 : 10}
+          dataKey="value"
+          minPointSize={-2}
+          background
+        >
+          {!thin && data.length > 1 && (
             <Recharts.LabelList
               className="fill-foreground opacity-60"
               dataKey="datatype"
@@ -144,7 +157,11 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
                   <text dominantBaseline="middle" textAnchor="middle" x={viewBox.cx} y={viewBox.cy}>
                     {percentageValue && (
                       <tspan
-                        className="fill-foreground text-[1.6rem] font-semibold tracking-tight"
+                        className={
+                          thin
+                            ? 'fill-foreground text-xl font-medium tracking-tight'
+                            : 'fill-foreground text-[1.6rem] font-semibold tracking-tight'
+                        }
                         x={viewBox.cx}
                         y={(viewBox.cy || 0) - 6}
                       >

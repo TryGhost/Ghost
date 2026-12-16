@@ -1,6 +1,6 @@
 import { ContentTypeMenu } from '@/analytics/views/stats/components/content-type-menu';
-import { TrafficCard } from './traffic-card';
-import { VisitorRow, VisitorTable } from './visitor-table';
+import { TrafficCard } from '@/shared/analytics/traffic-card';
+import { VisitorRow, VisitorTable } from '@/shared/analytics/visitor-table';
 import {
   AnalyticsDataList as DataList,
   AnalyticsDataListBar as DataListBar,

@@ -7,6 +7,9 @@ import {
 } from '@/shared/analytics/compact-data-list';
 import React, { useMemo } from 'react';
 import PendingSendEmpty from '@/posts/analytics/email-sending-status/pending-send-empty';
+import { OverviewSection } from './overview-section';
+import { PostKpi } from '@/posts/analytics/components/kpi-card';
+import { VisitorRow, VisitorTable } from '@/shared/analytics/visitor-table';
 import {
   BarChartLoadingIndicator,
   Button,
@@ -18,6 +21,7 @@ import {
   DataListItemValueAbs,
   DataListItemValuePerc,
   Separator,
+  SkeletonTable,
   DataListBody,
 } from '@tryghost/shade/components';
 import { HTable } from '@tryghost/shade/primitives';
@@ -34,12 +38,14 @@ import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-st
 import { usePostTopLinks } from '@/posts/analytics/hooks/use-post-top-links';
 
 interface NewsletterOverviewProps {
+  admin7Design: boolean;
   post: Post;
   isNewsletterStatsLoading: boolean;
   isWebShown?: boolean;
 }
 
 const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
+  admin7Design,
   post,
   isNewsletterStatsLoading,
   isWebShown,
@@ -64,7 +70,7 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
   }, [post]);
 
   // Get top links for this post
-  const { topLinks } = usePostTopLinks();
+  const { topLinks, isLoading: linksLoading } = usePostTopLinks();
 
   // "Clicked" Chart
   const commonChartData: NewsletterRadialChartData[] = [
@@ -95,6 +101,91 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
   } satisfies ChartConfig;
 
   const fullWidth = post.email_only || !isWebShown;
+
+  if (admin7Design) {
+    const breakdown = !isNewsletterDataHidden && (
+      <section className={cn('order-1 min-w-0 pt-8', fullWidth && '@[800px]/stats:pt-0')}>
+        <h3 className="section-heading border-b pb-3">Top clicked links</h3>
+        {linksLoading || isNewsletterStatsLoading ? (
+          <SkeletonTable className="pt-6" />
+        ) : topLinks.length ? (
+          <VisitorTable label="Link" valueLabel="Members">
+            {topLinks.slice(0, fullWidth ? 10 : 5).map((link) => (
+              <VisitorRow
+                key={link.link.link_id}
+                href={link.link.to}
+                icon={<LucideIcon.Link className="text-muted-foreground" size={16} />}
+                name={cleanTrackedUrl(link.link.to, true)}
+                percentage={stats.clicked > 0 ? Math.min(link.count / stats.clicked, 1) : 0}
+                visits={link.count}
+              />
+            ))}
+          </VisitorTable>
+        ) : (
+          <div className="py-12 text-center text-sm text-muted-foreground">
+            You have no links in your post.
+          </div>
+        )}
+      </section>
+    );
+    return (
+      <OverviewSection
+        breakdown={breakdown}
+        className={cn(
+          fullWidth && isNewsletterDataHidden && 'col-span-full',
+          !fullWidth && '@max-[800px]/stats:pt-8',
+        )}
+        title="Newsletter performance"
+        to={isNewsletterDataHidden ? undefined : `/posts/analytics/${postId}/newsletter`}
+      >
+        {isNewsletterStatsLoading ? (
+          <div className="grid h-(--overview-chart-height) place-items-center">
+            <BarChartLoadingIndicator />
+          </div>
+        ) : (
+          <PendingSendEmpty
+            description="You'll see opens and clicks here once it finishes"
+            title="Your newsletter is being sent"
+          >
+            <div className="grid grid-cols-2 gap-4">
+              {[
+                {
+                  label: 'Open rate',
+                  name: 'Opened',
+                  count: stats.opened,
+                  rate: stats.openedRate,
+                  color: 'var(--chart-blue)',
+                },
+                {
+                  label: 'Click rate',
+                  name: 'Clicked',
+                  count: stats.clicked,
+                  rate: stats.clickedRate,
+                  color: 'var(--chart-teal)',
+                },
+              ].map(({ label, name, count, rate, color }) => (
+                <div key={label} className="min-w-0">
+                  <PostKpi label={label} value={formatPercentage(rate)} borderless />
+                  <div className="mt-5 flex h-(--overview-chart-height) items-center pb-4">
+                    <NewsletterRadialChart
+                      className="pointer-events-none aspect-square w-full max-w-[calc(var(--overview-chart-height)-16px)]"
+                      config={commonChartConfig}
+                      data={[{ datatype: name, value: rate, color, fill: color }]}
+                      percentageLabel={name}
+                      percentageValue={formatNumber(count)}
+                      tooltip={false}
+                      fitToContainer
+                      thin
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </PendingSendEmpty>
+        )}
+      </OverviewSection>
+    );
+  }
 
   return (
     <Card className={`group/datalist overflow-hidden ${fullWidth && 'col-span-2'}`}>

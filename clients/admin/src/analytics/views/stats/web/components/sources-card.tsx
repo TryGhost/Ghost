@@ -1,5 +1,5 @@
-import { TrafficCard } from './traffic-card';
-import { VisitorRow, VisitorTable } from './visitor-table';
+import { TrafficCard } from '@/shared/analytics/traffic-card';
+import { VisitorRow, VisitorTable } from '@/shared/analytics/visitor-table';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import {
   AnalyticsDataList as DataList,

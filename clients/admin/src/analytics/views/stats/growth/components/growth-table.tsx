@@ -1,15 +1,12 @@
 import SortButton from '@/analytics/views/stats/components/sort-button';
 import SortMenu from '@/analytics/views/stats/components/sort-menu';
-import {
-  GrowthMetricCell,
-  compactGrowthRow,
-  compactGrowthTable,
-} from '@/shared/analytics/growth-table';
-import { Table, TableCell, TableHead, TableHeader, TableRow } from '@tryghost/shade/components';
+import { compactGrowthTable } from '@/shared/analytics/growth-table';
+import { Table, TableHead, TableHeader, TableRow } from '@tryghost/shade/components';
 import type { ReactNode } from 'react';
-import { cn, formatNumber } from '@tryghost/shade/utils';
-import { centsToDollars } from '@/shared/analytics/chart-helpers';
+import { cn } from '@tryghost/shade/utils';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+
+export { GrowthRow } from '@/shared/analytics/growth-table';
 
 export type GrowthSortOrder =
   | 'free_members desc'
@@ -120,67 +117,5 @@ export function GrowthTable({
       </TableHeader>
       {children}
     </Table>
-  );
-}
-
-interface GrowthRowProps {
-  admin7Design: boolean;
-  mobile: boolean;
-  paidMembersEnabled?: boolean;
-  currencySymbol: string;
-  source?: boolean;
-  data: { free_members: number; paid_members: number; mrr: number };
-  children: ReactNode;
-}
-
-export function GrowthRow({
-  admin7Design,
-  mobile,
-  paidMembersEnabled,
-  currencySymbol,
-  source,
-  data,
-  children,
-}: GrowthRowProps) {
-  const Metric = admin7Design ? GrowthMetric : GrowthMetricCell;
-  const sign = (value: number) => (value > 0 || (source && !admin7Design) ? '+' : '');
-  return (
-    <TableRow
-      className={
-        admin7Design
-          ? 'h-11 @max-[680px]/growth:grid @max-[680px]/growth:h-auto @max-[680px]/growth:grid-cols-3 @max-[680px]/growth:gap-2 @max-[680px]/growth:shade-row-stacked @max-[680px]/growth:py-3 @max-[680px]/growth:[&>td]:p-0 @max-[680px]/growth:[&>td:first-child]:col-span-full'
-          : cn('last:border-none', mobile && compactGrowthRow)
-      }
-    >
-      {children}
-      <Metric label="Free members">
-        {sign(data.free_members)}
-        {formatNumber(data.free_members)}
-      </Metric>
-      {paidMembersEnabled && (
-        <>
-          <Metric label="Paid members">
-            {sign(data.paid_members)}
-            {formatNumber(data.paid_members)}
-          </Metric>
-          <Metric label="MRR impact">
-            {sign(data.mrr)}
-            {currencySymbol}
-            {formatNumber(centsToDollars(data.mrr))}
-          </Metric>
-        </>
-      )}
-    </TableRow>
-  );
-}
-
-function GrowthMetric({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TableCell className="text-right text-base tabular-nums @max-[680px]/growth:min-w-0 @max-[680px]/growth:text-left @max-[680px]/growth:wrap-anywhere">
-      <span className="mb-1 block text-sm text-muted-foreground @[680px]/growth:hidden">
-        {label}
-      </span>
-      {children}
-    </TableCell>
   );
 }

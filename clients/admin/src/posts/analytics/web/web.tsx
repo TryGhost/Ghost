@@ -13,6 +13,8 @@ import {
   NavbarActions,
 } from '@tryghost/shade/components';
 import { Navigate, useNavigate, useParams, useTinybirdQuery } from '@tryghost/admin-x-framework';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { Grid } from '@tryghost/shade/primitives';
 import { type KpiDataItem, getWebKpiValues } from '@/posts/analytics/utils/kpi-helpers';
 import { LucideIcon, getScrollParent } from '@tryghost/shade/utils';
 import { STATS_RANGES, UNKNOWN_LOCATION_VALUES } from '@/shared/analytics/constants';
@@ -43,6 +45,7 @@ interface ProcessedLocationData {
 }
 
 const Web: React.FC = () => {
+  const admin7Design = useFeatureFlag('admin7Design');
   const navigate = useNavigate();
   const { postId } = useParams();
   const { statsConfig, isLoading: isConfigLoading, site } = useAnalyticsData();
@@ -288,14 +291,23 @@ const Web: React.FC = () => {
           </Card>
         ) : kpiData && kpiData.length !== 0 && kpiValues.visits !== '0' ? (
           <>
-            <Kpis data={kpiData as KpiDataItem[] | null} range={chartRange} />
-            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 analytics-phone:gap-4">
+            <Kpis admin7Design={admin7Design} data={kpiData as KpiDataItem[]} range={chartRange} />
+            <Grid
+              className={
+                admin7Design
+                  ? '@[800px]/stats:grid-cols-2 @[800px]/stats:gap-x-12'
+                  : 'flex flex-col lg:grid lg:grid-cols-2 analytics-phone:gap-4'
+              }
+              gap={admin7Design ? '2xl' : 'xl'}
+            >
               <Locations
+                admin7Design={admin7Design}
                 data={processedLocationsData}
                 isLoading={isLocationsLoading}
                 onLocationClick={handleLocationClick}
               />
               <Sources
+                admin7Design={admin7Design}
                 data={sourcesData}
                 range={chartRange}
                 siteIcon={siteIcon}
@@ -303,7 +315,7 @@ const Web: React.FC = () => {
                 totalVisitors={totalSourcesVisits}
                 onSourceClick={handleSourceClick}
               />
-            </div>
+            </Grid>
           </>
         ) : (
           <div className="grow">

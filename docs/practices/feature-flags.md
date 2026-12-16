@@ -252,8 +252,13 @@ ranking, while the latest post always shows the most recent publication.
 Web traffic, Newsletters and Growth use full-width charts with selectable
 metrics. Web traffic shows visitor shares in the breakdowns. Newsletters
 and Growth move sorting into a menu on narrow screens. Use the heading
-menu in Growth to switch between content types and sources. Individual
-post analytics keep their existing layout.
+menu in Growth to switch between content types and sources.
+
+With `admin7Design` on, individual post analytics use the same chart,
+metric and table styles. The overview gives Web and Newsletter equal
+space when both are available. On narrow screens the two charts stack
+above the breakdowns. On desktop the post title moves into the breadcrumb
+on scroll, keeping the post actions and tabs visible.
 
 With `admin7Design` on, Automations shows descriptions inline when space
 allows. Hovering the name or description or focusing the link reveals the

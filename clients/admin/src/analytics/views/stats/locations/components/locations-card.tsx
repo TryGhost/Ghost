@@ -1,8 +1,4 @@
-import {
-  TrafficSectionHeader,
-  VisitorRow,
-  VisitorTable,
-} from '@/analytics/views/stats/web/components/visitor-table';
+import { TrafficSectionHeader, VisitorRow, VisitorTable } from '@/shared/analytics/visitor-table';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import {
   AnalyticsDataList as DataList,

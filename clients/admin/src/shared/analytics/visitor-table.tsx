@@ -19,7 +19,15 @@ export function TrafficSectionHeader({ title }: { title: ReactNode }) {
   );
 }
 
-export function VisitorTable({ label, children }: { label: string; children: ReactNode }) {
+export function VisitorTable({
+  label,
+  valueLabel = 'Visitors',
+  children,
+}: {
+  label: string;
+  valueLabel?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="@container/visitors">
       <Table aria-label={label} className="[--list-row-padding-inline:8px]">
@@ -29,7 +37,7 @@ export function VisitorTable({ label, children }: { label: string; children: Rea
               {label}
             </TableHead>
             <TableHead className="text-right @max-[360px]/visitors:shade-row-end" scope="col">
-              Visitors
+              {valueLabel}
             </TableHead>
             <TableHead className="text-right @max-[360px]/visitors:hidden" scope="col">
               Share

@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import Sources from '@/posts/analytics/web/components/sources';
+import { OverviewSection } from './overview-section';
+import { PostKpi } from '@/posts/analytics/components/kpi-card';
 import {
   BarChartLoadingIndicator,
   Button,
@@ -8,6 +10,8 @@ import {
   CardHeader,
   CardTitle,
   EmptyIndicator,
+  Skeleton,
+  SkeletonTable,
   Separator,
 } from '@tryghost/shade/components';
 import { type BaseSourceData, useNavigate, useParams } from '@tryghost/admin-x-framework';
@@ -23,6 +27,7 @@ import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 
 interface WebOverviewProps {
+  admin7Design: boolean;
   sourcesData: BaseSourceData[] | null;
   chartData?: GhAreaChartDataItem[];
   range: number;
@@ -32,6 +37,7 @@ interface WebOverviewProps {
 }
 
 const WebOverview: React.FC<WebOverviewProps> = ({
+  admin7Design,
   chartData,
   range,
   isLoading,
@@ -54,6 +60,73 @@ const WebOverview: React.FC<WebOverviewProps> = ({
     }
     return sourcesData.reduce((sum, source) => sum + Number(source.visits || 0), 0);
   }, [sourcesData]);
+
+  const sources = sourcesData?.length ? (
+    <Sources
+      admin7Design={admin7Design}
+      data={sourcesData}
+      range={range}
+      siteIcon={siteIcon}
+      siteUrl={siteUrl}
+      topSourcesLimit={5}
+      totalVisitors={totalSourcesVisits}
+      tableOnly
+    />
+  ) : (
+    <EmptyIndicator
+      className="h-full py-10"
+      description="Once someone visits this post, sources will show here"
+      title="No visitors since you published this post"
+    >
+      <LucideIcon.Globe strokeWidth={1.5} />
+    </EmptyIndicator>
+  );
+
+  if (admin7Design) {
+    const breakdown = (
+      <section
+        className={
+          isNewsletterShown ? 'order-1 min-w-0 pt-8' : 'order-1 col-span-full min-w-0 pt-8'
+        }
+      >
+        <h3 className="section-heading border-b pb-3">Top sources</h3>
+        {isLoading ? <SkeletonTable className="pt-6" /> : sources}
+      </section>
+    );
+    return (
+      <OverviewSection
+        breakdown={breakdown}
+        className={!isNewsletterShown ? 'col-span-full' : undefined}
+        testId="web-performance"
+        title="Web performance"
+        to={`/posts/analytics/${postId}/web`}
+      >
+        <div data-testid="unique-visitors">
+          <PostKpi
+            label="Unique visitors"
+            value={isLoading ? <Skeleton className="h-7 w-16" /> : formatNumber(visitors)}
+            borderless
+          />
+        </div>
+        <div className="mt-5 h-(--overview-chart-height)">
+          {isLoading ? (
+            <div className="grid h-full place-items-center">
+              <BarChartLoadingIndicator />
+            </div>
+          ) : (
+            <GhAreaChart
+              className="aspect-auto size-full"
+              color="var(--chart-green)"
+              data={chartData || []}
+              id="visitors"
+              range={range}
+              showHorizontalLines={false}
+            />
+          )}
+        </div>
+      </OverviewSection>
+    );
+  }
 
   return (
     <>
@@ -118,25 +191,7 @@ const WebOverview: React.FC<WebOverviewProps> = ({
                   <HTable>Visitors</HTable>
                 </div>
               </div>
-              {sourcesData && sourcesData.length > 0 ? (
-                <Sources
-                  data={sourcesData}
-                  range={range}
-                  siteIcon={siteIcon}
-                  siteUrl={siteUrl}
-                  tableOnly={true}
-                  topSourcesLimit={5}
-                  totalVisitors={totalSourcesVisits}
-                />
-              ) : (
-                <EmptyIndicator
-                  className="h-full py-10"
-                  description="Once someone visits this post, sources will show here"
-                  title={`No visitors since you published this post`}
-                >
-                  <LucideIcon.Globe strokeWidth={1.5} />
-                </EmptyIndicator>
-              )}
+              {sources}
             </div>
           )}
         </CardContent>

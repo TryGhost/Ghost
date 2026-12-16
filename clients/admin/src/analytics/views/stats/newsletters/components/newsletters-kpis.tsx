@@ -8,7 +8,7 @@ import {
   ChartTooltip,
   EmptyIndicator,
 } from '@tryghost/shade/components';
-import { StatsKpiTabs, StatsAreaChart } from '@/analytics/views/stats/components/stats-kpi-tabs';
+import { StatsKpiTabs, StatsAreaChart } from '@/shared/analytics/stats-kpi-tabs';
 import {
   LucideIcon,
   Recharts,

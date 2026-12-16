@@ -144,6 +144,51 @@ function seedEmptyPostAnalyticsWorld() {
 }
 
 describe('Post analytics overview', () => {
+  it('links the Admin 7 overview headings directly to their analytics tabs', async () => {
+    seedPostAnalyticsWorld();
+    fakeAdminStats.memberCount();
+    await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    for (const [name, tab] of [
+      ['Web performance', 'web'],
+      ['Newsletter performance', 'newsletter'],
+      ['Growth', 'growth'],
+    ]) {
+      const heading = page.getByRole('heading', { level: 2, name, exact: true });
+      await expect
+        .element(heading.getByRole('link', { name, exact: true }))
+        .toHaveAttribute('href', `#/posts/analytics/${POST_ID}/${tab}`);
+    }
+    await expect.element(page.getByText(/^View more/)).not.toBeInTheDocument();
+  });
+
+  it('keeps post actions alongside the title when the Admin 7 overview scrolls', async () => {
+    await page.viewport(1440, 620);
+    onTestFinished(() => page.viewport(1280, 800));
+    const title = 'Attack of the Clones';
+    seedPostAnalyticsWorld({ title });
+    fakeAdminStats.memberCount();
+    await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
+    await expect
+      .element(page.getByRole('heading', { name: 'Newsletter performance' }))
+      .toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Post analytics' })).toBeVisible();
+    postAnalyticsScreen.growthCard().element().scrollIntoView();
+    await expect.element(page.getByRole('link', { name: title })).toBeVisible();
+    await expect.element(page.getByText('3 reading now')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'More post actions' }).click();
+    await expect.element(postAnalyticsScreen.editPostMenuItem()).toBeVisible();
+  });
+
   it.each([320, 390])(
     'keeps mobile navigation and post actions on one row at %spx',
     async (width) => {
@@ -804,6 +849,22 @@ describe('Post analytics overview', () => {
     await expect
       .element(postAnalyticsScreen.topSourcesCard())
       .toMatchTextContent('No sources data available');
+  });
+
+  it('distinguishes gift link visitors from total views on the Admin 7 overview', async () => {
+    seedPostAnalyticsWorld({ visibility: 'paid' });
+    fakeAdminStats.memberCount();
+    fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/gift_links/`), {
+      gift_links: [{ token: 'gift-token', created_at: `${daysAgo(1)}T10:00:00.000Z` }],
+    });
+    fakeTinybirdPipe('api_gift_link_visits', [{ gift_link: 'gift-token', visits: 2, views: 3 }]);
+    await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    await expect.element(postAnalyticsScreen.giftLinkCardVisitors()).toMatchTextContent(/^2$/);
+    await expect.element(page.getByTestId('gift-link-card')).toMatchTextContent(/Total views\s*3/);
   });
 
   it.each([

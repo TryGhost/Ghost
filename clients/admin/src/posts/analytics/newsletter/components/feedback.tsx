@@ -21,6 +21,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@tryghost/shade/components';
+import { TrafficSectionHeader } from '@/shared/analytics/visitor-table';
 import { HTable } from '@tryghost/shade/primitives';
 import {
   LucideIcon,
@@ -46,6 +47,7 @@ interface FeedbackProps {
 }
 
 const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
+  const admin7Design = useFeatureFlag('admin7Design');
   const mobile = useFeatureFlag('admin7Mobile');
   const { postId } = useParams();
   const navigate = useNavigate();
@@ -76,32 +78,46 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
   });
 
   const isLoading = isFeedbackLoading;
+  const FeedbackRow = admin7Design ? Button : 'div';
 
   return (
     <Card
-      className={mobile ? '@container/feedback' : undefined}
+      className={
+        admin7Design ? '@container/feedback min-w-0' : mobile ? '@container/feedback' : undefined
+      }
       data-testid="newsletter-feedback-card"
+      variant={admin7Design ? 'plain' : undefined}
     >
-      <CardHeader className={cn('pb-5', mobile && 'max-sm:p-4')}>
-        <CardTitle>Feedback</CardTitle>
-        <CardDescription>What did your readers think?</CardDescription>
-      </CardHeader>
+      {admin7Design ? (
+        <TrafficSectionHeader title="Feedback" />
+      ) : (
+        <CardHeader className={cn('pb-5', mobile && 'max-sm:p-4')}>
+          <CardTitle>Feedback</CardTitle>
+          <CardDescription>What did your readers think?</CardDescription>
+        </CardHeader>
+      )}
       {isNewsletterDataHidden ? (
-        <CardContent className={cn('pb-3', mobile && 'max-sm:px-4')}>
+        <CardContent className={admin7Design ? 'border-b-0' : cn('pb-3', mobile && 'max-sm:px-4')}>
           <PendingSendEmpty
             description="Once the first responses are recorded, they'll show here"
             title="No feedback data available"
           />
         </CardContent>
       ) : feedbackStats.totalFeedback > 0 ? (
-        <CardContent className={cn('pb-3', mobile && 'max-sm:px-4')}>
+        <CardContent className={admin7Design ? 'border-b-0' : cn('pb-3', mobile && 'max-sm:px-4')}>
           <PendingSendEmpty
             description="Once the first responses are recorded, they'll show here"
             title="No feedback data available"
           >
-            <div className="flex items-center justify-between gap-3">
+            <div
+              className={
+                admin7Design
+                  ? 'flex h-9 items-center justify-between gap-2'
+                  : 'flex items-center justify-between gap-3'
+              }
+            >
               <Tabs
-                className="pb-3"
+                className={admin7Design ? undefined : 'pb-3'}
                 defaultValue="positive"
                 value={activeFeedbackTab}
                 variant="button-sm"
@@ -109,9 +125,15 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
               >
                 <TabsList className="gap-1">
                   <TabsTrigger className="h-7" value="positive">
-                    <div className="flex items-center gap-1 text-xs">
+                    <div className={cn('flex items-center gap-1', !admin7Design && 'text-xs')}>
                       <LucideIcon.ThumbsUp size={14} strokeWidth={1.25} />
-                      <span className="hidden font-medium sm:visible! sm:inline!">
+                      <span
+                        className={
+                          admin7Design
+                            ? '@max-[390px]/feedback:sr-only'
+                            : 'hidden font-medium sm:visible! sm:inline!'
+                        }
+                      >
                         More like this
                       </span>
                       <span className="font-semibold tracking-tight">
@@ -122,9 +144,15 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
                     </div>
                   </TabsTrigger>
                   <TabsTrigger className="h-7" value="negative">
-                    <div className="flex items-center gap-1 text-xs">
+                    <div className={cn('flex items-center gap-1', !admin7Design && 'text-xs')}>
                       <LucideIcon.ThumbsDown size={14} strokeWidth={1.25} />
-                      <span className="hidden font-medium sm:visible! sm:inline!">
+                      <span
+                        className={
+                          admin7Design
+                            ? '@max-[390px]/feedback:sr-only'
+                            : 'hidden font-medium sm:visible! sm:inline!'
+                        }
+                      >
                         Less like this
                       </span>
                       <span className="font-semibold tracking-tight">
@@ -136,32 +164,51 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
-              <HTable className="mr-2 mb-3 lg:hidden xl:visible! xl:block!">Date</HTable>
+              <HTable
+                className={
+                  admin7Design
+                    ? 'mr-2 @max-[315px]/feedback:hidden'
+                    : 'mr-2 mb-3 lg:hidden xl:visible! xl:block!'
+                }
+              >
+                Date
+              </HTable>
             </div>
-            <Separator />
+            {!admin7Design && <Separator />}
             {isLoading ? (
               <SkeletonTable className="mt-3" lines={3} />
             ) : paginatedFeedback && paginatedFeedback.length > 0 ? (
-              <div className={cn('flex w-full flex-col py-3', mobile && 'max-sm:pb-1')}>
+              <div
+                className={
+                  admin7Design
+                    ? 'flex w-full flex-col'
+                    : cn('flex w-full flex-col py-3', mobile && 'max-sm:pb-1')
+                }
+              >
                 {paginatedFeedback.map((item) => (
-                  <div
+                  <FeedbackRow
                     key={item.id}
                     className={cn(
-                      'flex h-10 w-full items-center justify-between gap-3 rounded-sm border-none px-2 text-sm hover:cursor-pointer hover:bg-accent',
-                      mobile &&
+                      admin7Design
+                        ? 'flex h-10 w-full min-w-0 justify-between gap-3 rounded-none px-2 text-base font-normal'
+                        : 'flex h-10 w-full items-center justify-between gap-3 rounded-sm border-none px-2 text-sm hover:cursor-pointer hover:bg-accent',
+                      !admin7Design &&
+                        mobile &&
                         'max-lg:@max-[600px]/feedback:px-0 max-lg:@max-[600px]/feedback:hover:bg-transparent',
                     )}
+                    variant={admin7Design ? 'ghost' : undefined}
                     onClick={() => {
                       navigate(`/members/${item.member.id}`);
                     }}
                   >
-                    <div
+                    <span
                       className={cn(
                         'flex items-center gap-2 font-medium',
+                        admin7Design && 'min-w-0 text-md',
                         mobile && 'max-lg:@max-[600px]/feedback:min-w-0',
                       )}
                     >
-                      <Avatar className={cn('size-7', mobile && 'shrink-0')}>
+                      <Avatar className={cn('size-7', (admin7Design || mobile) && 'shrink-0')}>
                         {item.member?.avatar_image && (
                           <img
                             className="absolute aspect-square size-full"
@@ -175,20 +222,27 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
                         </AvatarFallback>
                       </Avatar>
                       <span
-                        className={mobile ? 'max-lg:@max-[600px]/feedback:truncate' : undefined}
+                        className={
+                          admin7Design
+                            ? 'truncate'
+                            : mobile
+                              ? 'max-lg:@max-[600px]/feedback:truncate'
+                              : undefined
+                        }
                       >
                         {formatMemberName(item.member)}
                       </span>
-                    </div>
-                    <div
+                    </span>
+                    <span
                       className={cn(
                         'whitespace-nowrap text-muted-foreground',
+                        admin7Design && 'shrink-0 tabular-nums',
                         mobile && 'max-lg:@max-[600px]/feedback:shrink-0',
                       )}
                     >
                       {formatTimestamp(item.created_at)}
-                    </div>
-                  </div>
+                    </span>
+                  </FeedbackRow>
                 ))}
               </div>
             ) : (
@@ -201,17 +255,24 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
           </PendingSendEmpty>
         </CardContent>
       ) : (
-        <CardContent className="flex grow flex-col items-center justify-center text-center text-sm text-muted-foreground">
+        <CardContent
+          className={cn(
+            'flex grow flex-col items-center justify-center text-center text-sm text-muted-foreground',
+            admin7Design && 'border-b-0 py-12',
+          )}
+        >
           <div>No members have given feedback yet</div>
           <div>When someone does, you&apos;ll see their response here.</div>
         </CardContent>
       )}
       {feedbackStats.totalFeedback > 0 && !isNewsletterDataHidden && (
-        <CardFooter className={cn('grow-0', mobile && 'max-sm:px-4 max-sm:pb-4')}>
+        <CardFooter
+          className={admin7Design ? 'pt-3 pb-0' : cn('grow-0', mobile && 'max-sm:px-4 max-sm:pb-4')}
+        >
           <div className="flex w-full items-center justify-between gap-3">
             <Button
-              className={mobile ? mobileAnalyticsViewAll : undefined}
-              variant="subtle"
+              className={!admin7Design && mobile ? mobileAnalyticsViewAll : undefined}
+              variant={admin7Design ? 'ghost' : 'subtle'}
               onClick={() => {
                 const positiveFilter = `(feedback.post_id:'${postId}'+feedback.score:1)`;
                 const negativeFilter = `(feedback.post_id:'${postId}'+feedback.score:0)`;
@@ -224,7 +285,7 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
               }}
             >
               View all
-              <LucideIcon.TableOfContents />
+              {admin7Design ? <LucideIcon.ArrowRight /> : <LucideIcon.TableOfContents />}
             </Button>
             {totalPages > 1 && (
               <SimplePagination className="pb-0">

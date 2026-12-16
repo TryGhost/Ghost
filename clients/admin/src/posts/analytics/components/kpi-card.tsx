@@ -1,6 +1,42 @@
 import React from 'react';
 import { Button } from '@tryghost/shade/components';
+import { Inline, Stack } from '@tryghost/shade/primitives';
 import { cn } from '@tryghost/shade/utils';
+
+export function PostKpi({
+  label,
+  value,
+  borderless = false,
+  onViewMembers,
+}: {
+  label: string;
+  value: React.ReactNode;
+  borderless?: boolean;
+  onViewMembers?: () => void;
+}) {
+  return (
+    <Stack
+      className={cn('group @container/kpi relative min-w-0 pb-3', !borderless && 'border-b')}
+      gap="xs"
+    >
+      <Inline gap="xs" justify="between">
+        <span className="column-label text-sm">{label}</span>
+        {onViewMembers && (
+          <Button
+            aria-label={`View members — ${label}`}
+            className="-my-1.5 px-0 opacity-0 transition-opacity group-hover:opacity-100 after:absolute after:inset-0 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            size="sm"
+            variant="link"
+            onClick={onViewMembers}
+          >
+            <span className="@max-[210px]/kpi:hidden">View members</span> →
+          </Button>
+        )}
+      </Inline>
+      <span className="analytics-kpi-value">{value}</span>
+    </Stack>
+  );
+}
 
 export const KpiCardContent: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
   children,

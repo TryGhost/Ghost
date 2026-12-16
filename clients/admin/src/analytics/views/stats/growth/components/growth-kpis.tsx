@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Separator } from '@tryghost/shade/components';
-import { StatsKpiTabs, StatsAreaChart } from '@/analytics/views/stats/components/stats-kpi-tabs';
+import { StatsKpiTabs, StatsAreaChart } from '@/shared/analytics/stats-kpi-tabs';
 import { type GhAreaChartDataItem } from '@tryghost/shade/patterns';
 import { type DiffDirection } from '@/analytics/hooks/use-growth-stats';
 import { STATS_RANGES } from '@/shared/analytics/constants';

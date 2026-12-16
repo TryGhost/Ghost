@@ -1,3 +1,5 @@
+import { TrafficCard } from '@/shared/analytics/traffic-card';
+import { VisitorRow, VisitorTable } from '@/shared/analytics/visitor-table';
 import { cn } from '@tryghost/shade/utils';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
@@ -45,7 +47,11 @@ import { usePostAnalytics } from '@/posts/analytics/providers/post-analytics-con
 // Default source icon URL - apps can override this
 const DEFAULT_SOURCE_ICON_URL = 'https://www.google.com/s2/favicons?domain=ghost.org&sz=64';
 
+const sourceRowId = (source: string) =>
+  `source-row-${source ? source.toLowerCase().replace(/[^a-z0-9]/g, '-') : 'direct'}`;
+
 interface SourcesTableProps {
+  admin7Design?: boolean;
   data: ProcessedSourceData[] | null;
   range?: number;
   defaultSourceIconUrl?: string;
@@ -54,12 +60,37 @@ interface SourcesTableProps {
 }
 
 export const SourcesTable: React.FC<SourcesTableProps> = ({
+  admin7Design,
   dataTableHeader,
   data,
   defaultSourceIconUrl = DEFAULT_SOURCE_ICON_URL,
   onSourceClick,
 }) => {
   const mobile = useFeatureFlag('admin7Mobile');
+  if (admin7Design) {
+    return (
+      <VisitorTable label="Source">
+        {data?.map((row) => (
+          <VisitorRow
+            key={row.source}
+            href={onSourceClick ? undefined : row.linkUrl}
+            icon={
+              <SourceIcon
+                defaultSourceIconUrl={defaultSourceIconUrl}
+                displayName={row.displayName}
+                iconSrc={row.iconSrc}
+              />
+            }
+            name={row.displayName}
+            percentage={row.percentage ?? 0}
+            testId={sourceRowId(row.source)}
+            visits={row.visits}
+            onClick={onSourceClick ? () => onSourceClick(row.source) : undefined}
+          />
+        ))}
+      </VisitorTable>
+    );
+  }
   return (
     <DataList>
       {dataTableHeader && (
@@ -71,14 +102,11 @@ export const SourcesTable: React.FC<SourcesTableProps> = ({
       <DataListBody>
         {data?.map((row) => {
           const isClickable = !!onSourceClick;
-          const sourceId = row.source
-            ? row.source.toLowerCase().replace(/[^a-z0-9]/g, '-')
-            : 'direct';
           return (
             <DataListRow
               key={row.source}
               className={`group/row ${isClickable ? 'cursor-pointer' : ''}`}
-              data-testid={`source-row-${sourceId}`}
+              data-testid={sourceRowId(row.source)}
               onClick={isClickable ? () => onSourceClick(row.source) : undefined}
             >
               <DataListBar
@@ -141,6 +169,7 @@ export const SourcesTable: React.FC<SourcesTableProps> = ({
 };
 
 interface SourcesCardProps {
+  admin7Design?: boolean;
   title?: string;
   description?: string;
   data: BaseSourceData[] | null;
@@ -156,6 +185,7 @@ interface SourcesCardProps {
 }
 
 export const Sources: React.FC<SourcesCardProps> = ({
+  admin7Design,
   data,
   range = 30,
   totalVisitors = 0,
@@ -195,31 +225,47 @@ export const Sources: React.FC<SourcesCardProps> = ({
   const cardTitle = 'Top sources';
   const cardDescription = `How readers found this post ${range && ` ${getPeriodText(range)}`}`;
 
-  if (tableOnly) {
-    const limitedData = extendedData.slice(0, topSourcesLimit);
-    const hasMore = extendedData.length > topSourcesLimit;
+  const hasMore = extendedData.length > topSourcesLimit;
+  const tableProps = { admin7Design, defaultSourceIconUrl, onSourceClick };
+  const topTable = <SourcesTable {...tableProps} data={topSources} dataTableHeader={false} />;
+  const fullTable = hasMore && <SourcesTable {...tableProps} data={extendedData} dataTableHeader />;
 
+  if (admin7Design && !tableOnly) {
+    return (
+      <TrafficCard
+        description={cardDescription}
+        fullTable={fullTable}
+        testId="top-sources-card"
+        title={cardTitle}
+        admin7Design
+      >
+        {topSources.length ? (
+          topTable
+        ) : (
+          <div className="py-20 text-center text-sm text-muted-foreground">
+            No sources data available.
+          </div>
+        )}
+      </TrafficCard>
+    );
+  }
+
+  if (tableOnly) {
     return (
       <div>
-        <SourcesTable
-          data={limitedData}
-          dataTableHeader={false}
-          defaultSourceIconUrl={defaultSourceIconUrl}
-          range={range}
-          onSourceClick={onSourceClick}
-        />
+        {topTable}
         {hasMore && (
-          <div className="mt-4">
+          <div className={admin7Design ? 'mt-3' : 'mt-4'}>
             <Sheet>
               <SheetTrigger asChild>
                 <Button
-                  className={cn(
-                    'w-full',
-                    mobile && mobileAnalyticsViewAll,
-                    mobile && 'max-sm:w-auto',
-                  )}
-                  size="sm"
-                  variant="subtle"
+                  className={
+                    !admin7Design
+                      ? cn('w-full', mobile && mobileAnalyticsViewAll, mobile && 'max-sm:w-auto')
+                      : undefined
+                  }
+                  size={admin7Design ? undefined : 'sm'}
+                  variant={admin7Design ? 'ghost' : 'subtle'}
                 >
                   View all ({formatNumber(extendedData.length)}) <LucideIcon.ArrowRight size={14} />
                 </Button>
@@ -229,15 +275,7 @@ export const Sources: React.FC<SourcesCardProps> = ({
                   <SheetTitle>{cardTitle}</SheetTitle>
                   <SheetDescription>{cardDescription}</SheetDescription>
                 </SheetHeader>
-                <div className="group/datalist">
-                  <SourcesTable
-                    data={extendedData}
-                    dataTableHeader={true}
-                    defaultSourceIconUrl={defaultSourceIconUrl}
-                    range={range}
-                    onSourceClick={onSourceClick}
-                  />
-                </div>
+                <div className="group/datalist">{fullTable}</div>
               </SheetContent>
             </Sheet>
           </div>
@@ -269,18 +307,12 @@ export const Sources: React.FC<SourcesCardProps> = ({
         {isLoading ? (
           <SkeletonTable lines={5} />
         ) : topSources.length > 0 ? (
-          <SourcesTable
-            data={topSources}
-            dataTableHeader={false}
-            defaultSourceIconUrl={defaultSourceIconUrl}
-            range={range}
-            onSourceClick={onSourceClick}
-          />
+          topTable
         ) : (
           <div className="py-20 text-center text-sm text-gray-700">No sources data available.</div>
         )}
       </CardContent>
-      {extendedData.length > 10 && (
+      {hasMore && (
         <CardFooter className={mobile ? 'max-sm:px-4 max-sm:pb-4' : undefined}>
           <Sheet>
             <SheetTrigger asChild>
@@ -293,15 +325,7 @@ export const Sources: React.FC<SourcesCardProps> = ({
                 <SheetTitle>{cardTitle}</SheetTitle>
                 <SheetDescription>{cardDescription}</SheetDescription>
               </SheetHeader>
-              <div className="group/datalist">
-                <SourcesTable
-                  data={extendedData}
-                  dataTableHeader={true}
-                  defaultSourceIconUrl={defaultSourceIconUrl}
-                  range={range}
-                  onSourceClick={onSourceClick}
-                />
-              </div>
+              <div className="group/datalist">{fullTable}</div>
             </SheetContent>
           </Sheet>
         </CardFooter>
