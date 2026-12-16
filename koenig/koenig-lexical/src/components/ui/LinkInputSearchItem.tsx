@@ -4,7 +4,7 @@ import {InputListItem} from './InputList';
 interface LinkInputSearchItemProps {
     dataTestId?: string;
     item: {
-        value?: string | null;
+        value: string | null;
         type?: string;
         Icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
         label: string;

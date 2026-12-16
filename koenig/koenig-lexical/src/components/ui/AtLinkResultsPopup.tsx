@@ -8,7 +8,7 @@ import {getScrollParent} from '../../utils/getScrollParent';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
 interface AtLinkResultItem {
-    value?: string | null;
+    value: string | null;
     type?: string;
     label: string;
     highlight?: boolean;
