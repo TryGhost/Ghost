@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from '@tryghost/admin-x-framework';
+import { getHomepageUrl, useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
 import { useOpenGlobalSearch } from '@/global-search/global-search-context';
 import { searchShortcutLabel } from '@/global-search/search-shortcut';
@@ -53,28 +54,42 @@ function usePlaceShortcuts(enabled: boolean) {
 
 interface PlaceTabProps {
   to: string;
+  href?: string;
   active: boolean;
   shortcut: string;
   className?: string;
   children: React.ReactNode;
 }
 
-function PlaceTab({ to, active, shortcut, className, children }: PlaceTabProps) {
-  return (
-    <Link
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'flex h-full items-center transition-colors hover:text-white',
-        LABEL,
-        active ? 'text-white' : MUTED,
-        className,
-      )}
-      title={shortcut}
-      to={to}
-    >
-      {children}
-    </Link>
-  );
+function PlaceTab({ to, href, active, shortcut, className, children }: PlaceTabProps) {
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const props = {
+    'aria-current': active ? 'page' : undefined,
+    className: cn(
+      'flex h-full items-center transition-colors hover:text-white',
+      LABEL,
+      active ? 'text-white' : MUTED,
+      className,
+    ),
+    title: shortcut,
+    children,
+  } as const;
+
+  if (!href) {
+    return <Link {...props} to={to} />;
+  }
+
+  // Let the browser open the public URL in new tabs. Only plain clicks stay in Admin.
+  function onClick(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    navigate(to, { replace: pathname + search + hash === to });
+  }
+
+  return <a {...props} href={href} onClick={onClick} />;
 }
 
 function SearchPill() {
@@ -208,6 +223,7 @@ function HelpLink() {
  */
 export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
   const { pathname } = useLocation();
+  const { data } = useBrowseSite();
   const isViewSite = pathname === VIEW_SITE_PATH;
   const canCustomize = useCanCustomizeSite();
   // Closed around a full-screen surface, nothing shows where they'd lead
@@ -219,7 +235,12 @@ export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
         <PlaceTab active={!isViewSite} className="font-semibold" shortcut="Option + 1" to="/">
           Ghost
         </PlaceTab>
-        <PlaceTab active={isViewSite} shortcut="Option + 2" to={VIEW_SITE_PATH}>
+        <PlaceTab
+          active={isViewSite}
+          href={data && `${getHomepageUrl(data.site)}?admin_toolbar=0`}
+          shortcut="Option + 2"
+          to={VIEW_SITE_PATH}
+        >
           View site
         </PlaceTab>
       </nav>
