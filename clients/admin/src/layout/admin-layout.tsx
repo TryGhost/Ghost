@@ -137,11 +137,6 @@ const SIDEBAR_PANEL_CLASS_NAME = '[&>[data-sidebar=sidebar]]:relative';
 // Lands on the desktop panel only; the mobile sidebar is a sheet that ignores it.
 const SIDEBAR_SCREEN_TRANSITION_CLASS_NAME =
   'screen-exit-sidebar [view-transition-name:admin-sidebar]';
-// The floating sidebar names its capsule rather than the wrapper around it: a
-// view transition name makes an element a backdrop root, so on the wrapper the
-// capsule's backdrop blur would see nothing behind it.
-const FLOATING_SIDEBAR_SCREEN_TRANSITION_CLASS_NAME =
-  'screen-exit-sidebar [&>[data-slot=floating-sidebar]]:[view-transition-name:admin-sidebar]';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -187,8 +182,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     dunningLocked && 'opacity-40',
   );
   const floatingSidebarClassName = cn(
-    FLOATING_SIDEBAR_SCREEN_TRANSITION_CLASS_NAME,
-    // On the capsule for the same reason (opacity makes a backdrop root too)
+    // The floating sidebar stays live with the frame, including on Back and Forward.
+    'screen-exit-sidebar',
+    // Applying opacity to the wrapper would block the capsule's backdrop blur.
     dunningLocked && '[&>[data-slot=floating-sidebar]]:opacity-40',
   );
 

@@ -516,6 +516,17 @@ body.react-admin [data-navbar='navbar'] {
   background-color: var(--background);
 }
 
+/* Back and Forward can replay a transition React Router remembers from a
+   different layout. Keep the desktop frame live and the empty transition
+   overlay transparent so it never flashes over the page. */
+html:has([data-admin-frame]:not([data-admin-frame='off'])) {
+  view-transition-name: none;
+
+  &::view-transition {
+    background-color: transparent;
+  }
+}
+
 ::view-transition-old(root) {
   animation: screen-transition-fade-out 200ms var(--ease-standard) both;
 }
