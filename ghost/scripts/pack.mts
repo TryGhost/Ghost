@@ -249,17 +249,11 @@ if (patchSpecs.length > 0) {
 //   - allowBuilds + strictDepBuilds (end-user installs need this to permit
 //     native module post-install scripts like better-sqlite3, sharp, re2)
 //   - overrides + packageExtensions (root dependency policy must apply to the
-//     standalone install too)
+//     standalone install too, including the `:optional` removals)
 //   - patchedDependencies, alongside the patch files copied above. Without it
 //     the standalone install resolves those packages unpatched, silently losing
 //     whatever the patch was for — the archive keeps overrides for the same
 //     reason, and a patch is no less part of root dependency policy.
-//   - ignoredOptionalDependencies: the archive gets no .pnpmfile.mjs, so the
-//     readPackage hook that strips knex's optional sqlite3 peer never runs here.
-//     This is what keeps sqlite3 out — dropping the provider (knex-migrator's
-//     optionalDependencies) leaves knex's optional peer with nothing to bind to.
-//     Without it the end-user install pulls sqlite3 back in and fails on
-//     ERR_PNPM_IGNORED_BUILDS, since allowBuilds no longer permits its build.
 // We drop:
 //   - packages: relative paths that don't exist in the standalone dir
 //   - minimumReleaseAge, blockExoticSubdeps, catalogMode: source-repo
@@ -274,7 +268,6 @@ for (const key of [
   'strictDepBuilds',
   'overrides',
   'packageExtensions',
-  'ignoredOptionalDependencies',
   'patchedDependencies',
 ]) {
   if (rootWorkspace[key] !== undefined) {

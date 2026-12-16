@@ -49,7 +49,7 @@ runs:
     # node_modules self-contained.
     - name: Disable pnpm global virtual store
       shell: bash
-      run: echo "pnpm_config_enable_global_virtual_store=false" >> "$GITHUB_ENV"
+      run: echo "pnpm_config_virtual_store_type=project" >> "$GITHUB_ENV"
 
     - name: Check store-cache input
       shell: bash

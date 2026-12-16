@@ -13,7 +13,7 @@ COPY tools/scripts/enforce-package-manager.ts tools/scripts/
 COPY .github/hooks .github/hooks
 RUN npm install -g corepack@0.36.0 && corepack enable
 # node_modules must live in the image, not link into a pnpm store outside it
-ENV pnpm_config_enable_global_virtual_store=false
+ENV pnpm_config_virtual_store_type=project
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store,id=pnpm-store \
     pnpm install --filter @tryghost/e2e --frozen-lockfile --prefer-offline
 

@@ -18,21 +18,11 @@ autoDedupe: true
 # packageExtensions below rather than turning hoisting back on.
 hoist: false
 # Links node_modules into one shared store so worktrees install in seconds. Docker
-# images and CI opt out with pnpm_config_enable_global_virtual_store=false.
-enableGlobalVirtualStore: true
+# images and CI opt out with pnpm_config_virtual_store_type=project.
+virtualStoreType: global
 
 minimumReleaseAge: 4320 # 3 days in minutes; matches Renovate's minimumReleaseAge
 blockExoticSubdeps: true
-
-ignoredOptionalDependencies:
-  # dtrace-provider is pulled in optionally via bunyan, but only works on
-  # macOS Intel (not Apple Silicon) with SIP disabled, so effectively it's
-  # adding more work for no benefit
-  - dtrace-provider
-  # mv is pulled in optionally via bunyan, but only for bunyan's built-in
-  # rotating-file stream, which @tryghost/logging no longer uses. It brings in
-  # rimraf 2 and an old glob with a security advisory.
-  - mv
 
 allowBuilds:
   # Permitted builds are version-scoped. Adding or updating a permitted version
@@ -46,7 +36,6 @@ allowBuilds:
   # nx's postinstall only pre-fetches the Nx Cloud client, which nx also fetches
   # on demand when it runs, so no nx version needs approving.
   nx: false
-  'sharp@0.35.5': true
   # result of build step not used
   msw: false
   # pulled in via docker-modem, not used
@@ -299,11 +288,20 @@ catalogs:
     eslint-plugin-tailwindcss: 3.18.3
 
 overrides:
+  # dtrace-provider is pulled in optionally via bunyan, but only works on
+  # macOS Intel (not Apple Silicon) with SIP disabled, so effectively it's
+  # adding more work for no benefit
+  'dtrace-provider:optional': '-'
+  # mv is pulled in optionally via bunyan, but only for bunyan's built-in
+  # rotating-file stream, which @tryghost/logging no longer uses. It brings in
+  # rimraf 2 and an old glob with a security advisory.
+  'mv:optional': '-'
+  # Pin to the catalog so a new patch release can't split these into two
+  # copies, even while every dependent already accepts the catalog version.
   '@tryghost/errors': 'catalog:'
   '@tryghost/logging': 'catalog:'
   '@tryghost/nql': 'catalog:'
   '@tryghost/nql-lang': 'catalog:'
-  jackspeak: 4.2.3
   moment: 'catalog:'
   moment-timezone: 'catalog:'
   # @types/bookshelf asks for knex 0.21, which only its types read
@@ -322,26 +320,17 @@ overrides:
   # with. The override is global rather than scoped to mg-utils so the component
   # tarball override that pack.mts writes under the same key replaces it.
   '@tryghost/kg-default-cards': 'workspace:*'
-  # GHSA-7cfw-w2rf-f3jc; mg-utils still asks for 5.12.0
-  '@tryghost/mg-utils>fast-xml-parser': '^5.12.1'
   # consolidate 0.15 pulls in a bunch of legacy dependencies that ultimately
   # make their way into the Ghost docker image, forcing a 1.x upgrade trims
   # the final dependency list
   'consolidate@0.15.1': ^1.0.4
   supports-color: '10.2.2'
-  'trim@<0.0.3': ^1.0.0
   # Security patches within the same major for dev, build and test tooling
   # micromark-extension-math asks for ^0.16; markdownlint never loads its katex renderer
   'katex@>=0.11.0 <0.18.2': ^0.19.0
-  're2js@>=2.2.0 <2.8.7': ^2.8.7
-  'tinypool@<2.1.2': ^2.1.2
   # GHSA-3g3m-2fjr-6pw4 has no 10.x/13.x fix; the remaining consumers are dev
   # tooling that only call glob/globSync with options 14 keeps
   'glob@>=9.0.0 <=14.0.1': ^14.0.2
-  # GHSA-ghv9-86vm-4v8m; eslint still asks for ^7.0.6
-  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.2
-  # GHSA-6jpm-p5cq-9q44; vite's optional peer had resolved an older 5.x
-  'terser@>=5.0.0 <5.51.3': ^5.51.4
   # GHSA-g3hv-75wg-m249/GHSA-c859-jr93-m5j4 have no 9.x/10.x fix; typescript-estree,
   # nodemon, editorconfig and map-workspaces only use APIs that 11 keeps.
   # GHSA-3924-r96c-gp9w is fixed in 11.0.10
@@ -354,8 +343,6 @@ overrides:
   'css-select@5>css-what': ^8.1.0
   'css-select@6>css-what': ^8.1.0
   'svgo@4>css-what': ^8.1.0
-  # GHSA-37g9-w4hg-h9qr; viem pins ws 8.21.0 exactly
-  'ws@>=8.0.0 <8.23.0': ^8.23.1
   # GHSA-6jcc-5g8w-32mx; i18next-parser (deprecated) caps at ^24 but extracts the same keys on 26
   'i18next-parser>i18next': 'catalog:'
   # GHSA-c6wh-w8c3-cv3g has no glob 7 fix; broccoli-plugin (via i18next-parser)
@@ -457,10 +444,6 @@ minimumReleaseAgeExclude:
   # nx pins its platform binaries to its own exact version, so the release age
   # of nx itself still gates them
   - '@nx/nx-*'
-  # devEngines runtime: Node.js December 2026 security release
-  - node@26.15.0
-  # mysql2 security advisories fixed in 3.26.x
-  - mysql2@3.26.4
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published
