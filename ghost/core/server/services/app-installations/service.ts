@@ -346,10 +346,9 @@ export class AppInstallationsService {
     if (
       allowMove &&
       current.app_id === marketplace.appId &&
-      current.manifest.identity_key.x === marketplace.publicKey &&
-      !(await this.repository.usedProviderUrl(current.id, marketplace.manifestUrl))
+      current.manifest.identity_key.x === marketplace.publicKey
     ) {
-      return this.moveMarketplace(current, marketplace, { retryUpdate: true });
+      return this.moveMarketplace(current, marketplace, 'browse');
     }
     this.logging.info(
       `[Apps] Marketplace configuration differs from the installed provider. Current manifest ID: ${current.manifest_id}`,
@@ -371,8 +370,22 @@ export class AppInstallationsService {
   private async moveMarketplace(
     current: Installation,
     marketplace: MarketplaceConfig,
-    { retryUpdate = false } = {},
+    source: 'browse' | 'retry' | 'recovery',
   ): Promise<Installation> {
+    if (
+      source !== 'recovery' &&
+      (await this.repository.usedProviderUrl(current.id, marketplace.manifestUrl))
+    ) {
+      // The history query may already see another replica's completed move.
+      const latest = await this.repository.currentMarketplace();
+      if (latest?.id === current.id && matchesMarketplace(marketplace, latest.manifest)) {
+        return latest;
+      }
+      this.logging.info(
+        `[Apps] Marketplace address already used. Current manifest ID: ${current.manifest_id}`,
+      );
+      throw alreadyInstalled(marketplace.appId);
+    }
     const { loaded, started } = await this.loadMarketplace(marketplace);
     await this.review(loaded, started, current);
     const write = await this.withIconCopy({
@@ -396,13 +409,12 @@ export class AppInstallationsService {
       // Browse can race a normal update at the old address. Re-verify once, never
       // following a replacement, reversing a move or retrying operator recovery.
       if (
-        retryUpdate &&
+        source === 'browse' &&
         latest?.id === current.id &&
         latest.manifest_url === current.manifest_url &&
-        latest.manifest.identity_key.x === marketplace.publicKey &&
-        !(await this.repository.usedProviderUrl(latest.id, marketplace.manifestUrl))
+        latest.manifest.identity_key.x === marketplace.publicKey
       ) {
-        return this.moveMarketplace(latest, marketplace);
+        return this.moveMarketplace(latest, marketplace, 'retry');
       }
       throw new errors.ConflictError({
         message: 'Marketplace changed while Ghost was verifying its new address.',
@@ -430,7 +442,7 @@ export class AppInstallationsService {
       current.app_id === marketplace.appId &&
       current.manifest.identity_key.x === marketplace.publicKey
     ) {
-      await this.moveMarketplace(current, marketplace);
+      await this.moveMarketplace(current, marketplace, 'recovery');
       return;
     }
     const { loaded, started } = await this.loadMarketplace(marketplace);

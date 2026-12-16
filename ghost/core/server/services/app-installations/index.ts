@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import errors from '@tryghost/errors';
-import { isValidAppId } from '@tryghost/app-contracts/manifest';
+import { isValidAppId, parseManifestUrl } from '@tryghost/app-contracts/manifest';
 import ghostVersion from '@tryghost/version';
 import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
@@ -49,14 +49,26 @@ function shown(entry: unknown): string {
   return JSON.stringify(entry);
 }
 
-// Revalidate at the trust boundary. The config loader can fall back to raw values
-// in lenient environments. The manifest loader performs the full URL checks.
+// Read per use so configuration changes apply to both provisioning and session checks.
+function getManifestRules() {
+  return {
+    ghostUrls: [urlUtils.urlFor('home', true), urlUtils.urlFor('admin', true)],
+    allowLocalhost: isDevelopment(),
+    ghostVersion: ghostVersion.safe,
+  };
+}
+
+// A lenient config load can leave raw input. Apply the same rules as the manifest loader.
 const MarketplaceConfig = marketplace
   .refine((value) => isValidAppId(value.appId))
-  .transform((value) => ({
-    ...value,
-    manifestUrl: new URL(value.manifestUrl).href,
-  }));
+  .transform((value, ctx) => {
+    const address = parseManifestUrl(value.manifestUrl, getManifestRules());
+    if (!address.success) {
+      ctx.addIssue({ code: 'custom', message: address.error });
+      return z.NEVER;
+    }
+    return { ...value, manifestUrl: address.manifestUrl };
+  });
 
 const ProviderApps = z
   .object({
@@ -138,13 +150,6 @@ export default defineService(
       request: externalRequest,
       getLocalhostAlias: localhostAlias,
     });
-    // Read per use, not once at boot: it's config, which tests change.
-    const getManifestRules = () => ({
-      ghostUrls: [urlUtils.urlFor('home', true), urlUtils.urlFor('admin', true)],
-      allowLocalhost: isDevelopment(),
-      ghostVersion: ghostVersion.safe,
-    });
-
     return new AppInstallationsService({
       knex,
       getMarketplace: () => readMarketplace(),
