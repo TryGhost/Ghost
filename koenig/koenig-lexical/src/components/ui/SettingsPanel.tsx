@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import useSettingsPanelReposition from '../../hooks/useSettingsPanelReposition';
 import {ButtonGroup, type ButtonGroupButton} from './ButtonGroup';
 import {ColorIndicator, type Swatch} from './ColorPicker';
-import {ColorOptionButtons} from './ColorOptionButtons';
+import {type ColorOptionButton, ColorOptionButtons} from './ColorOptionButtons';
 import {Dropdown} from './Dropdown';
 import {Input} from './Input';
 import {InputList, InputListItem} from './InputList';
@@ -335,8 +335,8 @@ interface ColorOptionSettingProps {
     label: string;
     onClick: (name: string) => void;
     selectedName?: string;
-    buttons: {label: string; name: string; color?: string}[];
-    layout?: 'stacked' | string;
+    buttons: ColorOptionButton[];
+    layout?: 'stacked';
     dataTestId?: string;
 }
 
