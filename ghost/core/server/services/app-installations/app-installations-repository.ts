@@ -374,12 +374,12 @@ export class AppInstallationsRepository {
 
   /** Only a deliberate operator recovery can return to a previous provider address. */
   async usedProviderUrl(id: string, url: string): Promise<boolean> {
-    return Boolean(
-      await this.knex(MANIFESTS)
-        .where({ installation_id: id, manifest_url: url })
-        .whereIn('source', ['provider_install', 'provider_update'])
-        .first('id'),
-    );
+    // URL paths are case sensitive even when MySQL's default collation isn't.
+    const candidates = await this.knex(MANIFESTS)
+      .where({ installation_id: id, manifest_url: url })
+      .whereIn('source', ['provider_install', 'provider_update'])
+      .select<{ manifest_url: string }[]>('manifest_url');
+    return candidates.some((row) => row.manifest_url === url);
   }
 
   /** Whether the app has a current installation. Reads no manifest, so nothing can fail to decode. */
@@ -539,13 +539,16 @@ export class AppInstallationsRepository {
     }: { transacting: Knex.Transaction; source?: 'provider_install' | 'install' },
   ): Promise<Installation> {
     const { manifest } = loaded;
-    // Verification ran outside this transaction. Recheck the placement under
-    // lock before inserting in case another replica provisioned a different ID.
-    if (
-      source === 'provider_install' &&
-      (await this.marketplaceRows(transacting).forUpdate().first('installation.id'))
-    ) {
-      throw alreadyInstalled(manifest.id);
+    if (source === 'provider_install') {
+      // Two replicas can have different app IDs and no existing provider row
+      // to lock. Serialize the final placement check on the site's stable row.
+      const site = await transacting('settings').where('key', 'site_uuid').forUpdate().first('id');
+      if (!site) {
+        throw new errors.InternalServerError({ message: 'Cannot lock the Marketplace placement.' });
+      }
+      if (await this.marketplaceRows(transacting).forUpdate().first('installation.id')) {
+        throw alreadyInstalled(manifest.id);
+      }
     }
     const id = new ObjectId().toHexString();
     const manifestId = new ObjectId().toHexString();

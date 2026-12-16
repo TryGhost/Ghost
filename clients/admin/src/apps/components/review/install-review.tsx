@@ -38,8 +38,9 @@ export const InstallReview: React.FC<{ manifestUrl: string | null }> = ({ manife
   // Kept while shown, so Try again confirms the same review.
   const [confirmFailure, setConfirmFailure] = useState<InstallFailure>();
 
-  const { close } = useAppReturn();
-  const open = (installationId: string) => navigate(appRoute(installationId), { replace: true });
+  const { fromApp, close } = useAppReturn();
+  const open = (installationId: string) =>
+    navigate(appRoute(installationId), { replace: true, state: { fromApp } });
 
   const confirmReviewed = async (reviewed: AppInstallationPreview) => {
     setConfirmFailure(undefined);

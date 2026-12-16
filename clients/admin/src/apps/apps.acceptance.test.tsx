@@ -2030,6 +2030,35 @@ describe('Managing apps', () => {
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 
+    it('respects Back within the same app while checking an install request', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:request_install'] }) });
+      fakeInstallations([caller]);
+      await fakeAppPage(caller);
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      answer(await callAppFrame(APP_ORIGIN, 'navigate', '/episodes'));
+      await expect.poll(currentRoute).toBe(APP_ROUTE + '/episodes');
+
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const grant = fakeAdminEndpoint('GET', '/apps/installations/', async () => {
+        await pending;
+        return { app_installations: [caller] };
+      });
+      const result = callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } });
+      try {
+        await expect.poll(() => grant.requests.length).toBe(1);
+        window.history.back();
+        await expect.poll(currentRoute).toBe(APP_ROUTE);
+      } finally {
+        release();
+      }
+      expect(refusal(await result)).toMatch(/rejected/);
+      expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
     it('checks one app across signers and rechecks the caller’s grant on every lookup', async () => {
       const caller = installation({ manifest: manifest({ scopes: ['app:read'] }) });
       const installed = fakeInstallations([caller]);
@@ -2115,6 +2144,33 @@ describe('Managing apps', () => {
       );
       await expect.poll(() => sessionsApi.requests.length).toBe(2);
       expect(currentRoute()).toBe(APP_ROUTE);
+      await expect.element(appsScreen.frame()).toBeVisible();
+    });
+
+    it('returns to the listing after Open from an already-installed review and Cancel', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:request_install'] }) });
+      const target = installation({
+        id: 'installation-2',
+        app_id: 'org.ghost.logbook',
+        status: 'suspended',
+      });
+      fakeInstallations([caller, target]);
+      await fakeAppPage(caller);
+      fakeSessionStart(target.id, target);
+      fakeAdminEndpoint('POST', '/apps/installations/preview/', {
+        app_installation_previews: [pendingPreview(target)],
+      });
+      const listing = APP_ROUTE + '/episodes/12';
+      await renderAdminApp(listing, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      void callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } }).catch(
+        () => {},
+      );
+      await appsScreen.installDialog().getByRole('button', { name: 'Open' }).click();
+      await expect.poll(currentRoute).toBe('/apps/installation-2');
+      await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+      await appsScreen.cancelButton().click();
+      await expect.poll(currentRoute).toBe(listing);
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 
