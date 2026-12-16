@@ -481,7 +481,9 @@ offers the content to copy into a new post, with no retry.
 A save that finds the session gone freezes the queue and opens a sign-in dialog
 over the editor (`reauth-dialog.tsx`); the content stays on screen behind it and
 nothing navigates. The writer's email is already filled in and only the password
-is asked for; the credentials go to the session endpoint and nowhere else. A site
+is asked for; the credentials go only to the sign-in of the auth client the
+site's `/site/` picks (see [the auth README](../../auth/README.md)), the same one
+the sign-in screen uses. A site
 that requires a sign-in code turns the dialog into a second step that asks for
 the emailed code. That step's Resend emails a fresh code and a toast confirms it;
 Resend then reads Sent and stays disabled for fifteen seconds. A wrong password or
