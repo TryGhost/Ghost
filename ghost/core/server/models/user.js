@@ -584,8 +584,9 @@ const User = ghostBookshelf.Model.extend(
       const options = this.filterOptions(unfilteredOptions, 'edit');
       const self = this;
 
-      // The credential row is written with the user, in one transaction
-      if (data.password && !options.transacting) {
+      // The credential row, and the reset links an email change spends, are written with the user
+      // in one transaction
+      if ((data.password || data.email) && !options.transacting) {
         return ghostBookshelf.transaction((transacting) => {
           return self.edit(data, { ...unfilteredOptions, transacting });
         });

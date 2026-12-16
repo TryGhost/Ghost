@@ -152,6 +152,21 @@ export function createAuth(deps: CreateAuthDeps) {
     : [];
   const [, appProvider] = appPlugins;
 
+  // Re-reads the user once the token is stored: an email change committed since Better Auth read
+  // them has spent the token, and a later one deletes it. A suspended user is sent nothing, as
+  // legacy does; their token would be refused anyway
+  async function sendResetLink(userId: string, token: string) {
+    const { internalAdapter } = await auth.$context;
+    const user = await internalAdapter.findUserById(userId);
+    if (!user || staffStatus(user) === 'inactive') {
+      return;
+    }
+    const stored = await internalAdapter.findVerificationValue(`reset-password:${token}`);
+    if (stored?.value === userId) {
+      await deps.sendResetPasswordEmail({ email: user.email, token });
+    }
+  }
+
   const auth = betterAuth({
     // Also Better Auth's only trusted origin, matching the legacy login-CSRF check
     baseURL: adminOrigin,
@@ -195,15 +210,10 @@ export function createAuth(deps: CreateAuthDeps) {
       // As legacy reset tokens
       resetPasswordTokenExpiresIn: 24 * 60 * 60,
       revokeSessionsOnPasswordReset: true,
-      // A suspended user is sent nothing, as legacy does; their token would be refused anyway.
-      // Not awaited, so a staff email answers as fast as an unknown one, and a failure is logged
-      // as it is, not under Better Auth's own message
+      // Not awaited, so the response doesn't wait on mail delivery, and a failure is logged as
+      // it is, not under Better Auth's own message
       async sendResetPassword({ user, token }) {
-        if (staffStatus(user) !== 'inactive') {
-          deps
-            .sendResetPasswordEmail({ email: user.email, token })
-            .catch((err: unknown) => deps.logger.error(err));
-        }
+        sendResetLink(user.id, token).catch((err: unknown) => deps.logger.error(err));
       },
       // emailVerified is virtual and always true, so it proves nothing (plan §4.3)
       requireEmailVerification: false,

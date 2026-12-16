@@ -899,9 +899,10 @@ Runs alongside Phase 5, after Phase 4's token policy and scopes.
 1. Reset routes on `requestPasswordReset`/`resetPassword`, accepting legacy
    tokens for 24 hours after cutover: a token without a `verifications` row
    that isn't Better Auth's shape resets the legacy way until it expires.
-   Ghost's password rules run on native resets too, and every password write
-   deletes the user's outstanding native reset tokens, as it spends a legacy
-   link.
+   A native-shaped token without a row reads as "already used", even when the
+   cleanup job deleted it once expired. Ghost's password rules run on native
+   resets too, and every password or email change deletes the user's
+   outstanding native reset tokens, as either spends a legacy link.
 2. Setup and invitation acceptance stay on Bookshelf, which already writes the
    credential row Better Auth reads in the user's transaction (§4.5), so no
    `setupOwner` or `acceptInvitation` endpoint is needed; e2e tests cover

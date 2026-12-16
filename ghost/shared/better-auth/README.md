@@ -576,11 +576,16 @@ reset:
 
 - `POST` calls `requestPasswordReset`, which stores a 24-hour token in
   `verifications`. `sendResetPassword` emails Ghost's template with the link
-  `<admin>/reset/<token>/`, as before; a suspended user is sent nothing, and a
-  mail failure is logged as Ghost's own error.
-- `PUT` calls `resetPassword` when the token has a `verifications` row.
-  Better Auth's tokens are 24 letters and digits, so one without a row has
-  been used or has expired, with the legacy messages. Any other token is a
+  `<admin>/reset/<token>/`, as before. It sends in the background, so the
+  response doesn't wait on delivery, and only once the token is stored and
+  still the user's, to the user's current address; a suspended user is sent
+  nothing, and a mail failure is logged as Ghost's own error.
+- `PUT` calls `resetPassword` when the token has a `verifications` row, and
+  answers an expired one with the legacy "expired" message. Better Auth's
+  tokens are 24 letters and digits, so one of that shape without a row gets
+  the legacy "already used" message, including a link whose expired row the
+  cleanup job deleted and a 24-character string that was never issued (`400`,
+  where legacy answered a corrupt link with `401`). Any other token is a
   link from before the switch and resets the legacy way until it expires, at
   most 24 hours later. Either way the controller then ends the user's sessions
   and signs this browser in, verified, as before.
