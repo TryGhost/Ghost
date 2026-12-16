@@ -816,7 +816,9 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
   if (isActiveAppSession(session)) {
     // Another administrator may have approved while a dismissed review was refreshing.
     body = <ActiveApp session={session} onEnded={restartSession} />;
-  } else if (dismissed) {
+  } else if (dismissed && (!settled || session?.preview)) {
+    // Cancel hides a pending review. A failed refresh or a missing installation
+    // still belongs on the corresponding app page.
     body = (
       <Suspended installation={session?.installation ?? dismissed} onRestart={restartSession} />
     );
@@ -849,7 +851,7 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     body = <AppsBlocked reason={blocked} onRetry={retry} />;
   } else if (denied) {
     body = <NoAppsAccess />;
-  } else if (outdated && error && !notFound) {
+  } else if (!dismissed && outdated && error && !notFound) {
     const cancel = () => cancelReview(outdated);
     body = (
       <ConsentScreen testId="app-refresh-failed" onCancel={cancel}>

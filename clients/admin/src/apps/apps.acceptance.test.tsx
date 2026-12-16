@@ -676,39 +676,52 @@ describe('Managing apps', () => {
     },
   );
 
-  it('opens a direct visit when another administrator approved during a cancelled refresh', async () => {
-    const suspended = installation({ status: 'suspended', revision: 1 });
-    const { set } = await fakeAppPage(suspended);
-    await renderAdminApp(APP_ROUTE, { labs });
-    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+  it.each(['approved', 'uninstalled'])(
+    'shows the current app state after cancelling a refresh when another administrator %s it',
+    async (outcome) => {
+      const suspended = installation({ status: 'suspended', revision: 1 });
+      const { set } = await fakeAppPage(suspended);
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.approveChangesButton()).toBeVisible();
 
-    const active = installation({ revision: 2 });
-    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
-      set(active);
-      return apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED');
-    });
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    fakeAdminEndpoint('POST', '/apps/installations/installation-1/sessions/', async () => {
-      await pending;
-      return { app_sessions: [{ installation: active, preview: null, token: SESSION_TOKEN }] };
-    });
-    try {
-      await appsScreen.approveChangesButton().click();
-      await page
-        .getByTestId('app-refreshing-review')
-        .getByRole('button', { name: 'Cancel' })
-        .click();
-      await expect.element(appsScreen.reviewChangesButton()).toBeVisible();
-    } finally {
-      release();
-    }
+      const active = installation({ revision: 2 });
+      fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+        if (outcome === 'uninstalled') {
+          return apiError(409, 'This app has been uninstalled.', 'APP_INSTALLATION_UNINSTALLED');
+        }
+        set(active);
+        return apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED');
+      });
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      fakeAdminEndpoint('POST', '/apps/installations/installation-1/sessions/', async () => {
+        await pending;
+        if (outcome === 'uninstalled') {
+          return apiError(404, 'This app is not installed.', 'APP_NOT_INSTALLED');
+        }
+        return { app_sessions: [{ installation: active, preview: null, token: SESSION_TOKEN }] };
+      });
+      try {
+        await appsScreen.approveChangesButton().click();
+        await page
+          .getByTestId('app-refreshing-review')
+          .getByRole('button', { name: 'Cancel' })
+          .click();
+        await expect.element(appsScreen.reviewChangesButton()).toBeVisible();
+      } finally {
+        release();
+      }
 
-    await expect.element(appsScreen.frame()).toBeVisible();
-    expect((await appState()).context?.session).toEqual({ revision: 2 });
-  });
+      if (outcome === 'uninstalled') {
+        await expect.element(appsScreen.notInstalled()).toBeVisible();
+      } else {
+        await expect.element(appsScreen.frame()).toBeVisible();
+        expect((await appState()).context?.session).toEqual({ revision: 2 });
+      }
+    },
+  );
 
   it('can return to the calling listing if refreshing the approval fails', async () => {
     const target = installation({
