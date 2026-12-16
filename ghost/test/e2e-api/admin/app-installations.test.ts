@@ -434,6 +434,30 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.equal((await service().read(installed.id)).manifest_url, MANIFEST_URL);
     });
 
+    it('rechecks a move when another replica updates the original URL during verification', async function () {
+      configure();
+      serve(manifest());
+      const { id } = (await provision()).body.app_installations[0];
+      const next = 'https://other.example.com/ghost-app.json';
+      configure({ manifestUrl: next });
+      nock(new URL(next).origin)
+        .get(new URL(next).pathname)
+        .reply(200, async () => {
+          configure();
+          serve(manifest({ description: 'Updated on the original host.' }));
+          await service().startSession(id, await ownerPrincipal());
+          configure({ manifestUrl: next });
+          return signed(manifest(), next);
+        });
+      serve(manifest(), next);
+      const moved = (await provision()).body.app_installations[0];
+      assert.equal(moved.id, id);
+      assert.equal(moved.manifest_url, next);
+      assert.equal(moved.revision, 2);
+      configure();
+      await provision(409);
+    });
+
     it('only replaces the exact provider requested by the operator after verifying its new signer', async function () {
       configure();
       serve(manifest());

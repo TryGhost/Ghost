@@ -50,6 +50,8 @@ import { AppsGate } from './components/apps-gate';
 import { ConsentScreen } from '@/shared/consent-screen';
 import { ApproveChanges } from './components/review/approve-changes';
 import { Loading } from './components/review/loading';
+import { Failed } from './components/review/failed';
+import { installFailureOf } from './lib/install-failure';
 import { createAppFrameSession } from './lib/app-frame-session';
 import { createAppTokenHolder } from './lib/app-token';
 import {
@@ -849,6 +851,18 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     body = <AppsBlocked reason={blocked} onRetry={retry} />;
   } else if (denied) {
     body = <NoAppsAccess />;
+  } else if (outdated && error && !notFound) {
+    const cancel = () => cancelReview(outdated);
+    body = (
+      <ConsentScreen testId="app-refresh-failed" onCancel={cancel}>
+        <Failed
+          attempted="check"
+          failure={installFailureOf(error)}
+          onClose={cancel}
+          onRetry={retry}
+        />
+      </ConsentScreen>
+    );
   } else if (failure) {
     body = <Unavailable failure={failure} installationId={installationId} onRetry={retry} />;
   } else if (error && !notFound) {

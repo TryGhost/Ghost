@@ -676,6 +676,33 @@ describe('Managing apps', () => {
     },
   );
 
+  it('can return to the calling listing if refreshing the approval fails', async () => {
+    const target = installation({
+      id: 'installation-2',
+      app_id: 'org.ghost.logbook',
+      status: 'suspended',
+    });
+    const listing = APP_ROUTE + '/episodes/12';
+    fakeInstallations([installation(), target]);
+    await fakeAppPage(installation());
+    fakeSessionStart(target.id, target);
+    await renderAdminApp(listing, { labs });
+    await expect.element(appsScreen.frame()).toBeVisible();
+    void callAppFrame(APP_ORIGIN, 'open', { app: { id: target.app_id } }).catch(() => {});
+    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-2/', () =>
+      apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED'),
+    );
+    fakeAdminEndpoint('POST', '/apps/installations/installation-2/sessions/', () =>
+      apiError(409, 'Could not load the app’s manifest.', 'APP_MANIFEST_UNREACHABLE'),
+    );
+    await appsScreen.approveChangesButton().click();
+    await expect.element(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(currentRoute).toBe(listing);
+    await expect.element(appsScreen.frame()).toBeVisible();
+  });
+
   it('starts a new session when Ghost finds the review outdated, and loads the app it resumed', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     const { sessionsApi, set } = await fakeAppPage(suspended);
@@ -779,7 +806,7 @@ describe('Managing apps', () => {
 
     await renderAdminApp(APP_ROUTE, { labs });
     await appsScreen.approveChangesButton().click();
-    await expect.element(appsScreen.unavailable()).toBeVisible();
+    await expect.element(page.getByTestId('app-refresh-failed')).toBeVisible();
     const newer = installation({ status: 'suspended', revision: 2 });
     set({
       installation: newer,

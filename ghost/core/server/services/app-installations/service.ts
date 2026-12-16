@@ -349,7 +349,7 @@ export class AppInstallationsService {
       current.manifest.identity_key.x === marketplace.publicKey &&
       !(await this.repository.usedProviderUrl(current.id, marketplace.manifestUrl))
     ) {
-      return this.moveMarketplace(current, marketplace);
+      return this.moveMarketplace(current, marketplace, { retryUpdate: true });
     }
     this.logging.info(
       `[Apps] Marketplace configuration differs from the installed provider. Current manifest ID: ${current.manifest_id}`,
@@ -368,7 +368,11 @@ export class AppInstallationsService {
     return fetched;
   }
 
-  private async moveMarketplace(current: Installation, marketplace: MarketplaceConfig) {
+  private async moveMarketplace(
+    current: Installation,
+    marketplace: MarketplaceConfig,
+    { retryUpdate = false } = {},
+  ): Promise<Installation> {
     const { loaded, started } = await this.loadMarketplace(marketplace);
     await this.review(loaded, started, current);
     const write = await this.withIconCopy({
@@ -383,6 +387,19 @@ export class AppInstallationsService {
     const result = await this.knex.transaction((transacting) =>
       this.store(current, write, { transacting }),
     );
+    if (result.status === 'changed' && retryUpdate) {
+      // Browse can race a normal update at the old address. Re-verify once, never
+      // following a replacement, reversing a move or retrying operator recovery.
+      const latest = await this.repository.currentMarketplace();
+      if (
+        latest?.id === current.id &&
+        latest.manifest_url === current.manifest_url &&
+        latest.manifest.identity_key.x === marketplace.publicKey &&
+        !(await this.repository.usedProviderUrl(latest.id, marketplace.manifestUrl))
+      ) {
+        return this.moveMarketplace(latest, marketplace);
+      }
+    }
     const installed = await this.read(current.id);
     if (result.status === 'written') {
       this.logProviderApproval(loaded.manifest, installed.revision);
