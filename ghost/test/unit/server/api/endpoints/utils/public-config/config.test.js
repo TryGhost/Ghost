@@ -265,7 +265,7 @@ describe('Public-config response builders', function () {
       assert.equal(configProperties.featurebase.apiKey, undefined);
     });
 
-    it('should strip webhook secrets from hostSettings', function () {
+    it('should strip secrets, internal URLs and verification thresholds from hostSettings', function () {
       configUtils.set('hostSettings', {
         siteId: '123',
         export: {
@@ -274,9 +274,20 @@ describe('Public-config response builders', function () {
         },
         emailVerification: {
           verified: true,
+          adminThreshold: 100,
+          apiThreshold: 200,
+          importThreshold: 300,
+          removedRecipientsThreshold: 400,
           webhookType: 'email_verification',
           webhookUrl: 'https://example.com/verify',
           webhookSecret: 'verification-secret',
+          emailSendingDisabledMessage: 'Sending is on hold',
+          automationSendingDisabledMessage: 'Automations are on hold',
+        },
+        milestones: {
+          enabled: true,
+          url: 'https://example.com/milestones',
+          minThreshold: 100,
         },
       });
 
@@ -288,11 +299,18 @@ describe('Public-config response builders', function () {
           webhookUrl: 'https://example.com/export',
         },
         emailVerification: {
-          verified: true,
-          webhookType: 'email_verification',
-          webhookUrl: 'https://example.com/verify',
+          emailSendingDisabledMessage: 'Sending is on hold',
+          automationSendingDisabledMessage: 'Automations are on hold',
+        },
+        milestones: {
+          enabled: true,
+          minThreshold: 100,
         },
       });
+      assert.equal(
+        configUtils.config.get('hostSettings').milestones.url,
+        'https://example.com/milestones',
+      );
     });
   });
 });

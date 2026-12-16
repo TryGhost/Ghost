@@ -10,12 +10,27 @@ const tinybirdStatsPayloadProperties = ['endpoint', 'endpointBrowser', 'version'
 
 const tinybirdLocalStatsPayloadProperties = ['enabled', 'endpoint', 'datasource'];
 
+// Admin reads only the hold messages; thresholds and webhook details stay server-side
+const emailVerificationClientProperties = [
+  'emailSendingDisabledMessage',
+  'automationSendingDisabledMessage',
+];
+
 const sanitizeHostSettings = (hostSettings) => {
   if (!isPlainObject(hostSettings)) {
     return hostSettings;
   }
 
-  return omit(hostSettings, ['export.webhookSecret', 'emailVerification.webhookSecret']);
+  const sanitized = omit(hostSettings, ['export.webhookSecret', 'milestones.url']);
+
+  if (isPlainObject(hostSettings.emailVerification)) {
+    sanitized.emailVerification = pick(
+      hostSettings.emailVerification,
+      emailVerificationClientProperties,
+    );
+  }
+
+  return sanitized;
 };
 
 const copyPayloadProperties = (target, source, properties) => {
