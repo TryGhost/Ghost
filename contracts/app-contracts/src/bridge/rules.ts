@@ -91,7 +91,7 @@ export const ARGUMENT_MESSAGES = {
   appPath: 'Expected a path within the app, starting with a single /',
   pathMove: 'Expected a move of push or replace',
   place:
-    'Expected a place such as { post: { id } }, { page: { id } }, { member: { id } } or { apps: true }',
+    'Expected a place such as { post: { id } }, { page: { id } }, { member: { id } }, { apps: true }, { app: { id } } or { install: { manifest_url } }',
   overlayOptions: `Expected overlay options such as { tint: 'dialog' }, with a tint of: ${OVERLAY_TINTS.join(', ')}`,
 } as const;
 

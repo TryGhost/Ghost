@@ -242,6 +242,17 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
   });
 
   describe('installing', function () {
+    it('leaves installations approved by an unknown source to newer replicas', async function () {
+      const installed = await install();
+      await models.Base.knex('app_installation_manifests')
+        .where({ installation_id: installed.id })
+        .update({ source: 'future' });
+      assert.deepEqual(await service().browse(), []);
+      assert.equal(await service().readAccess(installed.id), null);
+      await assert.rejects(service().uninstall(owner, installed.id), /App installation not found/);
+      assert.equal((await installationRow(installed.id)).status, 'active');
+    });
+
     it('stores the validated manifest, with its URLs resolved', async function () {
       const installation = await install();
 

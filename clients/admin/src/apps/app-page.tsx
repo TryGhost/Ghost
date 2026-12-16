@@ -362,7 +362,10 @@ const AppFrame: React.FC<{
         try {
           const data = await fetchApi<unknown>(apiUrl('/apps/installations/'), { signal });
           result = SessionAppsSchema.parse(data);
-        } catch {
+        } catch (error) {
+          if (!signal.aborted) {
+            reportAppsError(error);
+          }
           throw new BridgeError('network_error', 'Couldn’t check the app’s current permissions');
         }
         if (signal.aborted) {
