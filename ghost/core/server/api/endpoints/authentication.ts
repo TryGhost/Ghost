@@ -59,6 +59,10 @@ const messages = {
  * email address
  */
 async function sendPasswordResetEmail(email: string) {
+  if (isBetterAuth) {
+    return auth.betterAuthPasswordReset.request(email);
+  }
+
   let token: Awaited<ReturnType<typeof auth.passwordreset.generateToken>>;
 
   try {
@@ -72,6 +76,23 @@ async function sendPasswordResetEmail(email: string) {
   }
 
   await auth.passwordreset.sendResetNotification(token, api.mail);
+}
+
+/**
+ * Resets the password and returns the user. Under better-auth, a token from
+ * before the switch isn't Better Auth's, and resets the legacy way.
+ */
+async function doReset(frame: ResetPasswordFrame): Promise<{ user: { id: string } }> {
+  const userId = isBetterAuth
+    ? await auth.betterAuthPasswordReset.reset(frame.data.password_reset[0])
+    : null;
+  if (userId) {
+    return { user: { id: userId } };
+  }
+
+  const { options, tokenParts } = await auth.passwordreset.extractTokenParts(frame);
+  const internalOptions = Object.assign(options, { context: { internal: true } });
+  return auth.passwordreset.doReset(internalOptions, tokenParts, api.settings);
 }
 
 const controller = {
@@ -184,14 +205,7 @@ const controller = {
     options: ['ip', 'userAgent'],
     async query(frame: ResetPasswordFrame) {
       await auth.setup.assertSetupCompleted(true)();
-      const { options, tokenParts } = await auth.passwordreset.extractTokenParts(frame);
-      const internalOptions = Object.assign(options, { context: { internal: true } });
-
-      const doResetParams = await auth.passwordreset.doReset(
-        internalOptions,
-        tokenParts,
-        api.settings,
-      );
+      const doResetParams = await doReset(frame);
 
       if (isBetterAuth) {
         // Signs the user out everywhere, then in here, verified (plan §5.1)

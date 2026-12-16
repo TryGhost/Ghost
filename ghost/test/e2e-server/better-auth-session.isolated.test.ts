@@ -129,7 +129,10 @@ describe.skipIf(isSQLite)('Admin API /session under auth:engine better-auth', fu
   const assertIncorrectCredentials = (response: request.Response) => {
     const [error] = response.body.errors;
     assert.equal(error.type, 'ValidationError');
-    assert.equal(error.message, 'Your email or password is incorrect.');
+    assert.equal(
+      error.message,
+      'Your email or password is incorrect. If you were asked to reset your password, check your email for a link.',
+    );
     assert.equal(error.code, null);
   };
 

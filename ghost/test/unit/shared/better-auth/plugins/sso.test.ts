@@ -47,7 +47,12 @@ function setup(users: Array<{ id: string; status: string }>) {
     telemetry: { enabled: false },
     logger: { disabled: true },
     plugins: [
-      ghostStaffLifecycle({ sendPasswordResetEmail: async () => {}, staffStatuses }),
+      ghostStaffLifecycle({
+        sendPasswordResetEmail: async () => {},
+        validatePassword: () => ({ isValid: true }),
+        deleteLegacySessions: async () => {},
+        staffStatuses,
+      }),
       ghostSso({ staffStatuses }),
     ],
   });

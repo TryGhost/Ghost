@@ -16,7 +16,7 @@ import {
 } from './plugins/device-verification';
 import { ghostSessionGate } from './plugins/session-gate';
 import { ghostStaleCookies, type StaleCookie } from './plugins/stale-cookies';
-import { ghostStaffLifecycle, type StaffStatuses } from './plugins/staff-lifecycle';
+import { ghostStaffLifecycle, staffStatus, type StaffStatuses } from './plugins/staff-lifecycle';
 import { ROUTES } from './routes';
 import {
   generateGhostId,
@@ -49,8 +49,10 @@ export type CreateAuthDeps = {
   logger: Logger;
   /** Ghost's `spam` limiters, which also back the compatibility routes */
   limiters: Limiters;
-  /** Emails a legacy password reset link; a locked user's sign-in sends one */
-  sendPasswordResetEmail(email: string): Promise<void>;
+  /** Emails a password reset link for a token from `/request-password-reset`, as `<admin>/reset/<token>/` */
+  sendResetPasswordEmail(message: { email: string; token: string }): Promise<void>;
+  /** Ghost's rules for a new password (`lib/validate-password`) */
+  validatePassword(password: string, email: string): { isValid: boolean; message?: string };
   /** `security:staffDeviceVerification`, read per session so config changes apply */
   isStaffDeviceVerificationEnabled(): boolean;
   /** The `require_email_mfa` setting */
@@ -150,7 +152,22 @@ export function createAuth(deps: CreateAuthDeps) {
     : [];
   const [, appProvider] = appPlugins;
 
-  return betterAuth({
+  // Re-reads the user once the token is stored: an email change committed since Better Auth read
+  // them has spent the token, and a later one deletes it. A suspended user is sent nothing, as
+  // legacy does; their token would be refused anyway
+  async function sendResetLink(userId: string, token: string) {
+    const { internalAdapter } = await auth.$context;
+    const user = await internalAdapter.findUserById(userId);
+    if (!user || staffStatus(user) === 'inactive') {
+      return;
+    }
+    const stored = await internalAdapter.findVerificationValue(`reset-password:${token}`);
+    if (stored?.value === userId) {
+      await deps.sendResetPasswordEmail({ email: user.email, token });
+    }
+  }
+
+  const auth = betterAuth({
     // Also Better Auth's only trusted origin, matching the legacy login-CSRF check
     baseURL: adminOrigin,
     basePath: `${urlUtils.getSubdir()}${BASE_PATH}`,
@@ -188,6 +205,16 @@ export function createAuth(deps: CreateAuthDeps) {
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
+      // Ghost's own rules run in ghostStaffLifecycle; this only stops Better Auth's 128 refusing more
+      maxPasswordLength: 256,
+      // As legacy reset tokens
+      resetPasswordTokenExpiresIn: 24 * 60 * 60,
+      revokeSessionsOnPasswordReset: true,
+      // Not awaited, so the response doesn't wait on mail delivery, and a failure is logged as
+      // it is, not under Better Auth's own message
+      async sendResetPassword({ user, token }) {
+        sendResetLink(user.id, token).catch((err: unknown) => deps.logger.error(err));
+      },
       // emailVerified is virtual and always true, so it proves nothing (plan §4.3)
       requireEmailVerification: false,
       password: {
@@ -279,7 +306,15 @@ export function createAuth(deps: CreateAuthDeps) {
       ghostSessionGate({ staffStatuses }),
       // Ahead of device verification, whose hook can end a sign-in with an error
       ghostStaleCookies(staleCookies),
-      ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail, staffStatuses }),
+      ghostStaffLifecycle({
+        // Through the instance, so the link is a native reset token
+        sendPasswordResetEmail: async (email) => {
+          await auth.api.requestPasswordReset({ body: { email } });
+        },
+        validatePassword: deps.validatePassword,
+        deleteLegacySessions: (userId) => deps.db('sessions').where({ user_id: userId }).del(),
+        staffStatuses,
+      }),
       ghostSso({ staffStatuses }),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,
@@ -332,6 +367,7 @@ export function createAuth(deps: CreateAuthDeps) {
       },
     },
   });
+  return auth;
 }
 
 export type GhostAuth = ReturnType<typeof createAuth>;

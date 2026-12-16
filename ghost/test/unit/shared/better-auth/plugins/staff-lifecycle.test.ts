@@ -56,6 +56,7 @@ function setup(users: Array<{ id: string; status: string }>) {
     verification: [],
   };
   const resetEmails: string[] = [];
+  const legacySessionsDeleted: string[] = [];
 
   const auth = betterAuth({
     baseURL: 'http://localhost:2368',
@@ -63,6 +64,7 @@ function setup(users: Array<{ id: string; status: string }>) {
     database: memoryAdapter(db),
     emailAndPassword: {
       enabled: true,
+      revokeSessionsOnPasswordReset: true,
       password: {
         hash: async (password) => `hashed:${password}`,
         verify: async ({ hash, password }) => hash === `hashed:${password}`,
@@ -89,6 +91,14 @@ function setup(users: Array<{ id: string; status: string }>) {
         sendPasswordResetEmail: async (email) => {
           resetEmails.push(email);
         },
+        // Stands in for Ghost's rules: refuses the user's own email
+        validatePassword: (password, email) =>
+          password === email
+            ? { isValid: false, message: 'Your password is not secure enough.' }
+            : { isValid: true },
+        deleteLegacySessions: async (userId) => {
+          legacySessionsDeleted.push(userId);
+        },
       }),
       sessionCreator,
     ],
@@ -99,7 +109,7 @@ function setup(users: Array<{ id: string; status: string }>) {
   const signIn = (id: string, password = PASSWORD) =>
     auth.api.signInEmail({ body: { email: `${id}@example.com`, password } });
 
-  return { auth, db, resetEmails, user, sessionsOf, signIn };
+  return { auth, db, resetEmails, legacySessionsDeleted, user, sessionsOf, signIn };
 }
 
 const apiError = (status: string, code: string) => (err: unknown) => {
@@ -141,12 +151,21 @@ describe('ghostStaffLifecycle', function () {
 
     it('emails a locked user a reset link on a wrong password, with the generic error', async function () {
       const { signIn, resetEmails } = setup([{ id: 'locked', status: 'locked' }]);
+      const body = (attempt: Promise<unknown>) =>
+        attempt.then(
+          () => assert.fail('signed in'),
+          (err: { body?: unknown }) => err.body,
+        );
 
-      await assert.rejects(
-        signIn('locked', 'wrong'),
-        apiError('UNAUTHORIZED', 'INVALID_EMAIL_OR_PASSWORD'),
-      );
+      const locked = await body(signIn('locked', 'wrong'));
 
+      // The same answer as an unknown email, and copy that points a locked user to the email
+      assert.deepEqual(locked, await body(signIn('nobody')));
+      assert.deepEqual(locked, {
+        code: 'INVALID_EMAIL_OR_PASSWORD',
+        message:
+          'Your email or password is incorrect. If you were asked to reset your password, check your email for a link.',
+      });
       assert.deepEqual(resetEmails, ['locked@example.com']);
     });
 
@@ -350,6 +369,40 @@ describe('ghostStaffLifecycle', function () {
       await resetPassword(auth, 'active');
 
       assert.equal(user('active').status, 'active');
+    });
+
+    it("refuses a password Ghost's rules refuse, with the rule's message", async function () {
+      const { auth, db } = setup([{ id: 'active', status: 'active' }]);
+      const ctx = await auth.$context;
+      await ctx.internalAdapter.createVerificationValue({
+        identifier: 'reset-password:token-active',
+        value: 'active',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      await assert.rejects(
+        auth.api.resetPassword({
+          body: { token: 'token-active', newPassword: 'active@example.com' },
+        }),
+        (err: { body?: { code?: string; message?: string } }) => {
+          assert.equal(err.body?.code, 'PASSWORD_NOT_ALLOWED');
+          assert.equal(err.body?.message, 'Your password is not secure enough.');
+          return true;
+        },
+      );
+      assert.equal(db.account[0].password, `hashed:${PASSWORD}`);
+    });
+
+    it("ends the user's sessions, including legacy ones", async function () {
+      const { auth, signIn, sessionsOf, legacySessionsDeleted } = setup([
+        { id: 'active', status: 'active' },
+      ]);
+      await signIn('active');
+
+      await resetPassword(auth, 'active');
+
+      assert.equal(sessionsOf('active').length, 0);
+      assert.deepEqual(legacySessionsDeleted, ['active']);
     });
   });
 

@@ -257,12 +257,11 @@ Server-only endpoints use `createAuthEndpoint.serverOnly()`. Ghost operations
 that make several Better Auth writes open them with `runWithTransaction` from
 `@better-auth/core/context`, so `databaseHooks.*.before` hooks run in the
 same transaction; `after` hooks run after it commits. Operations that also
-write Ghost tables through Bookshelf (`acceptInvitation` consumes the invite
-and assigns a role) need both sides in one Knex transaction. Better Auth's
-transaction adapter does not expose its `trx`, so this needs a bridge, for
-example the Knex adapter exposing the active `trx` or binding Better Auth's
-current adapter to a transaction Ghost opened. Spike it before Phase 6,
-with a test that a failure on either side rolls back both.
+write Ghost tables through Bookshelf need both sides in one Knex transaction.
+Better Auth's transaction adapter does not expose its `trx`, so they need a
+bridge, for example the Knex adapter exposing the active `trx`. Setup and
+invitation acceptance avoid the question: they stay in Bookshelf, which writes
+the credential row Better Auth reads in the user's own transaction (§4.5).
 Hook and plugin writes go through `getCurrentAdapter(ctx.context.adapter)`
 (exported from `better-auth`): `ctx.context.adapter` itself is outside the
 transaction, so a write through it survives a rollback.
@@ -288,8 +287,7 @@ Auth core.
 - `databaseHooks.session.create.before`: refuse non-active users on every path.
   It runs after the before-hooks above, so only users still non-active by then
   are refused.
-- Server-only: `setupOwner`, `acceptInvitation` (user + credential account +
-  role in one transaction), `createVerifiedSession` (the admin origin is
+- Server-only: `createVerifiedSession` (the admin origin is
   required, since a session without one is anonymous), `revokeUserSessions`,
   `revokeAllSessions`. Authentication reset keeps legacy `lockAll`, which
   locks users and replaces their credentials in the same transaction as the
@@ -652,7 +650,7 @@ Existing tests (§7) must pass unchanged under every engine setting.
 | `PUT /session/verify` `{token}`                       | `200 OK`, bare `401` on wrong code                                                                                                                                                                 | `/device-verification/verify`                                                                |
 | `POST /authentication/password_reset`                 | `Check your email for further instructions.`; suspended refused                                                                                                                                    | `requestPasswordReset`; link stays `<admin>/reset/<token>/`                                  |
 | `PUT /authentication/password_reset`                  | `Password updated` + verified session; expired/invalid/corrupt messages                                                                                                                            | `resetPassword` + `createVerifiedSession`; legacy tokens accepted for 24 hours after cutover |
-| `/authentication/setup`, `/authentication/invitation` | unchanged                                                                                                                                                                                          | `setupOwner`, `acceptInvitation`                                                             |
+| `/authentication/setup`, `/authentication/invitation` | unchanged                                                                                                                                                                                          | unchanged; the user and credential row are written in one Bookshelf transaction (§4.5)       |
 | `POST /authentication/reset`                          | `{security_action}`                                                                                                                                                                                | also revokes all sessions and Bearer tokens                                                  |
 | `PUT /users/password`                                 | other sessions revoked, own rotated and verified                                                                                                                                                   | `changePassword` with `revokeOtherSessions: true` + `createVerifiedSession`                  |
 | `GET/PUT /users/:id/token`, integration key refresh   | unchanged                                                                                                                                                                                          | `getOrCreateStaffToken`, `rotateSecret`                                                      |
@@ -682,14 +680,14 @@ compatibility.
 Compatibility controllers map Better Auth `APIError`s to `@tryghost/errors`
 with today's messages, so older Admin builds keep working:
 
-| Better Auth                    | Ghost error                                              |
-| ------------------------------ | -------------------------------------------------------- |
-| `INVALID_EMAIL_OR_PASSWORD`    | `ValidationError` `Your email or password is incorrect.` |
-| `PASSWORD_RESET_REQUIRED`      | `PasswordResetRequiredError`                             |
-| `ACCOUNT_SUSPENDED`            | `NoPermissionError` `This account has been suspended.`   |
-| `DEVICE_VERIFICATION_REQUIRED` | `NoPermissionError`, `Needs2FAError`, `2FA_*` code       |
-| `INVALID_TOKEN` / expired      | existing reset-token messages                            |
-| `TOO_MANY_REQUESTS`            | `TooManyRequestsError`                                   |
+| Better Auth                    | Ghost error                                            |
+| ------------------------------ | ------------------------------------------------------ |
+| `INVALID_EMAIL_OR_PASSWORD`    | `ValidationError` (below)                              |
+| `PASSWORD_RESET_REQUIRED`      | `PasswordResetRequiredError`                           |
+| `ACCOUNT_SUSPENDED`            | `NoPermissionError` `This account has been suspended.` |
+| `DEVICE_VERIFICATION_REQUIRED` | `NoPermissionError`, `Needs2FAError`, `2FA_*` code     |
+| `INVALID_TOKEN` / expired      | existing reset-token messages                          |
+| `TOO_MANY_REQUESTS`            | `TooManyRequestsError`                                 |
 
 The native endpoints emit the codes the React `AuthClient` expects
 (`PASSWORD_RESET_REQUIRED`, `INVALID_CODE`, `twoFactorRedirect` +
@@ -704,6 +702,11 @@ compatibility `POST /session` does the same (SC-90): it answers
 `INVALID_EMAIL_OR_PASSWORD` with one generic `ValidationError` (422, no `code`),
 so Admin shows the message without marking either field. Legacy sign-in keeps
 today's messages.
+
+A locked user's password was replaced, so it never matches and they only ever
+see the generic error, while a reset link goes out (PLA-705). Native sign-in and
+`POST /session` therefore both word it for everyone as "Your email or password is incorrect. If you were asked to reset your password, check your email for a link." It doesn't say
+a link was sent, which would be false for a mistyped password.
 
 ### 5.4 Behaviour
 
@@ -894,10 +897,18 @@ Runs alongside Phase 5, after Phase 4's token policy and scopes.
 ### Phase 6: Passwords, setup, invitations (M)
 
 1. Reset routes on `requestPasswordReset`/`resetPassword`, accepting legacy
-   tokens for 24 hours after cutover.
-2. `setupOwner` and `acceptInvitation` used by `auth/setup.js` and
-   `services/invites/accept.ts`; invitation tokens stay in `invites`.
-3. `PasswordResetRequiredError` for locked users, with the automatic email.
+   tokens for 24 hours after cutover: a token without a `verifications` row
+   that isn't Better Auth's shape resets the legacy way until it expires.
+   A native-shaped token without a row reads as "already used", even when the
+   cleanup job deleted it once expired. Ghost's password rules run on native
+   resets too, and every password or email change deletes the user's
+   outstanding native reset tokens, as either spends a legacy link.
+2. Setup and invitation acceptance stay on Bookshelf, which already writes the
+   credential row Better Auth reads in the user's transaction (§4.5), so no
+   `setupOwner` or `acceptInvitation` endpoint is needed; e2e tests cover
+   native sign-in straight after each. Invitation tokens stay in `invites`.
+3. Locked users get the reset email on any sign-in attempt and the reworded
+   generic error (§5.3).
 4. Run `authentication`, `invites`, `test/legacy/api/admin/authentication`,
    and `e2e/tests/admin/reset-password`, `staff-role-smoke`,
    `settings/danger-zone`.

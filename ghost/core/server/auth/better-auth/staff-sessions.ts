@@ -1,5 +1,6 @@
 import type { GhostAuth } from '../../../../shared/better-auth';
 import { sessionCookies } from './session-controller';
+import { createPasswordReset, type PasswordReset } from './password-reset';
 import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 export type StaffSessionsDeps = {
@@ -81,4 +82,18 @@ export default function getStaffSessions(): StaffSessions {
     });
   }
   return staffSessions;
+}
+
+let passwordReset: PasswordReset | undefined;
+
+/**
+ * Password reset on Better Auth, which ends the user's sessions too; built here, where Core
+ * already reads the instance. Better Auth loads only under its engine, so callers check it first
+ */
+export function getPasswordReset(): PasswordReset {
+  passwordReset ??= createPasswordReset({
+    getAuth: () => getBetterAuth().api,
+    getContext: () => getBetterAuth().$context,
+  });
+  return passwordReset;
 }

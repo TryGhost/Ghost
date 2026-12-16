@@ -23,6 +23,18 @@ export async function readPasswordHash(
 }
 
 /**
+ * Spends the user's Better Auth reset links. They name the user, not the password or the email,
+ * so a new password or email spends them here, as either spends a legacy link. The prefix and
+ * value are Better Auth's (`ghostStaffLifecycle`).
+ */
+export async function spendResetLinks(executor: Knex, userId: string): Promise<void> {
+  await executor('verifications')
+    .where('identifier', 'like', 'reset-password:%')
+    .where({ value: userId })
+    .del();
+}
+
+/**
  * Stores a user's new hash in their credential row, creating it if missing.
  * Pass the user write's transaction so both commit together.
  *
@@ -37,6 +49,7 @@ export async function writePasswordHash(
 ): Promise<void> {
   const now = new Date();
   if (!isNew) {
+    await spendResetLinks(executor, userId);
     const updated = await executor('user_accounts')
       .where({ provider_id: 'credential', account_id: userId })
       .update({ password: hash, updated_at: now });

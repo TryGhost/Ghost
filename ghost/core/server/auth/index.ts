@@ -38,6 +38,13 @@ export = {
     return require('./better-auth/staff-sessions').default();
   },
 
+  // Password reset on Better Auth's native endpoints; only under auth:engine better-auth
+  get betterAuthPasswordReset(): ReturnType<
+    typeof import('./better-auth/staff-sessions').getPasswordReset
+  > {
+    return require('./better-auth/staff-sessions').getPasswordReset();
+  },
+
   // App tokens from Better Auth's OAuth provider; under either engine, as it says whether apps
   // can get tokens
   get appTokens(): ReturnType<typeof import('./better-auth/app-tokens').default> {
