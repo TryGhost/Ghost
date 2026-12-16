@@ -45,6 +45,8 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    base_branches:
+      - '^seven$'
     ignore_usernames:
       - app/tryghost-renovate
       - dependabot[bot]
