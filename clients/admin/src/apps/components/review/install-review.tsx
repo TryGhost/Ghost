@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { isOutdatedReviewCode } from '@tryghost/app-contracts';
-import { useNavigate, useRouterDestination } from '@tryghost/admin-x-framework';
+import { useIsCurrentLocation, useNavigate } from '@tryghost/admin-x-framework';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
 import { AlreadyInstalled } from './already-installed';
 import { Failed } from './failed';
@@ -32,7 +32,7 @@ function isPreview(value: unknown): value is AppInstallationPreview {
  */
 export const InstallReview: React.FC<{ manifestUrl: string | null }> = ({ manifestUrl }) => {
   const navigate = useNavigate();
-  const destination = useRouterDestination();
+  const isCurrentReview = useIsCurrentLocation();
   const { preview, reload, replace, confirm, isConfirming } = useInstallFlow(manifestUrl);
   const [notice, setNotice] = useState<string>();
   // Kept while shown, so Try again confirms the same review.
@@ -45,8 +45,8 @@ export const InstallReview: React.FC<{ manifestUrl: string | null }> = ({ manife
     setConfirmFailure(undefined);
     try {
       const installed = await confirm(reviewed);
-      // A late approval must not navigate away from a page reached with Back.
-      if (destination() !== '/apps/install') {
+      // Another install link has the same pathname but owns a different review.
+      if (!isCurrentReview()) {
         return;
       }
       const { name } = reviewed.manifest;
@@ -57,6 +57,9 @@ export const InstallReview: React.FC<{ manifestUrl: string | null }> = ({ manife
         close();
       }
     } catch (error) {
+      if (!isCurrentReview()) {
+        return;
+      }
       const apiError = apiErrorOf(error);
       const code = apiError?.code;
       if (isOutdatedReviewCode(code)) {

@@ -588,8 +588,8 @@ const ActiveApp: React.FC<{
 };
 
 /**
- * A suspended app never loads behind consent. Cancel restores the app's own page and
- * its navigation. Reviewing again starts a fresh session in case the update changed.
+ * A suspended app never loads behind consent. Cancel returns to the calling
+ * app when there is one. Direct visits keep the app's own review action.
  */
 const NeedsApproval: React.FC<{
   installation: AppInstallation;
@@ -598,6 +598,7 @@ const NeedsApproval: React.FC<{
   onRestart: () => void;
   onOutdated: () => void;
 }> = ({ installation, preview, afterOutdatedReview, onRestart, onOutdated }) => {
+  const { fromApp, close } = useAppReturn();
   const [reviewing, setReviewing] = useState(true);
   if (reviewing) {
     return (
@@ -606,7 +607,7 @@ const NeedsApproval: React.FC<{
           afterOutdatedReview={afterOutdatedReview}
           preview={preview}
           onApproved={onRestart}
-          onClose={() => setReviewing(false)}
+          onClose={fromApp ? close : () => setReviewing(false)}
           onOutdated={onOutdated}
         />
       </div>

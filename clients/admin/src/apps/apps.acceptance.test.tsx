@@ -2127,12 +2127,16 @@ describe('Managing apps', () => {
       fakeInstallations([installation(), target]);
       await fakeAppPage(installation());
       const session = fakeSessionStart(target.id, target);
-      await renderAdminApp(APP_ROUTE, { labs });
+      const listing = APP_ROUTE + '/episodes/12';
+      await renderAdminApp(listing, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       void callAppFrame(APP_ORIGIN, 'open', { app: { id: target.app_id } }).catch(() => {});
 
       await expect.poll(currentRoute).toBe('/apps/installation-2');
       await expect.poll(() => session.requests.length).toBe(1);
+      await appsScreen.installDialog().getByRole('button', { name: 'Cancel' }).click();
+      await expect.poll(currentRoute).toBe(listing);
+      await expect.element(appsScreen.frame()).toBeVisible();
     });
 
     it.each(['before lookup', 'before session start'])(

@@ -93,6 +93,7 @@ export {
   RouterProvider,
   useNavigate,
   useRouterDestination,
+  useIsCurrentLocation,
   ViewTransitionControllerProvider,
   useRouteHasParams,
   resetScrollPosition,

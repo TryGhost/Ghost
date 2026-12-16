@@ -404,6 +404,31 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.equal((await manifestRows()).length, 2);
     });
 
+    it('requires explicit replacement for a new Marketplace ID even with the same signer', async function () {
+      configure();
+      serve(manifest());
+      const { body } = await provision();
+      const original = body.app_installations[0];
+      const [approval] = await manifestRows();
+      const id = 'com.example.store';
+      configure({ appId: id });
+      await provision(409);
+      await assert.rejects(service().provisionMarketplaceInBackground(), {
+        code: 'APP_ALREADY_INSTALLED',
+      });
+      assert.equal(await service().readAccess(original.id), null);
+      serve(manifest({ id }));
+      await service().provisionMarketplaceInBackground(approval.id);
+      const [replacement] = await service().browse();
+      assert.equal(replacement.app_id, id);
+      assert.notEqual(replacement.id, original.id);
+      assert.equal((await installationRow(original.id)).status, 'uninstalled');
+      configure();
+      await provision(409);
+      assert.deepEqual(await service().browse(), []);
+      assert.equal((await manifestRows()).length, 2);
+    });
+
     it('isolates a provider with unsupported scopes after a rollback without dropping its grants', async function () {
       const other = await install({ id: 'com.example.other' });
       configure();
