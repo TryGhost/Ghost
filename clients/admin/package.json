@@ -93,7 +93,7 @@
     "@tryghost/app-sdk": "workspace:*",
     "@tryghost/test-data": "workspace:*",
     "@types/node": "catalog:",
-    "@types/papaparse": "5.5.2",
+    "@types/papaparse": "5.5.3",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/react-svg-map": "2.1.4",
