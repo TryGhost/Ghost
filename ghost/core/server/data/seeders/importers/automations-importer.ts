@@ -4,7 +4,7 @@ import type { Knex } from 'knex';
 import { TableImporter } from './table-importer';
 import { blogStartDate } from '../utils/blog-info';
 import { toDatabaseDate } from '#support/database';
-import type { AutomationStatus } from '../../../services/automations/automations-repository';
+import type { AutomationStatus } from '../../../services/automations/automations-types';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../services/member-welcome-emails/constants';
 
 type Automation = {

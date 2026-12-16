@@ -25,8 +25,7 @@ const fakeWaitHoursMultiplier = parseFakeWaitHoursMultiplier(
   config.get('automations:fakeWaitHoursMultiplier'),
 );
 
-// NOTE: We are transitioning to this new API. This will be removed soon. See NY-1704.
-const automationsApi2 = createAutomationsApi2({
+const automationsApi = createAutomationsApi2({
   domainEvents,
   enforceActivationLimit: enforceAutomationActivationLimit,
   fakeWaitHoursMultiplier,
@@ -71,48 +70,31 @@ function getTinybirdClient() {
   }
 }
 
-export const browse = automationsApi2.browse;
-
-export const getMemberEnrollments = automationsApi2.getMemberEnrollments;
-
-export const getNumberOfAutomations = automationsApi2.getNumberOfAutomations;
-
-export const hasActiveLabelAddedTrigger = automationsApi2.hasActiveLabelAddedTrigger;
-
-export const read = automationsApi2.read;
-
-export const readPerformanceStats = automationsApi2.readPerformanceStats;
-
-export const browseRuns = automationsApi2.browseRuns;
-
-export const readRunHistory = automationsApi2.readRunHistory;
-
-export const browseActionLinks = automationsApi2.browseActionLinks;
-
-export const add = automationsApi2.add;
-
-export const edit = automationsApi2.edit;
-
-export const requestPoll = automationsApi2.requestPoll;
-
-export const notify = automationsApi2.notify;
-
-export const fetchAndLockSteps = automationsApi2.fetchAndLockSteps;
-export const finishStepAndEnqueueNext = automationsApi2.finishStepAndEnqueueNext;
-export const markStepTerminal = automationsApi2.markStepTerminal;
-
-export const deferStep = automationsApi2.deferStep;
-
-export const retryStep = automationsApi2.retryStep;
-
-export const recordEmailSent = automationsApi2.recordEmailSent;
-
-export const getAutomatedEmailRecipientsByMailgunIds =
-  automationsApi2.getAutomatedEmailRecipientsByMailgunIds;
-
-export const trackEmailDeliveredAndOpened = automationsApi2.trackEmailDeliveredAndOpened;
+export const {
+  add,
+  browse,
+  browseActionLinks,
+  browseRuns,
+  deferStep,
+  edit,
+  fetchAndLockSteps,
+  finishStepAndEnqueueNext,
+  getAutomatedEmailRecipientsByMailgunIds,
+  getMemberEnrollments,
+  getNumberOfAutomations,
+  hasActiveLabelAddedTrigger,
+  markStepTerminal,
+  notify,
+  read,
+  readPerformanceStats,
+  readRunHistory,
+  recordEmailSent,
+  requestPoll,
+  retryStep,
+  trackEmailDeliveredAndOpened,
+} = automationsApi;
 
 export const trackEmailClicked = async (
   options: TrackEmailClickedOptions,
   connectionOptions: { transacting: Knex.Transaction },
-) => automationsApi2.trackEmailClicked(options, { connection: connectionOptions.transacting });
+) => automationsApi.trackEmailClicked(options, { connection: connectionOptions.transacting });

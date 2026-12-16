@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
-import type { AutomationStatus } from './automations-repository';
+import type { AutomationStatus } from './automations-types';
 import { getLimitService } from '../../../legacy-registry/limits';
 
 export function getAutomationActivationLimit() {

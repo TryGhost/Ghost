@@ -6,7 +6,7 @@ import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
-import type { AutomationRunMember } from './automations-repository';
+import type { AutomationRunMember } from './automations-types';
 import type { AutomationsRepository2 } from './automations-repository-2';
 import {
   actionEmailCountsRowSchema,

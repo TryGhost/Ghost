@@ -3,7 +3,7 @@ import type { Promisable } from 'type-fest';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { AutomationsApi2 } from './automations-api-2';
 import type { RecordEmailSentOptions } from './automations-repository-2';
-import type { AutomationStepToRun } from './automations-repository';
+import type { AutomationStepToRun } from './automations-types';
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
