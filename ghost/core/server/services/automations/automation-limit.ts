@@ -11,6 +11,10 @@ export function getAutomationActivationLimit() {
     : null;
 }
 
+export async function enforceAutomationActivationLimit(transacting: Knex | Knex.Transaction) {
+  await getLimitService().errorIfWouldGoOverLimit('limitAutomations', { transacting });
+}
+
 /**
  * There can be a limit to the number of enabled automations.
  *

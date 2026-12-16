@@ -6,12 +6,13 @@ import { onTestFinished } from 'vitest';
 // @ts-expect-error Test utilities currently lack type definitions.
 import testUtils from '../../../utils';
 import { fromDatabaseDate, toDatabaseDate } from '#support/database';
-import { browse } from '../../../../core/server/services/automations/automations-api';
+import { add, browse } from '../../../../core/server/services/automations/automations-api';
 import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
 import urlUtils from '../../../../core/shared/url-utils';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../../core/server/services/member-welcome-emails/constants';
+import { NON_EMPTY_EMAIL_LEXICAL } from '../../../utils/automations-fixtures';
 const dbUtils = require('../../../utils/db-utils');
 
 describe('database automations repository', function () {
@@ -22,13 +23,19 @@ describe('database automations repository', function () {
   const createApi = () =>
     createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex }),
+      enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,
       getActivationLimit: () => null,
       getSiteId: () => 'site-a',
       getTinybirdClient: () => null,
+      graphDependencies: {
+        defaultEmailDesignSlug: 'default',
+        formatEmailLexical: (lexical) => lexical,
+      },
       labs: { isSet: () => true },
       domainEvents: { dispatch: () => {} },
       urlUtils,
+      validateEmailLexical: async () => true,
     });
 
   async function insertAutomation({
@@ -206,23 +213,22 @@ describe('database automations repository', function () {
 
   describe('add', function () {
     it('saves a new active automation with actions and edges', async function () {
-      const repo = createDatabaseAutomationsRepository({ knex });
-      const actions = [1, 2].map((wait_hours) => ({
-        id: ObjectId().toHexString(),
-        type: 'wait' as const,
-        data: { wait_hours },
-      }));
-      const data = {
-        status: 'active' as const,
-        actions,
-        edges: [{ source_action_id: actions[0].id, target_action_id: actions[1].id }],
+      const firstId = ObjectId().toHexString();
+      const secondId = ObjectId().toHexString();
+      const data: Parameters<typeof add>[0] = {
+        status: 'active',
+        actions: [
+          { id: firstId, type: 'wait', data: { wait_hours: 1 } },
+          { id: secondId, type: 'wait', data: { wait_hours: 2 } },
+        ],
+        edges: [{ source_action_id: firstId, target_action_id: secondId }],
         name: `Creation test ${ObjectId().toHexString()}`,
         description: 'Test description',
         trigger_rules: [
-          { trigger_type: 'free_signup' as const, scope: null, product_id: null, direction: null },
+          { trigger_type: 'free_signup', scope: null, product_id: null, direction: null },
         ],
       };
-      const automation = await repo.add(data);
+      const automation = await add(data);
 
       try {
         assert(ObjectId.isValid(automation.id));
@@ -245,6 +251,57 @@ describe('database automations repository', function () {
         await knex('automation_actions').whereIn('id', actionIds).del();
         await knex('automations').where('id', automation.id).del();
       }
+    });
+
+    it('rolls back the automation, trigger and actions when a graph revision cannot be inserted', async function () {
+      const labelId = ObjectId().toHexString();
+      await knex('labels').insert({
+        id: labelId,
+        name: `Creation test ${labelId}`,
+        slug: `creation-test-${labelId}`,
+        created_at: toDatabaseDate(new Date()),
+      });
+      onTestFinished(async () => {
+        await knex('labels').where('id', labelId).delete();
+      });
+
+      const actionId = ObjectId().toHexString();
+      const name = `Creation test ${actionId}`;
+      await assert.rejects(
+        add({
+          name,
+          description: '',
+          status: 'active',
+          trigger_rules: [
+            {
+              trigger_type: 'label_added',
+              label_id: labelId,
+              scope: null,
+              product_id: null,
+              direction: null,
+            },
+          ],
+          actions: [
+            {
+              id: actionId,
+              type: 'send_email',
+              data: {
+                email_subject: 'Welcome',
+                email_lexical: NON_EMPTY_EMAIL_LEXICAL,
+                email_design_setting_id: ObjectId().toHexString(),
+              },
+            },
+          ],
+          edges: [],
+        }),
+        { code: 'ER_NO_REFERENCED_ROW_2', message: /automation_action_revisions/ },
+      );
+      assert.equal(await knex('automations').where({ name }).first(), undefined);
+      assert.equal(
+        await knex('automation_trigger_rules').where('label_id', labelId).first(),
+        undefined,
+      );
+      assert.equal(await knex('automation_actions').where('id', actionId).first(), undefined);
     });
   });
 

@@ -84,13 +84,19 @@ describe('Automation run history from the execution', function () {
     repository = createDatabaseAutomationsRepository({ knex: db });
     automationsApi2 = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex: db }),
+      enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,
       getActivationLimit: () => null,
       getSiteId: () => 'site-a',
       getTinybirdClient: () => null,
+      graphDependencies: {
+        defaultEmailDesignSlug: 'default',
+        formatEmailLexical: (lexical) => lexical,
+      },
       labs: { isSet: () => true },
       domainEvents: { dispatch: () => {} },
       urlUtils,
+      validateEmailLexical: async () => true,
     });
     pollOptions = {
       automationsApi: { ...repository, ...automationsApi2 },

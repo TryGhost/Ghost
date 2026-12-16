@@ -5,6 +5,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
 import { type DatabaseDate, fromDatabaseDate } from '#support/database';
 import ghostConfig from '../../../../core/shared/config';
+import urlUtils from '../../../../core/shared/url-utils';
+import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
 import type { AddAutomationData } from '../../../../core/server/services/automations/automations-schemas';
 import type {
   ActionToInsert,
@@ -240,6 +242,22 @@ describe('database automations repository', function () {
       });
       const writes = createDatabaseAutomationsRepository({ knex: trx });
       const repository = createDatabaseAutomationsRepository2({ knex });
+      const api = createAutomationsApi2({
+        domainEvents: { dispatch: () => {} },
+        enforceActivationLimit: async () => {},
+        fakeWaitHoursMultiplier: null,
+        getActivationLimit: () => null,
+        getSiteId: () => 'site-a',
+        getTinybirdClient: () => null,
+        graphDependencies: {
+          defaultEmailDesignSlug: 'default-automated-email',
+          formatEmailLexical: (lexical) => urlUtils.lexicalToTransformReady(lexical, null),
+        },
+        labs: { isSet: () => true },
+        repository: createDatabaseAutomationsRepository2({ knex: trx }),
+        urlUtils,
+        validateEmailLexical: async () => true,
+      });
       const wait = {
         id: ObjectId().toHexString(),
         type: 'wait',
@@ -255,7 +273,7 @@ describe('database automations repository', function () {
         },
       } satisfies AddAutomationData['actions'][number];
       const edges = [{ source_action_id: wait.id, target_action_id: email.id }];
-      const automation = await writes.add({
+      const automation = await api.add({
         name: 'Graph replacement',
         description: '',
         status: 'inactive',
@@ -281,6 +299,10 @@ describe('database automations repository', function () {
       assert(design);
       const latest = '2099-04-05 06:07:08';
       const revisions = trx('automation_action_revisions').where({ action_id: email.id });
+      expect(await revisions.clone().first()).toMatchObject({
+        email_design_setting_id: design.id,
+        email_lexical: linkLexical('__GHOST_URL__/archive/'),
+      });
       await revisions.clone().update({ created_at: latest });
       await trx('automation_action_revisions').insert({
         id: 'ffffffffffffffffffffffff',
@@ -289,10 +311,6 @@ describe('database automations repository', function () {
         email_subject: 'Older subject',
       });
       const initialRevisions = await revisions.clone().orderBy('created_at');
-      expect(initialRevisions.at(-1)).toMatchObject({
-        email_design_setting_id: design.id,
-        email_lexical: linkLexical('__GHOST_URL__/archive/'),
-      });
 
       await writes.edit(automation.id, { status: 'inactive', actions: [wait, email], edges });
       expect(await revisions.clone().orderBy('created_at')).toEqual(initialRevisions);

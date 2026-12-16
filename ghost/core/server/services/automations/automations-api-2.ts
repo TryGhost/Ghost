@@ -11,6 +11,7 @@ import { toDatabaseDate } from '#support/database';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../member-welcome-emails/constants';
 import { buildAutomation, buildAutomationSummary } from './automation-detail';
 import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
+import { replaceAutomationGraph } from './automation-graph';
 import {
   browseMemberSearch,
   normalizeMemberSearch,
@@ -18,6 +19,7 @@ import {
 } from './automation-member-search';
 import { decodeRunCursor, encodeRunCursor, type RunCursorScope } from './automation-run-cursor';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
+import { validateAutomationData, validateTriggerReferences } from './automation-validation';
 import type {
   AutomationRunHistory,
   AutomationStepToRun,
@@ -27,6 +29,7 @@ import type {
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
+  AutomationRow,
   ClaimedStep,
   EmailRecipientToInsert,
   LockedRunStep,
@@ -36,6 +39,7 @@ import type {
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
+import type { AddAutomationData } from './automations-schemas';
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
@@ -139,22 +143,28 @@ const hashEnrollment = (
  */
 export const createAutomationsApi2 = <RepositoryTransaction>({
   domainEvents,
+  enforceActivationLimit,
   fakeWaitHoursMultiplier,
   getActivationLimit,
   getSiteId,
   getTinybirdClient,
+  graphDependencies,
   labs,
   repository,
   urlUtils,
+  validateEmailLexical,
 }: Readonly<{
   domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
+  enforceActivationLimit: (trx: RepositoryTransaction) => Promise<void>;
   fakeWaitHoursMultiplier: null | number;
   getActivationLimit: () => ((trx: RepositoryTransaction) => Promise<boolean | undefined>) | null;
   getSiteId: () => string;
   getTinybirdClient: () => TinybirdClient | null;
+  graphDependencies: Parameters<typeof replaceAutomationGraph>[1];
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
   urlUtils: Pick<UrlUtils, 'transformReadyToAbsolute'>;
+  validateEmailLexical: (lexical: string) => Promise<boolean>;
 }>) => {
   const ensureDefaultAutomation = async (
     trx: RepositoryTransaction,
@@ -310,6 +320,68 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
+    add: async (data: AddAutomationData) => {
+      await validateAutomationData(data, validateEmailLexical);
+
+      return await repository.withTransaction(async (trx) => {
+        await repository.lockAutomationChanges(trx);
+        switch (data.status) {
+          case 'active':
+            await enforceActivationLimit(trx);
+            break;
+          case 'inactive':
+          case 'archived':
+            break;
+          default: {
+            const _exhaustive: never = data.status;
+            throw new errors.InternalServerError({
+              message: `Unexpected automation status: ${_exhaustive}`,
+            });
+          }
+        }
+
+        const tierIds = [
+          ...new Set(
+            data.trigger_rules.flatMap((rule) => (rule.product_id ? [rule.product_id] : [])),
+          ),
+        ];
+        if (tierIds.length > 0) {
+          const lockedTierIds = await repository.lockActivePaidTiers(trx, tierIds);
+          if (lockedTierIds.length !== tierIds.length) {
+            throw new errors.ValidationError({
+              message: 'Trigger tiers must all be active paid tiers.',
+              property: 'trigger_rules',
+            });
+          }
+        }
+        await validateTriggerReferences(repository, trx, data.trigger_rules);
+
+        const now = new Date();
+        const timestamp = toDatabaseDate(now);
+        const automation: AutomationRow = {
+          id: ObjectId().toHexString(),
+          slug: null,
+          name: data.name,
+          description: data.description,
+          status: data.status,
+          created_at: timestamp,
+          updated_at: timestamp,
+        };
+        await repository.insertAutomation(trx, automation);
+        await repository.insertTriggerRules(
+          trx,
+          data.trigger_rules.map((rule) => ({
+            ...rule,
+            id: ObjectId().toHexString(),
+            automation_id: automation.id,
+            created_at: now,
+          })),
+        );
+        await replaceAutomationGraph(repository, graphDependencies, trx, automation.id, data);
+        return await buildAutomation(repository, urlUtils, trx, automation);
+      });
+    },
+
     browse: async () => {
       const client = getTinybirdClient();
       const [page, stats] = await Promise.all([

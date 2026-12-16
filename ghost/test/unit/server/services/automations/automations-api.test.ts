@@ -9,8 +9,7 @@ import {
   NON_EMPTY_EMAIL_LEXICAL,
 } from '../../../../utils/automations-fixtures';
 
-const { repositoryAdd, repositoryEdit } = vi.hoisted(() => ({
-  repositoryAdd: vi.fn(),
+const { repositoryEdit } = vi.hoisted(() => ({
   repositoryEdit: vi.fn(),
 }));
 
@@ -25,7 +24,6 @@ vi.mock(
       ...actual,
       createDatabaseAutomationsRepository: vi.fn((options) => ({
         ...actual.createDatabaseAutomationsRepository(options),
-        add: repositoryAdd,
         edit: repositoryEdit,
       })),
     };
@@ -94,7 +92,6 @@ describe('automations API', function () {
 
   afterEach(function () {
     sinon.restore();
-    repositoryAdd.mockReset();
     repositoryEdit.mockReset();
   });
 
@@ -102,92 +99,6 @@ describe('automations API', function () {
     it('returns the repository count', async function () {
       assert.equal(await automationsApi.getNumberOfAutomations(), 20);
     });
-  });
-
-  describe('add', function () {
-    const actions = [buildWaitAction(), buildSendEmailAction()];
-    const valid = {
-      name: 'New automation',
-      description: '',
-      trigger_rules: [
-        { trigger_type: 'free_signup' as const, scope: null, product_id: null, direction: null },
-      ],
-      status: 'active' as const,
-      actions,
-      edges: [buildEdge(actions[0], actions[1])],
-    };
-
-    it('adds automations', async function () {
-      const tierIds = [ObjectId().toHexString(), ObjectId().toHexString()];
-      const payload = {
-        ...valid,
-        description: 'Welcome selected paid members',
-        trigger_rules: tierIds.map((productId) => ({
-          trigger_type: 'paid_subscription_started' as const,
-          scope: 'specific_paid_tier' as const,
-          product_id: productId,
-          direction: null,
-        })),
-      };
-      const saved = { ...payload, id: ObjectId().toHexString() };
-      repositoryAdd.mockResolvedValue(saved);
-
-      assert.strictEqual(await automationsApi.add(payload), saved);
-      expect(repositoryAdd).toHaveBeenCalledExactlyOnceWith(payload);
-    });
-
-    it.each(['inactive', 'archived'] as const)(
-      'can add an %s automation with no actions',
-      async function (status) {
-        const payload = { ...valid, status, actions: [], edges: [] };
-        const saved = { ...payload, id: ObjectId().toHexString() };
-        repositoryAdd.mockResolvedValue(saved);
-
-        assert.strictEqual(await automationsApi.add(payload), saved);
-
-        expect(repositoryAdd).toHaveBeenCalledExactlyOnceWith(payload);
-      },
-    );
-
-    it('rejects invalid graphs and email content', async function () {
-      const invalidPayloads = [
-        { ...valid, actions: [actions[0], actions[0]] },
-        { ...valid, edges: [] },
-        { ...valid, edges: [buildEdge(actions[0], buildWaitAction())] },
-        { ...valid, actions: [buildSendEmailAction({ email_lexical: 'invalid' })], edges: [] },
-        { ...valid, actions: [buildSendEmailAction({ email_subject: '' })], edges: [] },
-        {
-          ...valid,
-          actions: [buildSendEmailAction({ email_lexical: EMPTY_EMAIL_LEXICAL })],
-          edges: [],
-        },
-        { ...valid, actions: [] },
-      ];
-      for (const payload of invalidPayloads) {
-        await assert.rejects(automationsApi.add(payload), {
-          errorType: 'ValidationError',
-          statusCode: 422,
-        });
-      }
-      expect(repositoryAdd).not.toHaveBeenCalled();
-    });
-
-    it.each(['inactive', 'archived'] as const)(
-      'allows empty email drafts when %s',
-      async function (status) {
-        const payload = {
-          ...valid,
-          status,
-          actions: [
-            buildSendEmailAction({ email_subject: '', email_lexical: EMPTY_EMAIL_LEXICAL }),
-          ],
-          edges: [],
-        };
-        await automationsApi.add(payload);
-        expect(repositoryAdd).toHaveBeenCalledExactlyOnceWith(payload);
-        expect(repositoryEdit).not.toHaveBeenCalled();
-      },
-    );
   });
 
   describe('edit', function () {

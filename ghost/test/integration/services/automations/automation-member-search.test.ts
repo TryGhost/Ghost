@@ -68,13 +68,19 @@ describe('Bounded search traversal with SQLite', () => {
   ) {
     const api = createAutomationsApi2({
       domainEvents: { dispatch: () => {} },
+      enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,
       getActivationLimit: () => null,
       getSiteId: () => 'site-a',
       getTinybirdClient: () => tinybird,
+      graphDependencies: {
+        defaultEmailDesignSlug: 'default',
+        formatEmailLexical: (lexical) => lexical,
+      },
       labs: { isSet: () => true },
       repository,
       urlUtils: { transformReadyToAbsolute: (url) => url },
+      validateEmailLexical: async () => true,
     });
     return api.browseRuns(scope.automation_id, {
       search: options.search ?? 'anna',

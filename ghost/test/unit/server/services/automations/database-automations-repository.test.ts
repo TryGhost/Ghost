@@ -4,7 +4,10 @@ import errors from '@tryghost/errors';
 import ObjectId from 'bson-objectid';
 import createKnex, { type Knex } from 'knex';
 import moment from 'moment';
-import { NON_EMPTY_EMAIL_LEXICAL } from '../../../../utils/automations-fixtures';
+import {
+  EMPTY_EMAIL_LEXICAL,
+  NON_EMPTY_EMAIL_LEXICAL,
+} from '../../../../utils/automations-fixtures';
 import urlUtils from '../../../../../core/shared/url-utils';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
@@ -653,12 +656,18 @@ describe('automations repository', function () {
     api = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex }),
       domainEvents: { dispatch: () => {} },
+      enforceActivationLimit: async () => {},
       labs: { isSet: () => true },
       fakeWaitHoursMultiplier: null,
       getActivationLimit: () => null,
       getSiteId: () => 'site-a',
       getTinybirdClient: () => null,
+      graphDependencies: {
+        defaultEmailDesignSlug: 'default-automated-email',
+        formatEmailLexical: (lexical) => lexical,
+      },
       urlUtils,
+      validateEmailLexical: async () => true,
     });
   });
 
@@ -706,7 +715,7 @@ describe('automations repository', function () {
           product_id: null,
         },
       ];
-      const added = await repo.add({ ...data, trigger_rules });
+      const added = await api.add({ ...data, trigger_rules });
       assert.deepEqual(added.trigger_rules, trigger_rules);
       assert.deepEqual((await api.read(added.id)).trigger_rules, trigger_rules);
 
@@ -738,7 +747,7 @@ describe('automations repository', function () {
         direction: null,
       },
     ])('creates $trigger_type automations with scope $scope', async function (rule) {
-      const automation = await repo.add({
+      const automation = await api.add({
         ...data,
         trigger_rules: [rule],
       });
@@ -752,7 +761,7 @@ describe('automations repository', function () {
     });
 
     it('creates automations for specific paid tiers', async function () {
-      const automation = await repo.add(data);
+      const automation = await api.add(data);
 
       assert.equal(automation.name, data.name);
       assert.equal(automation.description, data.description);
@@ -783,7 +792,7 @@ describe('automations repository', function () {
     it.each(['inactive', 'archived'] as const)(
       'persists %s automations without actions',
       async function (status) {
-        const saved = await repo.add({
+        const saved = await api.add({
           name: 'Empty draft',
           description: '',
           status,
@@ -806,16 +815,40 @@ describe('automations repository', function () {
       },
     );
 
+    it.each(['inactive', 'archived'] satisfies Array<AutomationStatus>)(
+      'allows empty email drafts when %s',
+      async function (status) {
+        const saved = await api.add({
+          ...data,
+          status,
+          actions: [
+            {
+              id: ObjectId().toHexString(),
+              type: 'send_email',
+              data: {
+                email_subject: '',
+                email_lexical: EMPTY_EMAIL_LEXICAL,
+                email_design_setting_id: 'default-automated-email',
+              },
+            },
+          ],
+          edges: [],
+        });
+        const [action] = saved.actions;
+        assert(action?.type === 'send_email');
+        assert.equal(action.data.email_subject, '');
+        assert.equal(action.data.email_lexical, EMPTY_EMAIL_LEXICAL);
+        assert.deepEqual(await api.read(saved.id), saved);
+      },
+    );
+
     it('rejects actions that belong to another automation', async function () {
       const existingId = await insertAutomation({ slug: null, triggerTierScope: 'free' });
       const existing = await api.read(existingId);
-      await assert.rejects(
-        repo.add({ ...data, actions: existing.actions, edges: existing.edges }),
-        {
-          errorType: 'ValidationError',
-          property: 'actions.id',
-        },
-      );
+      await assert.rejects(api.add({ ...data, actions: existing.actions, edges: existing.edges }), {
+        errorType: 'ValidationError',
+        property: 'actions.id',
+      });
       assert.equal(await knex('automations').where({ name: data.name }).first(), undefined);
       assert.deepEqual(await knex('automation_trigger_rules').whereIn('product_id', tierIds), []);
       assert.deepEqual(await api.read(existingId), existing);
@@ -873,7 +906,7 @@ describe('automations repository', function () {
 
     it('rejects missing tiers when creating an automation', async function () {
       await knex('products').where({ id: tierIds[1] }).delete();
-      await assert.rejects(repo.add(data), {
+      await assert.rejects(api.add(data), {
         errorType: 'ValidationError',
         property: 'trigger_rules',
       });
@@ -883,7 +916,7 @@ describe('automations repository', function () {
 
     it('rejects free tiers when creating an automation', async function () {
       await knex('products').where({ id: tierIds[1] }).update({ type: 'free' });
-      await assert.rejects(repo.add(data), {
+      await assert.rejects(api.add(data), {
         errorType: 'ValidationError',
         property: 'trigger_rules',
       });
@@ -893,7 +926,7 @@ describe('automations repository', function () {
 
     it('rejects archived tiers when creating an automation', async function () {
       await knex('products').where({ id: tierIds[1] }).update({ active: false });
-      await assert.rejects(repo.add(data), {
+      await assert.rejects(api.add(data), {
         errorType: 'ValidationError',
         property: 'trigger_rules',
       });

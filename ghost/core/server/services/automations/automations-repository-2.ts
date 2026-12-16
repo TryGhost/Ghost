@@ -332,6 +332,8 @@ export type AutomationsRepository2<Connection> = {
     toInsert: ReadonlyArray<ActionToInsert>,
   ) => Promisable<void>;
 
+  insertAutomation: (connection: Connection, row: AutomationRow) => Promisable<void>;
+
   insertAutomationIfSlugMissing: (connection: Connection, row: AutomationRow) => Promisable<void>;
 
   /** Insert an automated email recipient. */
@@ -423,6 +425,8 @@ export type AutomationsRepository2<Connection> = {
    */
   lockActionRevisions: (connection: Connection, revisionIds: Iterable<string>) => Promisable<void>;
 
+  lockActivePaidTiers: (connection: Connection, tierIds: readonly string[]) => Promisable<string[]>;
+
   lockAutomation: (connection: Connection, automationId: string) => Promisable<void>;
 
   /** Prevent concurrent publication and deletion of an automation's trigger label. */
@@ -444,6 +448,8 @@ export type AutomationsRepository2<Connection> = {
       staleLockCutoff: Date;
     },
   ) => Promisable<void>;
+
+  lockTriggerLabel: (connection: Connection, labelId: string | null) => Promisable<string | null>;
 
   probeMemberSearch: (
     connection: Connection,

@@ -674,6 +674,10 @@ export const createDatabaseAutomationsRepository2 = ({
       }
     },
 
+    async insertAutomation(connection, row) {
+      await connection('automations').insert(row);
+    },
+
     async insertAutomationIfSlugMissing(connection, row) {
       await connection('automations').insert(row).onConflict('slug').ignore();
     },
@@ -1005,6 +1009,16 @@ export const createDatabaseAutomationsRepository2 = ({
         .forUpdate();
     },
 
+    async lockActivePaidTiers(connection, tierIds) {
+      const rows: unknown[] = await connection('products')
+        .select('id')
+        .whereIn('id', tierIds)
+        .where({ type: 'paid', active: true })
+        .orderBy('id')
+        .forUpdate();
+      return rows.map((row) => idRowSchema.parse(row).id);
+    },
+
     async lockAutomation(connection, automationId) {
       await connection('automations').select('id').where('id', automationId).forUpdate().first();
     },
@@ -1054,6 +1068,15 @@ export const createDatabaseAutomationsRepository2 = ({
         .where((builder) => {
           builder.whereNull('locked_by').orWhere('locked_at', '<', staleLockCutoffString);
         });
+    },
+
+    async lockTriggerLabel(connection, labelId) {
+      const row: unknown = await connection('labels')
+        .select('id')
+        .where('id', labelId)
+        .forUpdate()
+        .first();
+      return row === undefined ? null : idRowSchema.parse(row).id;
     },
 
     async probeMemberSearch(connection, automationId, query) {
