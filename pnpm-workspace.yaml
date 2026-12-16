@@ -179,7 +179,7 @@ catalog:
   fs-extra: 11.4.1
   glob: 15.0.3
   globals: 17.15.0
-  got: 16.3.1
+  got: 16.3.2
   highlight.js: 11.12.0
   html-minifier-next: 9.1.4
   html-to-text: 10.0.1
