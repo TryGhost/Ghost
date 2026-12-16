@@ -1,4 +1,4 @@
-import KoenigComposerContext, {type AutocompleteLink} from '../../context/KoenigComposerContext';
+import KoenigComposerContext, {type AutocompleteLink, type UploadError} from '../../context/KoenigComposerContext';
 import React from 'react';
 import clsx from 'clsx';
 import useSettingsPanelReposition from '../../hooks/useSettingsPanelReposition';
@@ -406,7 +406,7 @@ interface MediaUploadSettingProps {
     src?: string;
     alt?: string;
     isLoading?: boolean;
-    errors?: {message: string}[];
+    errors?: UploadError[];
     progress?: number;
     onRemoveMedia?: () => void;
     icon?: MediaPlaceholderIcon;
