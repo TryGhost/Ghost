@@ -382,6 +382,7 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
 
   // Check if we have any actual data (signups or cancellations)
   const hasData = paidChangeChartData.length > 0 && (totals.new > 0 || totals.cancelled > 0);
+  const barRadius: [number, number, number, number] = admin7Design ? [2, 2, 0, 0] : [4, 4, 0, 0];
 
   // Capitalize first letter for display
   const formatResolution = (resolution: ResolutionOption): string => {
@@ -553,7 +554,7 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
                 fillOpacity={0.75}
                 maxBarSize={32}
                 minPointSize={3}
-                radius={[4, 4, 0, 0]}
+                radius={barRadius}
                 stackId="a"
               />
               <Recharts.Bar
@@ -562,7 +563,7 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
                 fill="url(#roseGradient)"
                 fillOpacity={0.75}
                 maxBarSize={32}
-                radius={[4, 4, 0, 0]}
+                radius={barRadius}
                 stackId="a"
               />
             </Recharts.BarChart>

@@ -338,10 +338,10 @@ const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({
                 animationDuration={1000}
                 data={chartData}
                 dataKey="count"
-                innerRadius={admin7Design ? '70%' : 70}
+                innerRadius={admin7Design ? '75%' : 70}
                 nameKey="name"
                 stroke={admin7Design ? 'var(--background)' : 'var(--card)'}
-                strokeWidth={5}
+                strokeWidth={admin7Design ? 2 : 5}
               >
                 <Recharts.Label
                   content={({ viewBox }) => {
