@@ -5,15 +5,18 @@ import assert from 'node:assert/strict';
 import { noop } from 'lodash';
 import { onTestFinished } from 'vitest';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
+import type { AutomationRunHistory } from '../../../../../core/server/services/automations/automations-repository';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
+  RecordedRunStep,
   RunStepToInsert,
   RunToInsert,
 } from '../../../../../core/server/services/automations/automations-repository-2';
 import { StartAutomationsPollEvent } from '../../../../../core/server/services/automations/events/start-automations-poll-event';
 import {
   createTestAutomationsRepository2,
+  fakeConnection,
   type TestAutomationsRepositoryConnection,
 } from './test-automations-repository-2';
 import { alphabeticalDescribe } from '../../../../utils/alphabetical-describe';
@@ -1154,6 +1157,193 @@ describe('automations API', function () {
       const { api } = createStatsApi([]);
 
       await expect(api.readPerformanceStats(automationId)).rejects.toBeInstanceOf(
+        errors.InternalServerError,
+      );
+    });
+  });
+
+  alphabeticalDescribe('readRunHistory', function () {
+    const automationId = ObjectId().toHexString();
+    const runId = ObjectId().toHexString();
+    const run = {
+      id: runId,
+      automation_id: automationId,
+      created_at: new Date('2026-09-14T12:00:00Z'),
+      member: { id: 'member-id', name: null, email: 'current@example.com' },
+    };
+    const stepFields = (id: string, status: RecordedRunStep['status']) => ({
+      id,
+      automation_action_revision_id: `${id}-revision`,
+      created_at: new Date('2026-09-14T12:00:00Z'),
+      updated_at: new Date('2026-09-14T12:00:01Z'),
+      ready_at: new Date('2026-09-15T12:00:00Z'),
+      started_at: status === 'pending' ? null : new Date('2026-09-15T12:00:02Z'),
+      finished_at: status === 'pending' ? null : new Date('2026-09-15T12:00:03Z'),
+      email_sent_at: null,
+      email_delivered_at: null,
+      status,
+      action_id: `${id}-action`,
+    });
+    const step = (id: string, status: RecordedRunStep['status']): RecordedRunStep => ({
+      ...stepFields(id, status),
+      action_type: 'wait',
+      wait_hours: 24,
+    });
+    const createHistoryApi = (steps: RecordedRunStep[], overrides: Partial<Repository> = {}) => {
+      let inTransaction = false;
+      const transactional =
+        <ArgsT extends unknown[], ReturnT>(fn: (...args: ArgsT) => ReturnT) =>
+        (...args: ArgsT) => {
+          assert.ok(inTransaction, 'expected a query inside the transaction');
+          return fn(...args);
+        };
+      const findRunWithMember = vi.fn<Repository['findRunWithMember']>(
+        transactional((_, automation, id) =>
+          automation === automationId && id === runId ? run : null,
+        ),
+      );
+      const loadRecordedRunSteps = vi.fn<Repository['loadRecordedRunSteps']>(
+        transactional(() => steps),
+      );
+      const transactionStarted = vi.fn();
+      const withTransaction: Repository['withTransaction'] = async (fn) => {
+        transactionStarted();
+        inTransaction = true;
+        try {
+          return await fn(fakeConnection);
+        } finally {
+          inTransaction = false;
+        }
+      };
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          automationExists: (_, id) => id === automationId,
+          findRunWithMember,
+          loadRecordedRunSteps,
+          withTransaction,
+          ...overrides,
+        }),
+      });
+      return { api, findRunWithMember, loadRecordedRunSteps, transactionStarted };
+    };
+
+    it('returns the run, current member and recorded steps in repository order', async function () {
+      const email: RecordedRunStep = {
+        ...stepFields('b', 'finished'),
+        email_sent_at: new Date('2026-09-15T12:00:04Z'),
+        email_delivered_at: new Date('2026-09-15T12:00:05Z'),
+        action_id: 'email-action',
+        action_type: 'send_email',
+        email_subject: 'Hello',
+        email_lexical: '',
+      };
+      const { api, findRunWithMember, loadRecordedRunSteps, transactionStarted } = createHistoryApi(
+        [email, step('a', 'pending')],
+      );
+
+      await expect(api.readRunHistory(automationId, runId)).resolves.toStrictEqual({
+        id: runId,
+        automation_id: automationId,
+        created_at: '2026-09-14T12:00:00.000Z',
+        member: run.member,
+        status: 'in_progress',
+        failed: false,
+        steps: [
+          {
+            id: 'b',
+            automation_action_revision_id: 'b-revision',
+            created_at: '2026-09-14T12:00:00.000Z',
+            updated_at: '2026-09-14T12:00:01.000Z',
+            ready_at: '2026-09-15T12:00:00.000Z',
+            started_at: '2026-09-15T12:00:02.000Z',
+            finished_at: '2026-09-15T12:00:03.000Z',
+            email_sent_at: '2026-09-15T12:00:04.000Z',
+            email_delivered_at: '2026-09-15T12:00:05.000Z',
+            status: 'finished',
+            action: {
+              id: 'email-action',
+              type: 'send_email',
+              data: { email_subject: 'Hello', email_lexical: '' },
+            },
+          },
+          {
+            id: 'a',
+            automation_action_revision_id: 'a-revision',
+            created_at: '2026-09-14T12:00:00.000Z',
+            updated_at: '2026-09-14T12:00:01.000Z',
+            ready_at: '2026-09-15T12:00:00.000Z',
+            started_at: null,
+            finished_at: null,
+            email_sent_at: null,
+            email_delivered_at: null,
+            status: 'pending',
+            action: { id: 'a-action', type: 'wait', data: { wait_hours: 24 } },
+          },
+        ],
+      });
+      expect(transactionStarted).toHaveBeenCalledOnce();
+      expect(findRunWithMember).toHaveBeenCalledExactlyOnceWith(
+        fakeConnection,
+        automationId,
+        runId,
+      );
+      expect(loadRecordedRunSteps).toHaveBeenCalledExactlyOnceWith(
+        fakeConnection,
+        automationId,
+        runId,
+      );
+    });
+
+    it('returns a null member unchanged', async function () {
+      const { api } = createHistoryApi([step('a', 'finished')], {
+        findRunWithMember: () => ({ ...run, member: null }),
+      });
+
+      expect((await api.readRunHistory(automationId, runId)).member).toBeNull();
+    });
+
+    it.each<[string, RecordedRunStep['status'][], AutomationRunHistory['status'], boolean]>([
+      ['all finished', ['finished', 'finished'], 'completed', false],
+      ['an early exit', ['finished', 'member unsubscribed'], 'exited_early', false],
+      ['a failure', ['failed', 'finished'], 'exited_early', true],
+      ['a pending step after a failure', ['failed', 'pending'], 'in_progress', false],
+      ['a failure after a pending step', ['pending', 'failed'], 'in_progress', false],
+      ['an exit after a pending step', ['pending', 'automation disabled'], 'in_progress', false],
+    ])('classifies %s', async function (_, statuses, status, failed) {
+      const { api } = createHistoryApi(statuses.map((s, i) => step(String(i), s)));
+
+      const history = await api.readRunHistory(automationId, runId);
+      expect(history.status).toBe(status);
+      expect(history.failed).toBe(failed);
+      expect(history.steps.map((recorded) => recorded.status)).toEqual(statuses);
+    });
+
+    it('rejects a missing automation before reading the run', async function () {
+      const { api, transactionStarted } = createHistoryApi([step('a', 'finished')]);
+
+      await expect(api.readRunHistory(ObjectId().toHexString(), runId)).rejects.toMatchObject({
+        errorType: 'NotFoundError',
+        message: 'Automation not found.',
+      });
+      expect(transactionStarted).not.toHaveBeenCalled();
+    });
+
+    it('rejects a missing run without reading its steps', async function () {
+      const { api, loadRecordedRunSteps } = createHistoryApi([step('a', 'finished')]);
+
+      await expect(
+        api.readRunHistory(automationId, ObjectId().toHexString()),
+      ).rejects.toMatchObject({
+        errorType: 'NotFoundError',
+        message: 'Automation run not found.',
+      });
+      expect(loadRecordedRunSteps).not.toHaveBeenCalled();
+    });
+
+    it('rejects a run without recorded steps', async function () {
+      const { api } = createHistoryApi([]);
+
+      await expect(api.readRunHistory(automationId, runId)).rejects.toBeInstanceOf(
         errors.InternalServerError,
       );
     });

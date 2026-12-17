@@ -1,6 +1,9 @@
+import { DbDate } from '#support/database';
 import { areTriggerRulesValid } from './util/are-trigger-rules-valid';
+import errors from '@tryghost/errors';
 import ObjectId from 'bson-objectid';
 import { z } from 'zod';
+import { AUTOMATION_STEP_TERMINAL_STATUSES } from './automation-step-status';
 import { automationTriggerRuleInputSchema } from './trigger-rules';
 
 const MAX_AUTOMATION_ACTIONS = 50;
@@ -77,3 +80,64 @@ export type EditAutomationData = Omit<
   'actions' | 'edges'
 > &
   (Pick<AddAutomationData, 'actions' | 'edges'> | { actions?: never; edges?: never });
+
+const recordedRunStepBaseSchema = z.object({
+  id: z.string(),
+  automation_action_revision_id: z.string(),
+  created_at: DbDate,
+  updated_at: DbDate,
+  ready_at: DbDate,
+  started_at: DbDate.nullable(),
+  finished_at: DbDate.nullable(),
+  email_sent_at: DbDate.nullable(),
+  email_delivered_at: DbDate.nullable(),
+  status: z.enum(['pending', ...AUTOMATION_STEP_TERMINAL_STATUSES]),
+  action_id: z.string(),
+});
+
+const recordedRunStepRowSchema = recordedRunStepBaseSchema
+  .extend({
+    action_type: z.enum(['wait', 'send_email']),
+    revision_id: z.string(),
+    wait_hours: z.number().nullable(),
+    email_subject: z.string().nullable(),
+    email_lexical: z.string().nullable(),
+  })
+  .refine((step) => step.status === 'pending' || step.finished_at !== null, {
+    message: 'Terminal automation steps must have a completion timestamp.',
+  });
+
+export const recordedRunStepSchema = z.discriminatedUnion('action_type', [
+  recordedRunStepBaseSchema.extend({
+    action_type: z.literal('wait'),
+    wait_hours: z.number(),
+  }),
+  recordedRunStepBaseSchema.extend({
+    action_type: z.literal('send_email'),
+    email_subject: z.string(),
+    email_lexical: z.string(),
+  }),
+]);
+
+export const invalidRunHistoryError = () =>
+  new errors.InternalServerError({ message: 'Invalid automation run history.' });
+
+export const parseRecordedRunSteps = (rows: unknown): z.infer<typeof recordedRunStepSchema>[] => {
+  const parsed = z.array(recordedRunStepRowSchema).safeParse(rows);
+  if (!parsed.success) {
+    throw invalidRunHistoryError();
+  }
+  return parsed.data.map((row) => {
+    const step = recordedRunStepSchema.safeParse(row);
+    if (step.success) {
+      return step.data;
+    }
+    const field = step.error.issues[0]?.path[0];
+    if (field === 'wait_hours' || field === 'email_subject' || field === 'email_lexical') {
+      throw new errors.InternalServerError({
+        message: `Automation action "${row.action_id}" of type "${row.action_type}" is missing required revision field "${field}".`,
+      });
+    }
+    throw invalidRunHistoryError();
+  });
+};

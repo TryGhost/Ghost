@@ -1,6 +1,6 @@
 import type { AutomationsRepository2 } from '../../../../../core/server/services/automations/automations-repository-2';
 
-const fakeConnection = Symbol();
+export const fakeConnection = Symbol();
 export type TestAutomationsRepositoryConnection = typeof fakeConnection;
 
 const errorIfCalled = <T extends PropertyKey>(keys: ReadonlyArray<T>): Record<T, () => never> => {
@@ -32,6 +32,7 @@ export const createTestAutomationsRepository2 = (
       'findNextActionRevision',
       'findNextPendingReadyAt',
       'findReadyStepIds',
+      'findRunWithMember',
       'getActionLinks',
       'getMemberEnrollments',
       'getNumberOfAutomations',
@@ -49,6 +50,7 @@ export const createTestAutomationsRepository2 = (
       'isAutomationActiveForRunStep',
       'loadEdgeRows',
       'loadLockedSteps',
+      'loadRecordedRunSteps',
       'lockActionRevisions',
       'lockAutomationChanges',
       'lockNotYetOpenedEmailRecipients',

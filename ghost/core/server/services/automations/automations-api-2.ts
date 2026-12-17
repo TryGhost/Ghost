@@ -8,7 +8,7 @@ import type UrlUtils from '@tryghost/url-utils';
 import { AutoFillingMap } from '#support/collections';
 import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
-import type { AutomationStepToRun } from './automations-repository';
+import type { AutomationRunHistory, AutomationStepToRun } from './automations-repository';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
@@ -16,6 +16,7 @@ import type {
   EmailRecipientToInsert,
   LockedRunStep,
   RecordEmailSentOptions,
+  RecordedRunStep,
   RunStepToInsert,
   RunToInsert,
   TrackEmailClickedOptions,
@@ -36,8 +37,42 @@ type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 const messages = {
   automationActionNotFound: 'Automation action not found.',
   automationNotFound: 'Automation not found.',
+  invalidRunHistory: 'Invalid automation run history.',
+  runNotFound: 'Automation run not found.',
   tinybirdEntriesOutsideRange: 'Tinybird returned entries outside the requested range.',
   tinybirdPerformanceStatsFailed: 'Could not load Tinybird automation performance stats.',
+};
+
+const getRunHistoryStatus = (
+  steps: ReadonlyArray<Pick<RecordedRunStep, 'status'>>,
+): AutomationRunHistory['status'] => {
+  let status: AutomationRunHistory['status'] = 'completed';
+  for (const step of steps) {
+    switch (step.status) {
+      case 'pending':
+        status = 'in_progress';
+        break;
+      case 'finished':
+        break;
+      case 'automation disabled':
+      case 'failed':
+      case 'member changed status':
+      case 'member changed tier':
+      case 'member label removed':
+      case 'member unsubscribed':
+        if (status !== 'in_progress') {
+          status = 'exited_early';
+        }
+        break;
+      /* v8 ignore start -- @preserve */
+      default: {
+        const _exhaustive: never = step.status;
+        throw new errors.InternalServerError({ message: `Unhandled step status: ${_exhaustive}` });
+      }
+      /* v8 ignore stop -- @preserve */
+    }
+  }
+  return status;
 };
 
 const hashEnrollment = (
@@ -480,6 +515,57 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         automation_id: automationId,
         ...stats,
         entry_window: entryWindow,
+      };
+    },
+
+    readRunHistory: async (automationId: string, runId: string): Promise<AutomationRunHistory> => {
+      await assertAutomationExists(automationId);
+      const recorded = await repository.withTransaction(async (trx) => {
+        const run = await repository.findRunWithMember(trx, automationId, runId);
+        if (!run) {
+          return null;
+        }
+        return { run, steps: await repository.loadRecordedRunSteps(trx, automationId, runId) };
+      });
+      if (!recorded) {
+        throw new errors.NotFoundError({ message: messages.runNotFound });
+      }
+      const { run, steps } = recorded;
+      if (steps.length === 0) {
+        throw new errors.InternalServerError({ message: messages.invalidRunHistory });
+      }
+      const status = getRunHistoryStatus(steps);
+      return {
+        id: run.id,
+        automation_id: run.automation_id,
+        created_at: run.created_at.toISOString(),
+        member: run.member,
+        status,
+        failed: status === 'exited_early' && steps.some((step) => step.status === 'failed'),
+        steps: steps.map((step) => ({
+          id: step.id,
+          automation_action_revision_id: step.automation_action_revision_id,
+          created_at: step.created_at.toISOString(),
+          updated_at: step.updated_at.toISOString(),
+          ready_at: step.ready_at.toISOString(),
+          started_at: step.started_at?.toISOString() ?? null,
+          finished_at: step.finished_at?.toISOString() ?? null,
+          email_sent_at: step.email_sent_at?.toISOString() ?? null,
+          email_delivered_at: step.email_delivered_at?.toISOString() ?? null,
+          status: step.status,
+          action:
+            step.action_type === 'wait'
+              ? {
+                  id: step.action_id,
+                  type: step.action_type,
+                  data: { wait_hours: step.wait_hours },
+                }
+              : {
+                  id: step.action_id,
+                  type: step.action_type,
+                  data: { email_subject: step.email_subject, email_lexical: step.email_lexical },
+                },
+        })),
       };
     },
 

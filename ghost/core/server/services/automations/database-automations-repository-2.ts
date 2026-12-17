@@ -4,6 +4,7 @@ import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
 import type { AutomationsRepository2 } from './automations-repository-2';
+import { invalidRunHistoryError, parseRecordedRunSteps } from './automations-schemas';
 
 type Connection = Knex | Knex.Transaction;
 
@@ -67,6 +68,15 @@ const claimedStepSchema = z.discriminatedUnion('type', [
     email_design_setting_id: z.string().nullable(),
   }),
 ]);
+
+const recordedRunRowSchema = z.object({
+  id: z.string(),
+  automation_id: z.string(),
+  created_at: DbDate,
+  member_id: z.string().nullable(),
+  member_name: z.string().nullable(),
+  member_email: z.string().nullable(),
+});
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -401,6 +411,38 @@ export const createDatabaseAutomationsRepository2 = ({
         .pluck('id');
     },
 
+    async findRunWithMember(connection, automationId, runId) {
+      const row = await connection('automation_runs as runs')
+        .leftJoin('members', 'members.id', 'runs.member_id')
+        .where({ 'runs.id': runId, 'runs.automation_id': automationId })
+        .select(
+          'runs.id',
+          'runs.automation_id',
+          'runs.created_at',
+          'members.id as member_id',
+          'members.name as member_name',
+          'members.email as member_email',
+        )
+        .first();
+      if (!row) {
+        return null;
+      }
+      const parsed = recordedRunRowSchema.safeParse(row);
+      if (!parsed.success) {
+        throw invalidRunHistoryError();
+      }
+      const run = parsed.data;
+      return {
+        id: run.id,
+        automation_id: run.automation_id,
+        created_at: run.created_at,
+        member:
+          run.member_id && run.member_email
+            ? { id: run.member_id, name: run.member_name, email: run.member_email }
+            : null,
+      };
+    },
+
     async getActionLinks(connection, actionId) {
       const rows = await connection('redirects as redirects')
         .countDistinct({ clicked_count: 'members_click_events.member_id' })
@@ -597,6 +639,50 @@ export const createDatabaseAutomationsRepository2 = ({
         .where('step.locked_by', lockId)
         .orderBy(['step.priority', 'step.ready_at', 'step.created_at', 'step.id']);
       return rows.map((row) => claimedStepSchema.parse(row));
+    },
+
+    async loadRecordedRunSteps(connection, automationId, runId) {
+      // Scope revision content to this automation before joining it to recorded steps.
+      const revisions = connection('automation_action_revisions as revisions')
+        .join('automation_actions as actions', 'actions.id', 'revisions.action_id')
+        .where('actions.automation_id', automationId)
+        .select('revisions.*', 'actions.type as action_type');
+      const rows = await connection('automation_run_steps as steps')
+        .leftJoin(revisions.as('revisions'), 'revisions.id', 'steps.automation_action_revision_id')
+        .where('steps.automation_run_id', runId)
+        .select(
+          'steps.id',
+          'steps.automation_action_revision_id',
+          'steps.created_at',
+          'steps.updated_at',
+          'steps.ready_at',
+          'steps.started_at',
+          'steps.finished_at',
+          'steps.status',
+          'revisions.action_id',
+          'revisions.action_type',
+          'revisions.id as revision_id',
+          'revisions.wait_hours',
+          'revisions.email_subject',
+          'revisions.email_lexical',
+          // A retry can leave more than one recipient record. Read the first
+          // successful send/delivery without duplicating the recorded step or
+          // exposing recipient identity. Both the step and revision must match.
+          ...Object.entries({
+            created_at: 'email_sent_at',
+            delivered_at: 'email_delivered_at',
+          }).map(([column, alias]) =>
+            connection('automated_email_recipients as recipient')
+              .min(`recipient.${column}`)
+              .where('recipient.automation_run_step_id', connection.ref('steps.id'))
+              .where('recipient.automation_action_revision_id', connection.ref('revisions.id'))
+              .where('revisions.action_type', 'send_email')
+              .as(alias),
+          ),
+        )
+        .orderBy('steps.created_at', 'asc')
+        .orderBy('steps.id', 'asc');
+      return parseRecordedRunSteps(rows);
     },
 
     async lockActionRevisions(connection, revisionIds) {
