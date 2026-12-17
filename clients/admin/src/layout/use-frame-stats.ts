@@ -8,6 +8,7 @@ import {
 } from '@tryghost/admin-x-framework/api/settings';
 import {
   type MemberCountHistoryResponseType,
+  type MemberStatusItem,
   type MrrHistoryResponseType,
   useMemberCountHistory,
   useMrrHistory,
@@ -27,30 +28,62 @@ export interface FrameStats {
   /** Visitors on the site in the last few minutes */
   online: FrameStat<number>;
   members: FrameStat<number>;
+  memberTrend: number[];
   /** Monthly recurring revenue */
   mrr: FrameStat<FrameMrr>;
+  mrrTrend: number[];
 }
 
-/** All members right now, from the member count's current totals (as Growth counts them). */
-export function totalMembers(response: MemberCountHistoryResponseType | undefined) {
-  const totals = response?.meta?.totals;
-  if (!totals) {
-    return undefined;
-  }
+/** Both history endpoints use UTC calendar days, including today. */
+export function trendDates(today: Date) {
+  const days = 30;
+  return Array.from({ length: days }, (_, index) => {
+    const date = new Date(today);
+    date.setUTCDate(today.getUTCDate() - (days - 1) + index);
+    return date.toISOString().slice(0, 10);
+  });
+}
+
+function totalMembers(totals: Pick<MemberStatusItem, 'free' | 'paid' | 'comped' | 'gift'>) {
   return totals.free + totals.paid + totals.comped + (totals.gift ?? 0);
 }
 
-/** MRR right now, in the currency that brings in the most (as the Dashboard picks it). */
-export function currentMrr(response: MrrHistoryResponseType | undefined): FrameMrr | undefined {
-  const totals = response?.meta?.totals;
-  if (!totals) {
-    return undefined;
+export function memberStats(response: MemberCountHistoryResponseType | undefined) {
+  if (!response?.meta?.totals) {
+    return { members: undefined, memberTrend: [] };
   }
+  // With date_from, Core returns a closing balance for every day in order.
+  return {
+    members: totalMembers(response.meta.totals),
+    memberTrend: response.stats?.map(totalMembers) ?? [],
+  };
+}
+
+/** Use the highest current MRR currency for the whole line, as Growth does. */
+export function mrrStats(response: MrrHistoryResponseType | undefined, dates: string[]) {
+  if (!response?.meta?.totals) {
+    return { mrr: undefined, mrrTrend: [] };
+  }
+  const { totals } = response.meta;
   if (!totals.length) {
-    return { amount: 0, currency: 'usd' };
+    return { mrr: { amount: 0, currency: 'usd' }, mrrTrend: [] };
   }
   const top = totals.reduce((max, total) => (total.mrr > max.mrr ? total : max));
-  return { amount: top.mrr, currency: top.currency };
+  const mrr = { amount: top.mrr, currency: top.currency };
+  const history = response.stats?.filter((row) => row.currency === top.currency);
+  if (!history?.length) {
+    return { mrr, mrrTrend: [] };
+  }
+
+  // Core dates the opening balance just before the first change, then only
+  // returns days when MRR changes. Carry each balance through the gaps.
+  const balances = new Map(history.map((row) => [row.date, row.mrr]));
+  let balance = history[0].mrr;
+  const mrrTrend = dates.map((date) => {
+    balance = balances.get(date) ?? balance;
+    return balance;
+  });
+  return { mrr, mrrTrend };
 }
 
 /**
@@ -67,15 +100,15 @@ export function useFrameStats(): FrameStats {
   const webAnalyticsEnabled = useWebAnalyticsEnabled();
   const statsConfig = useBrowseConfig().data?.config.stats;
 
-  // The current totals come with any range; today's keeps the response small
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = new Date().toISOString().slice(0, 10);
+  const dates = useMemo(() => trendDates(new Date(today)), [today]);
   const memberCount = useMemberCountHistory({
-    searchParams: { date_from: today },
+    searchParams: { date_from: dates[0] },
     enabled: canSeeStats,
     defaultErrorHandler: false,
   });
   const mrrHistory = useMrrHistory({
-    searchParams: { date_from: today },
+    searchParams: { date_from: dates[0] },
     enabled: canSeeStats && paidMembersEnabled === true,
     defaultErrorHandler: false,
   });
@@ -83,17 +116,10 @@ export function useFrameStats(): FrameStats {
   const activeVisitors = useActiveVisitors({ statsConfig, enabled: showOnline });
 
   if (!currentUser) {
-    return { online: undefined, members: undefined, mrr: undefined };
+    return { online: undefined, members: undefined, memberTrend: [], mrr: undefined, mrrTrend: [] };
   }
   if (!canSeeStats) {
-    return { online: null, members: null, mrr: null };
-  }
-
-  let mrr: FrameStat<FrameMrr>;
-  if (paidMembersEnabled === false || mrrHistory.isError) {
-    mrr = null;
-  } else {
-    mrr = currentMrr(mrrHistory.data);
+    return { online: null, members: null, memberTrend: [], mrr: null, mrrTrend: [] };
   }
 
   let online: FrameStat<number>;
@@ -105,7 +131,9 @@ export function useFrameStats(): FrameStats {
 
   return {
     online,
-    members: memberCount.isError ? null : totalMembers(memberCount.data),
-    mrr,
+    ...(memberCount.isError ? { members: null, memberTrend: [] } : memberStats(memberCount.data)),
+    ...(paidMembersEnabled === false || mrrHistory.isError
+      ? { mrr: null, mrrTrend: [] }
+      : mrrStats(mrrHistory.data, dates)),
   };
 }

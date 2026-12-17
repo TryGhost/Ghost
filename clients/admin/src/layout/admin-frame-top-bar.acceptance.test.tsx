@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import {
@@ -55,7 +55,7 @@ describe('Admin 7 frame top bar', () => {
 
   it('shows the current members and MRR, in the currency that brings in the most', async () => {
     fakeTags([]);
-    const memberCount = fakeAdminStats.memberCount({
+    fakeAdminStats.memberCount({
       totals: { free: 800, paid: 150, comped: 40, gift: 10 },
     });
     fakeAdminStats.mrr({
@@ -68,8 +68,57 @@ describe('Admin 7 frame top bar', () => {
 
     await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/1,000/);
     await expect.element(adminFrameScreen.stat('MRR')).toMatchTextContent(/\$937/);
-    // Only the current totals are needed, so only today's history is asked for
-    expect(memberCount.lastRequest?.url).toContain('date_from=');
+    expect(adminFrameScreen.stat('Members').element().querySelector('svg')).toBeNull();
+    expect(adminFrameScreen.stat('MRR').element().querySelector('svg')).toBeNull();
+  });
+
+  it('shows 30-day trends alongside the totals without crowding search on narrow desktops', async () => {
+    await page.viewport(1440, 900);
+    onTestFinished(() => page.viewport(1280, 800));
+    fakeTags([]);
+    fakeTinybirdToken();
+    fakeTinybirdPipe('api_active_visitors', [{ active_visitors: 1234 }]);
+    const start = new Date();
+    start.setUTCDate(start.getUTCDate() - 29);
+    const date = start.toISOString().slice(0, 10);
+    const memberCount = fakeAdminStats.memberCount({
+      stats: [
+        { date, free: 123456 },
+        { date: new Date().toISOString().slice(0, 10), free: 123457 },
+      ],
+      totals: { free: 123457, paid: 0, comped: 0, gift: 0 },
+    });
+    const mrr = fakeAdminStats.mrr({
+      stats: [{ date, mrr: 12345600 }],
+      totals: [{ currency: 'usd', mrr: 12345600 }],
+    });
+    await renderAdminApp('/tags', framed({ boot: webAnalyticsBootOverrides() }));
+
+    await expect.element(adminFrameScreen.stat('Online')).toMatchTextContent(/1,234 Online/i);
+    await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/123,457/);
+    await expect.element(adminFrameScreen.stat('MRR')).toMatchTextContent(/\$123,456/);
+    for (const endpoint of [memberCount, mrr]) {
+      expect(endpoint.requests).toHaveLength(1);
+      expect(endpoint.lastRequest?.url).toContain(`date_from=${date}`);
+    }
+
+    const bar = adminFrameScreen.topBar();
+    const search = bar.getByRole('button', { name: /Search/ }).element();
+    for (const width of [1440, 1024, 820]) {
+      await page.viewport(width, 900);
+      for (const label of ['Members', 'MRR'] as const) {
+        const chart = adminFrameScreen
+          .stat(label)
+          .element()
+          .querySelector('svg[aria-hidden="true"]');
+        expect(chart).toBeInTheDocument();
+        expect(chart?.getBoundingClientRect().width).toBe(width >= 1024 ? 48 : 0);
+      }
+      expect(search.getBoundingClientRect().right).toBeLessThan(
+        adminFrameScreen.stat('Online').element().getBoundingClientRect().left,
+      );
+      expect(bar.element().scrollWidth).toBeLessThanOrEqual(bar.element().clientWidth);
+    }
   });
 
   it('leaves MRR out, without asking for it, when paid members are off', async () => {

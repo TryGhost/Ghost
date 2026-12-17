@@ -144,11 +144,55 @@ function formatMrr({ amount, currency }: FrameMrr): string {
   }
 }
 
-function Stat({ label, to, children }: { label: string; to: string; children: React.ReactNode }) {
+function StatTrend({ values, color }: { values: number[]; color: string }) {
+  if (values.length < 2) {
+    return null;
+  }
+
+  const min = Math.min(...values);
+  const range = Math.max(...values) - min;
+  const points = values.map((value, index) => {
+    const x = 1 + (index * 46) / (values.length - 1);
+    const y = range === 0 ? 8 : 14 - ((value - min) / range) * 12;
+    return `${x},${y}`;
+  });
+
+  return (
+    <svg
+      aria-hidden="true"
+      className="ml-1 hidden h-4 w-12 shrink-0 lg:block"
+      fill="none"
+      viewBox="0 0 48 16"
+    >
+      <polyline
+        points={points.join(' ')}
+        stroke={color}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.5}
+      />
+    </svg>
+  );
+}
+
+function Stat({
+  label,
+  to,
+  trend,
+  color,
+  children,
+}: {
+  label: string;
+  to: string;
+  trend: number[];
+  color: string;
+  children: React.ReactNode;
+}) {
   return (
     <Link className={cn('group flex h-full items-center gap-1', LABEL)} to={to}>
       <span className={cn('transition-colors group-hover:text-white', MUTED)}>{label}</span>
       <span className="text-white">{children}</span>
+      <StatTrend color={color} values={trend} />
     </Link>
   );
 }
@@ -169,12 +213,22 @@ function SiteNumbers() {
         </Link>
       )}
       {stats.members !== null && (
-        <Stat label="Members" to="/analytics/growth">
+        <Stat
+          color="var(--chart-darkblue)"
+          label="Members"
+          to="/analytics/growth"
+          trend={stats.memberTrend}
+        >
           {statText(stats.members, formatNumber)}
         </Stat>
       )}
       {stats.mrr !== null && (
-        <Stat label="MRR" to="/analytics/growth?tab=mrr">
+        <Stat
+          color="var(--chart-purple)"
+          label="MRR"
+          to="/analytics/growth?tab=mrr"
+          trend={stats.mrrTrend}
+        >
           {statText(stats.mrr, formatMrr)}
         </Stat>
       )}
@@ -225,7 +279,8 @@ function HelpLink() {
  * The frame's top bar: places on the left, search in the middle, and the
  * time and the site's numbers on the right. A three-column grid, so search
  * stays centred whatever is either side of it. On View site, the right side
- * customizes the site's design instead.
+ * customizes the site's design instead. When the numbers need more than
+ * a third of the width, the search field gives them room to stay on one line.
  */
 export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
   const { pathname } = useLocation();
@@ -235,7 +290,10 @@ export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
   usePlaceShortcuts(!hidden);
 
   return (
-    <div className="grid h-full grid-cols-3 items-center" data-testid="admin-frame-top-bar">
+    <div
+      className="grid h-full grid-cols-[1fr_minmax(0,1fr)_1fr] items-center whitespace-nowrap"
+      data-testid="admin-frame-top-bar"
+    >
       <nav aria-label="Places" className="flex h-full items-center gap-6 pl-6">
         <PlaceTab active={!isViewSite} className="font-semibold" shortcut="Option + 1" to="/">
           Ghost
@@ -247,7 +305,7 @@ export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
       <div className="flex justify-center">
         <SearchPill />
       </div>
-      <div className="flex h-full items-center justify-end gap-5 pr-6">
+      <div className="flex h-full items-center justify-end gap-3 pr-6 pl-4 xl:gap-5">
         {isViewSite && canCustomize ? <CustomizeToggle /> : <SiteNumbers />}
         <HelpLink />
       </div>
