@@ -162,6 +162,7 @@ The Admin 7 desktop frame uses `large-page-titles` and supplies `--page-area-wid
 - **Standard** page titles use `--large-title-size` (28–36px), `--page-title-leading` and `--page-title-tracking`. Use `page-title` on custom headings such as the member name or a Settings page title.
 - **Medium** titles use `page-title-medium` for names that can run long, such as the tag name on Tag detail and the post title on Post analytics. They stay at 28px (`--text-3xl`) with a 1.25 line height and −0.025em letter spacing.
 - **List** titles scale with the space above them. As the desktop gutter narrows from 100px to 40px, the title scales from 36px to 18px and the count from 17px to 14px.
+- **Counts** use `PageHeader.Count` inside `PageHeader.Title` or a custom `page-title` heading. Shade supplies the same responsive size, medium weight, normal letter spacing and tabular digits for both.
 - **Compact** list titles match the sidebar site name. Both use `--page-title-compact-size` (18px), tight leading and tight tracking.
 
 All page titles use `--font-weight-title`. Let Shade apply these values together so a page needs no local type overrides.

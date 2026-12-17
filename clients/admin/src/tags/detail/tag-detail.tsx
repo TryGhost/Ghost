@@ -23,7 +23,7 @@ import {
 import { DetailPage, usePageChrome } from '@tryghost/shade/page-templates';
 import { DirtyConfirmDialog, PageHeader } from '@tryghost/shade/patterns';
 import { Link, useHandleError, useNavigate, useParams } from '@tryghost/admin-x-framework';
-import { LucideIcon, cn } from '@tryghost/shade/utils';
+import { LucideIcon } from '@tryghost/shade/utils';
 import { NotFound } from '@/shared/not-found';
 import {
   buildTagSavePayload,
@@ -381,14 +381,9 @@ const TagDetail: React.FC = () => {
   return (
     <Box className="size-full">
       <Container className="relative flex h-full flex-col" size="page">
-        <DetailPage className={cn(largeTitles && 'h-auto')} data-testid="tag-detail">
-          <DetailPage.Header
-            className={cn(
-              largeTitles &&
-                '-mx-(--page-gutter) gap-1 bg-background px-(--page-gutter) pt-(--large-title-space)! pb-8',
-            )}
-          >
-            <PageHeader blurredBackground={false} sticky={false}>
+        <DetailPage data-testid="tag-detail">
+          <DetailPage.Header>
+            <PageHeader blurredBackground={false} hideTitleOnScroll={largeTitles} sticky={false}>
               <PageHeader.Left>
                 <PageHeader.Breadcrumb>
                   <Breadcrumb>
@@ -418,6 +413,21 @@ const TagDetail: React.FC = () => {
                     </BreadcrumbList>
                   </Breadcrumb>
                 </PageHeader.Breadcrumb>
+                {largeTitles && (
+                  <PageHeader.ExpandedTitle className="flex min-w-0 items-baseline gap-3">
+                    {!isCreating && isLoading ? (
+                      <Skeleton className="page-title-medium h-lh w-64" containerClassName="flex" />
+                    ) : (
+                      <H1
+                        className="page-title-medium min-w-0 break-words"
+                        data-testid="tag-detail-title"
+                      >
+                        {isCreating ? draft?.name || 'New tag' : title}
+                      </H1>
+                    )}
+                    {internalBadge}
+                  </PageHeader.ExpandedTitle>
+                )}
               </PageHeader.Left>
               {showEditor && draft && (
                 <PageHeader.Actions>
@@ -469,31 +479,9 @@ const TagDetail: React.FC = () => {
                 </PageHeader.Actions>
               )}
             </PageHeader>
-            {/* The title wraps rather than truncates, and stops short of the
-                actions above it on wide screens */}
-            {largeTitles && (
-              <div className="flex min-w-0 items-baseline gap-3 lg:pr-40">
-                {!isCreating && isLoading ? (
-                  <Skeleton className="page-title-medium h-lh w-64" containerClassName="flex" />
-                ) : (
-                  <H1
-                    className="page-title-medium min-w-0 break-words"
-                    data-testid="tag-detail-title"
-                  >
-                    {isCreating ? draft?.name || 'New tag' : title}
-                  </H1>
-                )}
-                {internalBadge}
-              </div>
-            )}
           </DetailPage.Header>
 
-          <DetailPage.Body
-            className={cn(
-              'in-data-[admin7-design=true]:-mx-3 in-data-[admin7-design=true]:px-3',
-              largeTitles && 'min-h-auto overflow-visible',
-            )}
-          >
+          <DetailPage.Body className="in-data-[admin7-design=true]:-mx-3 in-data-[admin7-design=true]:px-3">
             {loadError && (
               <div
                 className="flex flex-1 flex-col items-center justify-center gap-3"

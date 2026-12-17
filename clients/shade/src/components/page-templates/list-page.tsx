@@ -2,16 +2,16 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Stack } from '@/components/primitives/stack';
 import { PageHeaderLargeTitleContext } from '@/components/patterns/page-header-large-title';
 import { cn } from '@/lib/utils';
-import { useListPageTitle, usePageChrome } from './large-page-title';
+import { usePageChrome } from './large-page-title';
+import { PageHeaderBand } from './page-header-band';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
-/** The list page's large title, for its header: on, and whether to show it compact. */
+/** Whether the list header has a large title, and its ref for table labels. */
 const ListPageLargeTitleState = createContext<{
   active: boolean;
-  condensed: boolean;
   headerRef?: (element: HTMLElement | null) => void;
-}>({ active: false, condensed: false });
+}>({ active: false });
 
 /**
  * Sticky, full-bleed header stack. Place `PageHeader`, `ViewBar`, and/or
@@ -25,11 +25,10 @@ const ListPageLargeTitleState = createContext<{
  * it here — stickiness and blur are handled by `ListPage.Header` instead.
  */
 function ListPageHeader({ className, children, ...rest }: ListPageProps) {
-  const { active, condensed, headerRef } = useContext(ListPageLargeTitleState);
+  const { active, headerRef } = useContext(ListPageLargeTitleState);
 
   return (
-    <Stack
-      ref={headerRef}
+    <PageHeaderBand
       className={cn(
         '-mx-4 px-4 lg:-mx-5 lg:px-5',
         'sticky top-[var(--ghost-safe-area-inset-top,0px)] z-50',
@@ -40,14 +39,14 @@ function ListPageHeader({ className, children, ...rest }: ListPageProps) {
         active &&
           'bg-background bg-none! pt-(--list-page-header-padding)! pb-0! backdrop-blur-none!',
       )}
-      data-condensed={active && condensed ? '' : undefined}
-      data-large-title-header={active ? '' : undefined}
       data-list-page="header"
       gap="lg"
+      headerRef={headerRef}
+      largeTitle={active}
       {...rest}
     >
       {children}
-    </Stack>
+    </PageHeaderBand>
   );
 }
 
@@ -88,7 +87,7 @@ type ListPageComponent = React.FC<ListPageProps> & {
  * the gutter and goes compact after 12px of scrolling. The header keeps
  * its height so the list scrolls smoothly.
  * A separator sits under its first row unless a FilterBar takes its place.
- * A page without a PageHeader.Title keeps the usual header.
+ * A breadcrumb header can instead opt into hiding its expanded title on scroll.
  */
 const ListPage: ListPageComponent = Object.assign(
   function ListPage({ className, children, style, ...rest }: ListPageProps) {
@@ -99,7 +98,6 @@ const ListPage: ListPageComponent = Object.assign(
       return () => setTitles((count) => count - 1);
     }, []);
     const active = largeTitles && titles > 0;
-    const { condensed, ready, markerRef } = useListPageTitle();
 
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
@@ -121,7 +119,7 @@ const ListPage: ListPageComponent = Object.assign(
       };
     }, [largeTitles, host, header]);
 
-    const state = useMemo(() => ({ active, condensed, headerRef: setHeader }), [active, condensed]);
+    const state = useMemo(() => ({ active, headerRef: setHeader }), [active]);
 
     return (
       <PageHeaderLargeTitleContext.Provider value={largeTitles ? registerTitle : null}>
@@ -131,18 +129,10 @@ const ListPage: ListPageComponent = Object.assign(
             className={cn('h-full min-h-0 grow px-4 lg:px-6', className)}
             data-large-title-host={largeTitles ? '' : undefined}
             data-list-page="list-page"
-            data-title-ready={ready ? '' : undefined}
             gap="none"
             style={style}
             {...rest}
           >
-            {active && (
-              <div
-                ref={markerRef}
-                aria-hidden="true"
-                className="mb-(--list-page-title-offset) h-0 shrink-0"
-              />
-            )}
             {children}
           </Stack>
         </ListPageLargeTitleState.Provider>

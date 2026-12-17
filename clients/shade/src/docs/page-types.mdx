@@ -44,7 +44,7 @@ If a screen resists `ListPage`, check whether it is a detail page, settings or a
 ## Composing a page
 
 - **Header controls** follow the [PageHeader design contract](?path=/docs/patterns-page-header--design-contract): action order, the single primary, search, filters and tooltips.
-- **Pass `sticky={false}` and `blurredBackground={false}` to a `PageHeader` nested in a template header.** `ListPage.Header` owns stickiness and the background. A sticky `PageHeader` inside it stacks two sticky containers and breaks scrolling. `DetailPage.Header` is a non-sticky band and takes the same two props.
+- **Pass `sticky={false}` and `blurredBackground={false}` to a `PageHeader` nested in a template header.** The template owns stickiness and the background. `ListPage.Header` sticks by default. `DetailPage.Header` sticks when a breadcrumb header opts into `hideTitleOnScroll`.
 - **Show `FilterBar` only while filters are active.** It hides itself only when it has no children, so a page that always passes its filter controls would show an empty row. Mount it when the page has active filters, as Comments does (`hasFilters && <FilterBar>…</FilterBar>`).
 - **Keep data and state in the page.** Templates and patterns are layout contracts: fetching, routing and permissions belong to the feature. See [Patterns](?path=/docs/patterns-patterns-guide--docs).
 

@@ -30,13 +30,14 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 const SCROLL_MARGIN = 11;
 
 /** Condense the title after the first 12px of scrolling. */
-export function useListPageTitle() {
+export function usePageTitleScroll() {
   const [marker, markerRef] = useState<HTMLElement | null>(null);
   const [condensed, setCondensed] = useState(false);
   const [ready, setReady] = useState(false);
 
   useLayoutEffect(() => {
     if (!marker || typeof IntersectionObserver === 'undefined') {
+      setCondensed(false);
       setReady(false);
       return;
     }

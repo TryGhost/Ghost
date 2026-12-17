@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 
 import React from 'react';
 import { ListFilter } from 'lucide-react';
-import { PageHeaderLargeTitleContext } from './page-header-large-title';
+import { ExpandedTitleContext, PageHeaderLargeTitleContext } from './page-header-large-title';
 
 type PropsWithChildrenAndClassName = React.PropsWithChildren & {
   className?: string;
@@ -24,6 +24,8 @@ type PropsWithChildrenAndClassName = React.PropsWithChildren & {
 type PageHeaderProps = PropsWithChildrenAndClassName & {
   sticky?: boolean;
   blurredBackground?: boolean;
+  /** Keep only the breadcrumb and actions when the page scrolls. */
+  hideTitleOnScroll?: boolean;
 };
 
 /**
@@ -170,8 +172,10 @@ const breadcrumbFitClassName = [
  * belongs to down to the current page.
  */
 function PageHeaderBreadcrumb({ className, children }: PropsWithChildrenAndClassName) {
+  const header = React.useContext(ExpandedTitleContext);
   return (
     <Inline
+      ref={header?.breadcrumb}
       align="center"
       className={cn('text-muted-foreground', breadcrumbFitClassName, className)}
       data-page-header="breadcrumb"
@@ -193,6 +197,15 @@ function PageHeaderCount({ className, children }: PropsWithChildrenAndClassName)
     >
       {children}
     </Text>
+  );
+}
+
+function PageHeaderExpandedTitle({ className, children }: PropsWithChildrenAndClassName) {
+  const header = React.useContext(ExpandedTitleContext);
+  return (
+    <div ref={header?.title} className={cn('min-w-0', className)} data-page-header="expanded-title">
+      {children}
+    </div>
   );
 }
 
@@ -261,7 +274,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
       className={cn(
         'whitespace-nowrap',
         registerLargeTitle
-          ? 'page-title flex h-(--control-height) items-center [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal'
+          ? 'page-title flex h-(--control-height) items-center'
           : 'text-lg font-semibold tracking-[0.1px]',
         className,
       )}
@@ -519,6 +532,7 @@ type PageHeaderComponent = React.FC<PageHeaderProps> & {
   Left: React.FC<PropsWithChildrenAndClassName>;
   Breadcrumb: React.FC<PropsWithChildrenAndClassName>;
   Title: React.FC<PropsWithChildrenAndClassName>;
+  ExpandedTitle: React.FC<PropsWithChildrenAndClassName>;
   Count: React.FC<PropsWithChildrenAndClassName>;
   Description: React.FC<PropsWithChildrenAndClassName>;
   Meta: React.FC<PropsWithChildrenAndClassName>;
@@ -546,7 +560,9 @@ const PageHeader: PageHeaderComponent = Object.assign(
     children,
     sticky = true,
     blurredBackground = true,
+    hideTitleOnScroll = false,
   }: PageHeaderProps) {
+    const expandedTitle = React.useContext(ExpandedTitleContext);
     return (
       <header
         className={cn(
@@ -559,7 +575,9 @@ const PageHeader: PageHeaderComponent = Object.assign(
         data-page-header="page-header"
       >
         <Inline align="start" className="w-full" data-page-header="main" gap="lg" justify="between">
-          {children}
+          <ExpandedTitleContext.Provider value={hideTitleOnScroll ? expandedTitle : null}>
+            {children}
+          </ExpandedTitleContext.Provider>
         </Inline>
       </header>
     );
@@ -568,6 +586,7 @@ const PageHeader: PageHeaderComponent = Object.assign(
     Left: PageHeaderLeft,
     Breadcrumb: PageHeaderBreadcrumb,
     Title: PageHeaderTitle,
+    ExpandedTitle: PageHeaderExpandedTitle,
     Count: PageHeaderCount,
     Description: PageHeaderDescription,
     Meta: PageHeaderMeta,

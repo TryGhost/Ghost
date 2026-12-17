@@ -23,7 +23,8 @@ PageHeader is composed from named slots rather than configured with props:
   `Breadcrumb` that leads from the section down to the current page. Placed inside
   `PageHeader.Title`, it stays with the heading as a list page scrolls.
 - `PageHeader.Title`: the page's `h1`; it can hold an inline `PageHeader.Count`.
-- `PageHeader.Count`: a secondary count beside the title.
+- `PageHeader.ExpandedTitle`: a custom heading and its supporting content below a breadcrumb.
+- `PageHeader.Count`: a secondary count on the title baseline.
 - `PageHeader.Description`: a paragraph below the title.
 - `PageHeader.Meta`: a small, muted metadata line below the title.
 - `PageHeader.Actions`: the action area at the right.
@@ -45,12 +46,26 @@ Let `ListPage.Header` size the title. At the top of an Admin 7 desktop list,
 the title and count scale smoothly with the page gutter. The count shares
 the title's text baseline at every size. At minimum padding they stay
 compact and the header is already in its sticky position. Detail titles
-keep their size as the page scrolls.
+keep their size as the page scrolls by default.
 
 Scrolling **12px** triggers a **120ms** transition to the compact size.
 Scrolling back above that point restores the size for the current gutter.
 The same heading and count stay visible and the header keeps its height
 so the list scrolls without jumping. With reduced motion the change is immediate.
+
+### Keep the breadcrumb on scroll
+
+Set `hideTitleOnScroll` on `PageHeader` inside `ListPage.Header` or
+`DetailPage.Header` when the breadcrumb can identify the page on its own.
+The option defaults to off. Inside `PageHeader.Left`, put
+`PageHeader.Breadcrumb` above `PageHeader.ExpandedTitle`. Include the heading
+and anything that should disappear with it, such as a count, avatar or badge,
+in the expanded slot. Use a single `PageHeader.Actions` beside `PageHeader.Left`.
+
+The actions align with the title until the page scrolls 12px, then move up
+beside the breadcrumb. The controls stay mounted so they keep focus. The
+page template handles scrolling and sticky positioning, including on detail
+pages. See the [collapsing title example](?path=/story/page-templates-detail-page--collapsing-title).
 
 ## Order and hierarchy
 
@@ -218,3 +233,7 @@ again. At narrow desktop widths, check that long tag names wrap and
 try opening search on a list. Actions can wrap to make room for search,
 but should stay on that row as the title shrinks. Repeat with reduced
 motion enabled.
+
+For an opt-in breadcrumb header, check that the title disappears on scroll
+and returns at the top. Focus an action and check that it stays focused as
+it moves between rows. Try a wrapped title and a page just tall enough to scroll.

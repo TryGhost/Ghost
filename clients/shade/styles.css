@@ -309,17 +309,116 @@ html.theme-switching *::after {
   );
 }
 
-[data-large-title] [data-page-header='count'] {
+.page-title [data-page-header='count'] {
   --count-growth: clamp(
     0px,
     calc(var(--list-page-title-room, 60px) * 0.05),
     calc(var(--text-xl) - var(--text-md))
   );
-  font-size: calc(var(--text-md) + var(--count-growth) * var(--list-title-expansion));
+  font-size: calc(var(--text-md) + var(--count-growth) * var(--list-title-expansion, 1));
+  font-weight: var(--font-weight-medium);
+  letter-spacing: normal;
+}
+
+/* A breadcrumb header sticks with the trail 24px from the top. Keep table
+   labels below the sticky band, including a segment's filters. */
+[data-large-title-host]:has([data-breadcrumb-header]) {
+  --list-page-header-top: calc(24px - var(--large-title-space));
+}
+
+[data-breadcrumb-header] {
+  position: sticky;
+  top: var(--list-page-header-top, calc(24px - var(--large-title-space)));
+  z-index: 40;
+  flex-shrink: 0;
+  margin-inline: calc(-1 * var(--page-gutter, 0px));
+  padding-inline: var(--page-gutter, 0px);
+  /* Admin also supplies default top padding for list and detail bands. */
+  padding-top: var(--large-title-space) !important;
+  padding-bottom: calc(6 * var(--spacing));
+  background: var(--background);
+  backdrop-filter: none;
+}
+
+[data-breadcrumb-header]:has([data-slot='filter-bar']) {
+  padding-bottom: 0;
+}
+
+/* A collapsing detail header scrolls with the page, so the body must not
+   capture scrolling in its own container. */
+[data-detail-page='detail-page']:has(> [data-breadcrumb-header]) {
+  height: auto;
+}
+
+[data-breadcrumb-header] ~ [data-detail-page='body'] {
+  min-height: auto;
+  overflow: visible;
+}
+
+/* Keep the browser from scrolling back across the threshold as the title
+   collapses. A short page still needs 12px of scroll range afterwards. */
+:is([data-list-page='list-page'], [data-detail-page='detail-page']):has(
+  > [data-breadcrumb-header]
+) {
+  overflow-anchor: none;
+}
+
+:is([data-list-page='list-page'], [data-detail-page='detail-page']):has(
+  > [data-breadcrumb-header][data-condensed]
+) {
+  min-height: calc(100% + 12px);
+}
+
+/* The actions span both rows. Their top margin skips the breadcrumb when
+   expanded and shrinks with the title so the same controls stay mounted. */
+[data-breadcrumb-header] [data-page-header='main'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: var(--control-height) 1fr;
+  row-gap: calc(4 * var(--spacing));
+  align-items: center;
+}
+
+[data-breadcrumb-header] [data-page-header='left'] {
+  display: contents;
+}
+
+[data-breadcrumb-header] [data-page-header='expanded-title'] {
+  grid-area: 2 / 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+[data-breadcrumb-header] [data-page-header='actions'] {
+  grid-area: 1 / 2 / 3;
+  margin-top: calc(var(--control-height) + 4 * var(--spacing));
+}
+
+[data-breadcrumb-header][data-condensed] [data-page-header='main'] {
+  grid-template-rows: var(--control-height) 0fr;
+  row-gap: 0;
+}
+
+[data-breadcrumb-header][data-condensed] [data-page-header='expanded-title'] {
+  visibility: hidden;
+}
+
+[data-breadcrumb-header][data-condensed] [data-page-header='actions'] {
+  margin-top: 0;
 }
 
 /* Once triggered, finish the change even if the user stops scrolling. */
 @media (prefers-reduced-motion: no-preference) {
+  [data-breadcrumb-header][data-title-ready] [data-page-header='main'] {
+    transition:
+      grid-template-rows 120ms var(--ease-emphasized),
+      row-gap 120ms var(--ease-emphasized);
+  }
+
+  [data-breadcrumb-header][data-title-ready] [data-page-header='actions'] {
+    transition: margin-top 120ms var(--ease-emphasized);
+  }
+
   [data-title-ready] [data-large-title] {
     transition-property: --list-title-expansion;
     transition-duration: 120ms;

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   Avatar,
   Breadcrumb,
@@ -50,12 +50,6 @@ import {
   excludedActivityEvents,
   toggleActivityType,
 } from './activity-filters';
-
-// A member's activity, where list pages show large titles (admin7Design), gets
-// the detail screens' header: the member's name large under the breadcrumb,
-// the header sticking as a whole once the breadcrumb reaches the list pages'
-// collapsed header row, 24px from the top.
-const MEMBER_HEADER_TOP = 'calc(24px - var(--large-title-space))';
 
 function ActivityPage() {
   const [params, setParams] = useSearchParams();
@@ -139,23 +133,14 @@ function ActivityPage() {
   return (
     <Box className="size-full">
       <Container className="relative h-full" size="page">
-        <ListPage
-          data-testid="member-activity-page"
-          style={
-            memberHeader
-              ? ({ '--list-page-header-top': MEMBER_HEADER_TOP } as CSSProperties)
-              : undefined
-          }
-        >
+        <ListPage data-testid="member-activity-page">
           <ListPage.Header
             className={cn(
               'max-sm:pt-5!',
               mobileControls && !memberHeader && 'gap-4! py-4 sidebar:gap-6! sidebar:py-5',
-              memberHeader &&
-                'top-(--list-page-header-top) z-40 gap-1 bg-background bg-none! pt-(--large-title-space)! pb-8 backdrop-blur-none!',
             )}
           >
-            <PageHeader blurredBackground={false} sticky={false}>
+            <PageHeader blurredBackground={false} hideTitleOnScroll={memberHeader} sticky={false}>
               <PageHeader.Left>
                 {memberId ? (
                   <PageHeader.Breadcrumb>
@@ -177,6 +162,29 @@ function ActivityPage() {
                   </PageHeader.Breadcrumb>
                 ) : (
                   <PageHeader.Title>Member activity</PageHeader.Title>
+                )}
+                {memberHeader && member && (
+                  <PageHeader.ExpandedTitle>
+                    <Inline className="min-w-0" gap="lg">
+                      <Avatar
+                        {...memberAvatarProps(member)}
+                        className="size-14 min-w-14 [&_span]:text-xl"
+                        src={member.avatar_image}
+                      />
+                      <Stack className="min-w-0" gap="none">
+                        <H1 className="page-title break-words">{formatMemberName(member)}</H1>
+                        <Inline className="min-w-0 text-muted-foreground" gap="sm">
+                          {member.name?.trim() && <span className="truncate">{member.email}</span>}
+                          <Link
+                            className="shrink-0 font-medium text-foreground hover:underline"
+                            to={`/members/${encodeURIComponent(member.id)}`}
+                          >
+                            View member profile →
+                          </Link>
+                        </Inline>
+                      </Stack>
+                    </Inline>
+                  </PageHeader.ExpandedTitle>
                 )}
               </PageHeader.Left>
               <PageHeader.Actions className="max-w-full min-w-0">
@@ -298,29 +306,6 @@ function ActivityPage() {
                   updateParam('member', id);
                 }}
               />
-            )}
-            {/* The name wraps rather than truncates, and stops short of the
-                actions above it on wide screens */}
-            {memberHeader && member && (
-              <Inline className="min-w-0 lg:pr-40" gap="lg">
-                <Avatar
-                  {...memberAvatarProps(member)}
-                  className="size-14 min-w-14 [&_span]:text-xl"
-                  src={member.avatar_image}
-                />
-                <Stack className="min-w-0" gap="none">
-                  <H1 className="page-title break-words">{formatMemberName(member)}</H1>
-                  <Inline className="min-w-0 text-muted-foreground" gap="sm">
-                    {member.name?.trim() && <span className="truncate">{member.email}</span>}
-                    <Link
-                      className="shrink-0 font-medium text-foreground hover:underline"
-                      to={`/members/${encodeURIComponent(member.id)}`}
-                    >
-                      View member profile →
-                    </Link>
-                  </Inline>
-                </Stack>
-              </Inline>
             )}
           </ListPage.Header>
           <ListPage.Body>

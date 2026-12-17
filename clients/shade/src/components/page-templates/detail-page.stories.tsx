@@ -7,6 +7,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
+import { H1 } from '@/components/layout/heading';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DetailPage } from '@/components/page-templates/detail-page';
@@ -24,8 +25,8 @@ const meta = {
 DetailPage is the canonical recipe for a **Detail / Edit page** — the sibling of \`ListPage\` for screens that show or edit a single entity (member, post, newsletter, etc.).
 
 - Outer container is a vertical flex stack with the same horizontal padding as \`ListPage\` (\`px-4 lg:px-6\`) so a detail screen visually aligns with the list it was navigated in from.
-- \`<DetailPage.Header>\` — non-sticky header band. Use \`PageHeader\` with \`sticky={false} blurredBackground={false}\` for the breadcrumb and actions.
-- \`<DetailPage.Body>\` — scroll container that grows to fill.
+- \`<DetailPage.Header>\` — non-sticky by default. Use \`PageHeader\` with \`sticky={false} blurredBackground={false}\` for the breadcrumb and actions.
+- \`<DetailPage.Body>\` — scrolls independently by default. With a collapsing title, the page scrolls as a whole.
 
 \`\`\`tsx
 <DetailPage>
@@ -53,12 +54,12 @@ DetailPage is the canonical recipe for a **Detail / Edit page** — the sibling 
 export default meta;
 type Story = StoryObj<typeof DetailPage>;
 
-export const Structure: Story = {
-  render: () => (
-    <div className="h-screen">
+function DetailExample({ collapse = false }: { collapse?: boolean }) {
+  return (
+    <div className="large-page-titles h-screen overflow-y-auto bg-background [--page-gutter:20px]">
       <DetailPage>
         <DetailPage.Header>
-          <PageHeader blurredBackground={false} sticky={false}>
+          <PageHeader blurredBackground={false} hideTitleOnScroll={collapse} sticky={false}>
             <PageHeader.Left>
               <PageHeader.Breadcrumb>
                 <Breadcrumb>
@@ -73,6 +74,11 @@ export const Structure: Story = {
                   </BreadcrumbList>
                 </Breadcrumb>
               </PageHeader.Breadcrumb>
+              {collapse && (
+                <PageHeader.ExpandedTitle>
+                  <H1 className="page-title">Ada Lovelace</H1>
+                </PageHeader.ExpandedTitle>
+              )}
             </PageHeader.Left>
             <PageHeader.Actions>
               <PageHeader.ActionGroup>
@@ -82,7 +88,10 @@ export const Structure: Story = {
           </PageHeader>
         </DetailPage.Header>
         <DetailPage.Body>
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          <div
+            className="flex flex-col gap-6 lg:flex-row lg:items-start"
+            style={collapse ? { minHeight: '150vh' } : undefined}
+          >
             <aside className="w-full shrink-0 lg:w-72">
               <p className="text-muted-foreground">Sidebar</p>
             </aside>
@@ -98,5 +107,13 @@ export const Structure: Story = {
         </DetailPage.Body>
       </DetailPage>
     </div>
-  ),
+  );
+}
+
+export const Structure: Story = {
+  render: () => <DetailExample />,
+};
+
+export const CollapsingTitle: Story = {
+  render: () => <DetailExample collapse />,
 };
