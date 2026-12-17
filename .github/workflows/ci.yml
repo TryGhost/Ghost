@@ -130,6 +130,12 @@ jobs:
           # workspace, and the other full installs restore what it saved.
           store-cache: save
 
+      # pnpm-workspace.yaml sets autoDedupe, so a lockfile that isn't fully
+      # deduplicated changes on the next `pnpm install` on every machine.
+      # Commands that skip deduplication, such as `pnpm update`, can write one.
+      - name: Check pnpm-lock.yaml is deduplicated
+        run: pnpm dedupe --check --ignore-scripts
+
       # Replaced nrwl/nx-set-shas, which verified each candidate commit over the
       # API and hid the errors — see tools/scripts/ci/nx-set-shas.ts.
       - name: Set SHAs for Nx Commands

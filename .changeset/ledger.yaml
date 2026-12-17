@@ -647,6 +647,10 @@
   intents:
     - khaki-fireants-peel
     - sweet-rabbits-call
+"@tryghost/kg-unsplash-selector@0.4.17":
+  dir: koenig/kg-unsplash-selector
+  intents:
+    - cool-spoons-tan
 "@tryghost/kg-unsplash-selector@0.4.4":
   dir: koenig/kg-unsplash-selector
   intents:
@@ -892,6 +896,10 @@
     - khaki-fireants-peel
     - quiet-pens-trim
     - sweet-rabbits-call
+"@tryghost/koenig-lexical@2.5.4":
+  dir: koenig/koenig-lexical
+  intents:
+    - cool-spoons-tan
 "@tryghost/metafield-types@0.1.1":
   dir: packages/metafield-types
   intents:

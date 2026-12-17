@@ -1,7 +1,5 @@
-## 1.1.12
+## 2.5.4
 
 ### Patch Changes
-
-- Updated dependencies
 
 - Updated dependencies
