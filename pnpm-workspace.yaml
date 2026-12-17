@@ -457,8 +457,8 @@ minimumReleaseAgeExclude:
   # nx pins its platform binaries to its own exact version, so the release age
   # of nx itself still gates them
   - '@nx/nx-*'
-  # devEngines runtime: Node.js December 2026 security release
-  - node@26.15.0
+  # devEngines runtime: Node.js 26.15.1 JSON.parse security fix (CVE-2026-143945)
+  - node@26.15.1
   # mysql2 security advisories fixed in 3.26.x
   - mysql2@3.26.4
 

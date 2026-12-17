@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE_VERSION: 26.15.0
+  NODE_VERSION: 26.15.1
 
 jobs:
   publish:
