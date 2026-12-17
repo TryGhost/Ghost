@@ -18,7 +18,6 @@ import { readJsonSync, writeJsonSync } from '../lib/utils.ts';
 
 const GHOST_CORE_PKG = join(ROOT_DIR, 'ghost/package.json');
 const MIGRATION_VERSIONS_DIR = join(ROOT_DIR, 'ghost/core/server/data/migrations/versions');
-const CASPER_DIR = join(ROOT_DIR, 'ghost/content/themes/casper');
 const SOURCE_DIR = join(ROOT_DIR, 'ghost/content/themes/source');
 
 // Generous enough to cover a full CI cycle (~15m) plus a retarget onto a newer
@@ -511,11 +510,10 @@ async function main() {
     log('Skipping CI checks');
   }
 
-  // 3. Update theme submodules (main branch only)
+  // 3. Update the theme submodule (main branch only)
   if (opts.branch === 'main') {
-    logStep('Updating theme submodules');
+    logStep('Updating theme submodule');
     run('git submodule update --init');
-    updateThemeSubmodule(CASPER_DIR, 'Casper');
     updateThemeSubmodule(SOURCE_DIR, 'Source');
   } else {
     logStep('Skipping theme updates (not main branch)');

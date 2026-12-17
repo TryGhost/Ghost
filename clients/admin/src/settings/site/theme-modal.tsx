@@ -17,7 +17,7 @@ import {
   type InstalledTheme,
   type Theme,
   type ThemesInstallResponseType,
-  isDefaultOrLegacyTheme,
+  isDefaultTheme,
   useActivateTheme,
   useBrowseThemes,
   useInstallTheme,
@@ -110,7 +110,7 @@ const ThemeToolbar: React.FC<ThemeToolbarProps> = ({ currentTab, setCurrentTab, 
   const onThemeUpload = (file: File) => {
     const themeFileName = file?.name.replace(/\.zip$/, '');
     const existingThemeNames = themes.map((t) => t.name);
-    if (isDefaultOrLegacyTheme({ name: themeFileName })) {
+    if (isDefaultTheme({ name: themeFileName })) {
       confirm({
         title: 'Upload failed',
         cancelLabel: 'Cancel',
@@ -458,7 +458,7 @@ const ChangeThemeModal: React.FC<ChangeThemeModalProps> = ({ source, themeRef })
       }
 
       // Handle the overwrite confirmation if needed
-      if (installedTheme && !isDefaultOrLegacyTheme(selectedTheme)) {
+      if (installedTheme && !isDefaultTheme(selectedTheme)) {
         return new Promise<void>((resolve) => {
           confirm({
             title: 'Overwrite theme',
@@ -490,7 +490,7 @@ const ChangeThemeModal: React.FC<ChangeThemeModalProps> = ({ source, themeRef })
       let statusMessage: React.ReactNode;
 
       // default theme can't be installed, only activated
-      if (isDefaultOrLegacyTheme(selectedTheme)) {
+      if (isDefaultTheme(selectedTheme)) {
         title = 'Activate theme';
         statusMessage = (
           <>

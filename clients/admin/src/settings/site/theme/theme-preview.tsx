@@ -15,7 +15,7 @@ import { Inline } from '@tryghost/shade/primitives';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { type OfficialTheme, type ThemeVariant } from '@/settings/providers/settings-app-context';
 import { PageHeader } from '@tryghost/shade/patterns';
-import { type Theme, isDefaultOrLegacyTheme } from '@tryghost/admin-x-framework/api/themes';
+import { type Theme, isDefaultTheme } from '@tryghost/admin-x-framework/api/themes';
 
 const hasVariants = (theme: OfficialTheme) => theme.variants && theme.variants.length > 0;
 
@@ -76,7 +76,7 @@ const ThemePreview: React.FC<{
 
   if (isInstalling) {
     installButtonLabel = 'Installing...';
-  } else if (isDefaultOrLegacyTheme(selectedTheme) && !installedTheme?.active) {
+  } else if (isDefaultTheme(selectedTheme) && !installedTheme?.active) {
     installButtonLabel = `Activate ${selectedTheme.name}`;
   } else if (installedTheme) {
     installButtonLabel = `Update ${selectedTheme.name}`;

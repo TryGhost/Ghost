@@ -125,5 +125,48 @@ describe('Themes storage', function () {
       assert.ok(deleteBackup);
       assert.ok(rename.thirdCall.calledBefore(deleteBackup));
     });
+
+    it('installs a casper.zip, which Ghost no longer bundles', async function () {
+      (packageJSON.filter as sinon.SinonStub).returns([{ name: 'casper' }]);
+
+      await storage.setFromZip({ name: 'casper.zip', path: '/tmp/casper.zip' });
+
+      sinon.assert.called(save);
+    });
+
+    it('refuses a source.zip, which would replace the default theme', async function () {
+      await assert.rejects(storage.setFromZip({ name: 'source.zip', path: '/tmp/source.zip' }), {
+        name: 'ValidationError',
+      });
+
+      sinon.assert.notCalled(save);
+    });
+  });
+
+  describe('destroy', function () {
+    let remove: sinon.SinonStub;
+
+    beforeEach(function () {
+      remove = sinon.stub(ThemeStorage.prototype, 'delete').resolves();
+      sinon.stub(settingsCache, 'get').withArgs('active_theme').returns('source');
+      sinon.stub(list, 'get').returns({});
+      sinon.stub(list, 'del');
+    });
+
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    it('deletes an inactive Casper like any other theme', async function () {
+      await storage.destroy('casper');
+
+      sinon.assert.calledOnceWithExactly(remove, 'casper');
+    });
+
+    it('refuses to delete Source, the default theme', async function () {
+      await assert.rejects(storage.destroy('source'), { name: 'ValidationError' });
+
+      sinon.assert.notCalled(remove);
+    });
   });
 });

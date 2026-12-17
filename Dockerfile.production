@@ -191,8 +191,7 @@ COPY --chown=nobody:nogroup --from=deploy /home/ghost ./
 # and default need no re-chown; only the writable content/log dirs flip to ghost.
 RUN mkdir -p default log && \
     cp -a content base_content && \
-    cp -a content/themes/casper default/casper && \
-    ([ -d content/themes/source ] && cp -a content/themes/source default/source || true) && \
+    cp -a content/themes/source default/source && \
     chown ghost:ghost /home/ghost && \
     chown nobody:nogroup default && \
     chown -R ghost:ghost content log

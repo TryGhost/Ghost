@@ -178,14 +178,6 @@ export function isDefaultTheme(theme: { name: string }): boolean {
   return theme.name.toLowerCase() === 'source';
 }
 
-export function isLegacyTheme(theme: { name: string }): boolean {
-  return theme.name.toLowerCase() === 'casper';
-}
-
-export function isDefaultOrLegacyTheme(theme: { name: string }): boolean {
-  return isDefaultTheme(theme) || isLegacyTheme(theme);
-}
-
 export function isDeletableTheme(theme: Theme): boolean {
-  return !isDefaultTheme(theme) && !isLegacyTheme(theme) && !isActiveTheme(theme);
+  return !isDefaultTheme(theme) && !isActiveTheme(theme);
 }

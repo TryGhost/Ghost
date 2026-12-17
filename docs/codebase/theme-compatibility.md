@@ -100,8 +100,9 @@ must be explicitly excluded there with a reason.
 
 ## Default themes
 
-[Casper](https://github.com/TryGhost/Casper) and
-[Source](https://github.com/TryGhost/Source) are included in this repository as
-Git submodules under `ghost/content/themes/`. Changes to Ghost's theme
-contract must remain compatible with these themes, and the Ghost theme tests
-must pass after a GScan update.
+[Source](https://github.com/TryGhost/Source), the default theme, is included in
+this repository as a Git submodule under `ghost/content/themes/`. Ghost 7 no
+longer bundles [Casper](https://github.com/TryGhost/Casper); sites install it
+from Admin like any other theme, and the tests keep a copy of it as a fixture.
+Changes to Ghost's theme contract must remain compatible with both themes, and
+the Ghost theme tests must pass after a GScan update.
