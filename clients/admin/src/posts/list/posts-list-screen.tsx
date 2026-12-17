@@ -429,7 +429,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                     'max-lg:border-t-0',
                     // Measure the full list width before Shade adds padding to each row.
                     editorial && '@container',
-                    editorial && showFilterBar && 'pt-px',
+                    editorial && hasFilters && 'pt-px',
                     !largeTitles && 'border-t border-border-default',
                     selection.modifierHeld && [
                       'cursor-default',
