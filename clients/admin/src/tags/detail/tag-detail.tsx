@@ -11,13 +11,11 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
-  type ButtonProps,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  LoadingIndicator,
   Skeleton,
 } from '@tryghost/shade/components';
 import { DetailPage, usePageChrome } from '@tryghost/shade/page-templates';
@@ -340,18 +338,11 @@ const TagDetail: React.FC = () => {
 
   // Save button state (Save / Saving / Saved / Retry). Unlike the member
   // screen, the button stays enabled so a clean tag can be re-saved.
-  let saveLabel: React.ReactNode = 'Save';
-  let saveVariant: ButtonProps['variant'] = 'default';
+  let saveLabel = 'Save';
   if (saveStatus === 'pending') {
-    saveLabel = (
-      <>
-        <LoadingIndicator size="sm" />
-        <span className="sr-only">Saving</span>
-      </>
-    );
+    saveLabel = 'Saving';
   } else if (saveStatus === 'error') {
     saveLabel = 'Retry';
-    saveVariant = 'destructive';
   } else if (saveStatus === 'success' && !hasUnsavedChanges) {
     saveLabel = 'Saved';
   }
@@ -435,14 +426,9 @@ const TagDetail: React.FC = () => {
                     {!isCreating && tag && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button
-                            aria-label="Tag actions"
-                            className="size-(--control-height)"
-                            size="icon"
-                            variant="subtle"
-                          >
+                          <PageHeader.Action label="Tag actions" iconOnly>
                             <LucideIcon.Ellipsis size={16} />
-                          </Button>
+                          </PageHeader.Action>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem asChild>
@@ -467,14 +453,17 @@ const TagDetail: React.FC = () => {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
-                    <Button
-                      className="min-w-16"
-                      disabled={isBusy}
-                      variant={saveVariant}
-                      onClick={onSave}
-                    >
-                      {saveLabel}
-                    </Button>
+                    <PageHeader.ActionGroup.Primary>
+                      <PageHeader.Action
+                        className="min-w-16"
+                        disabled={isBusy}
+                        label={saveLabel}
+                        loading={saveStatus === 'pending'}
+                        onClick={onSave}
+                      >
+                        {saveLabel}
+                      </PageHeader.Action>
+                    </PageHeader.ActionGroup.Primary>
                   </PageHeader.ActionGroup>
                 </PageHeader.Actions>
               )}

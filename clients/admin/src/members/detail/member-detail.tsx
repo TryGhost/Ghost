@@ -19,7 +19,6 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
-  type ButtonProps,
   Card,
   CardContent,
   LoadingIndicator,
@@ -383,12 +382,10 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
   };
 
   // Save button state (Save / Saving / Saved / Retry).
-  let saveLabel: React.ReactNode = 'Save';
-  let saveVariant: ButtonProps['variant'] = 'default';
+  let saveLabel = 'Save';
   let saveDisabled = true;
   if (hasUnsavedChanges) {
     saveLabel = activeMutation.isError ? 'Retry' : 'Save';
-    saveVariant = activeMutation.isError ? 'destructive' : 'default';
     saveDisabled = !emailValid;
   } else if (!isCreating && editMutation.isSuccess) {
     saveLabel = 'Saved';
@@ -508,15 +505,15 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                         />
                       )}
                       <PageHeader.ActionGroup.Primary>
-                        <Button
+                        <PageHeader.Action
                           className="min-w-16"
                           disabled={saveDisabled}
+                          label={saveLabel}
                           loading={isSaving || automationLookup.isLoading}
-                          variant={saveVariant}
                           onClick={onSave}
                         >
                           {saveLabel}
-                        </Button>
+                        </PageHeader.Action>
                       </PageHeader.ActionGroup.Primary>
                     </PageHeader.ActionGroup>
                   </PageHeader.Actions>

@@ -93,6 +93,12 @@ individual actions.
 
 ## Constructing controls
 
+Header buttons and dropdown triggers have two treatments. Secondary actions
+and selects are **ghost**. The one main action is **primary**. Use
+`PageHeader.Action` or `PageHeader.SelectTrigger` so Shade chooses the
+variant. This applies to overflow menus and retry buttons too. Destructive
+commands inside a menu keep their own treatment.
+
 Use `PageHeader.Action` for buttons. Set `label` to an accessible name that also
 explains the action when a tooltip is shown. Set `iconOnly` for utilities; keep labelled
 controls as icon + visible text. Put the action in `.ActionGroup.Primary` to inherit

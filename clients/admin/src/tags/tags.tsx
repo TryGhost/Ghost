@@ -53,9 +53,9 @@ const Tags: React.FC = () => {
                   </ToggleGroup>
                   <PageHeader.ActionGroup.MobileMenu>
                     <PageHeader.ActionGroup.MobileMenuTrigger>
-                      <Button aria-label="More tag actions" size="icon" variant="subtle">
+                      <PageHeader.Action label="More tag actions" iconOnly>
                         <LucideIcon.MoreHorizontal className="size-4" />
-                      </Button>
+                      </PageHeader.Action>
                     </PageHeader.ActionGroup.MobileMenuTrigger>
                     <PageHeader.ActionGroup.MobileMenuContent>
                       <DropdownMenuCheckboxItem
@@ -73,16 +73,15 @@ const Tags: React.FC = () => {
                     </PageHeader.ActionGroup.MobileMenuContent>
                   </PageHeader.ActionGroup.MobileMenu>
                   <PageHeader.ActionGroup.Primary>
-                    <Button asChild>
+                    <PageHeader.Action label="New tag" asChild>
                       <AdminLink
-                        aria-label="New tag"
                         className="font-bold max-sm:w-(--control-height) max-sm:px-0"
                         to="/tags/new"
                       >
                         <LucideIcon.Plus className="size-4" />
                         <span className="hidden sm:inline">New tag</span>
                       </AdminLink>
-                    </Button>
+                    </PageHeader.Action>
                   </PageHeader.ActionGroup.Primary>
                 </PageHeader.ActionGroup>
               </PageHeader.Actions>

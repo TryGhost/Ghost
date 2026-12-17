@@ -8,7 +8,6 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { H1 } from '@/components/layout/heading';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DetailPage } from '@/components/page-templates/detail-page';
 import { PageHeader } from '@/components/patterns/page-header';
@@ -37,7 +36,9 @@ DetailPage is the canonical recipe for a **Detail / Edit page** — the sibling 
       </PageHeader.Left>
       <PageHeader.Actions>
         <PageHeader.ActionGroup>
-          <Button>Save</Button>
+          <PageHeader.ActionGroup.Primary>
+            <PageHeader.Action label="Save">Save</PageHeader.Action>
+          </PageHeader.ActionGroup.Primary>
         </PageHeader.ActionGroup>
       </PageHeader.Actions>
     </PageHeader>
@@ -82,7 +83,9 @@ function DetailExample({ collapse = false }: { collapse?: boolean }) {
             </PageHeader.Left>
             <PageHeader.Actions>
               <PageHeader.ActionGroup>
-                <Button>Save</Button>
+                <PageHeader.ActionGroup.Primary>
+                  <PageHeader.Action label="Save">Save</PageHeader.Action>
+                </PageHeader.ActionGroup.Primary>
               </PageHeader.ActionGroup>
             </PageHeader.Actions>
           </PageHeader>

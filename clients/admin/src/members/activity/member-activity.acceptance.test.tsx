@@ -170,6 +170,8 @@ describe('Member activity', () => {
     await renderAdminApp('/members-activity?member=ada');
     await expect.element(screen.text('Signed up')).toBeVisible();
     await expect.element(screen.filterButton()).toMatchTextContent('All events');
+    await expect.element(screen.filterButton()).toHaveAttribute('data-variant', 'ghost');
+    expect(screen.filterButton().element().querySelectorAll('svg')).toHaveLength(1);
     await screen.filterButton().click();
     await expect.element(screen.eventType('Email opened')).toBeVisible();
     const eventNames = () =>

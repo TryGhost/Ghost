@@ -256,11 +256,10 @@ function ActivityPage() {
                   ) : (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button aria-label="Filter events" variant="outline">
-                          <LucideIcon.ListFilter className="size-4" />
+                        <PageHeader.Action label="Filter events">
+                          <LucideIcon.ListFilter />
                           {eventFilterLabel}
-                          <LucideIcon.ChevronDown className="size-4 opacity-50" />
-                        </Button>
+                        </PageHeader.Action>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent
                         align="end"

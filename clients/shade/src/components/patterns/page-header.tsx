@@ -52,7 +52,8 @@ function PageHeaderTooltip({
 
 const PrimaryActionContext = React.createContext(false);
 
-type PageHeaderActionProps = ButtonProps & {
+// The header hierarchy owns the variant, including for dropdown triggers.
+type PageHeaderActionProps = Omit<ButtonProps, 'variant'> & {
   label: string;
   iconOnly?: boolean;
   primary?: boolean;
@@ -87,8 +88,8 @@ const PageHeaderAction = React.forwardRef<HTMLButtonElement, PageHeaderActionPro
         aria-label={label}
         className={cn('[&_svg]:stroke-2!', className)}
         size={iconOnly ? 'icon' : undefined}
-        variant={primary ? 'default' : 'ghost'}
         {...props}
+        variant={primary ? 'default' : 'ghost'}
       />
     );
     // A labelled action already shows its name, so its shortcut tooltip shows the keys alone.
@@ -124,7 +125,10 @@ PageHeaderFilterTrigger.displayName = 'PageHeaderFilterTrigger';
 
 const PageHeaderSelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectTrigger>,
-  React.ComponentPropsWithoutRef<typeof SelectTrigger> & { label: string; tooltip?: boolean }
+  Omit<React.ComponentPropsWithoutRef<typeof SelectTrigger>, 'variant'> & {
+    label: string;
+    tooltip?: boolean;
+  }
 >(({ label, tooltip = true, className, ...props }, ref) => {
   const { controlShape } = useShade();
   const trigger = (
@@ -137,8 +141,8 @@ const PageHeaderSelectTrigger = React.forwardRef<
       )}
       shape={controlShape}
       showChevron={false}
-      variant="ghost"
       {...props}
+      variant="ghost"
     />
   );
   return tooltip ? (

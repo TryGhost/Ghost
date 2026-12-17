@@ -126,15 +126,17 @@ export const WithData: Story = {
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </InputGroup>
-                <Button variant="outline">
-                  <FilterIcon className="size-4" />
+                <PageHeader.Action label="Filter">
+                  <FilterIcon />
                   Filter
-                </Button>
-                <Button variant="outline">Import</Button>
-                <Button>
-                  <Plus className="size-4" />
-                  Add member
-                </Button>
+                </PageHeader.Action>
+                <PageHeader.Action label="Import">Import</PageHeader.Action>
+                <PageHeader.ActionGroup.Primary>
+                  <PageHeader.Action label="Add member">
+                    <Plus />
+                    Add member
+                  </PageHeader.Action>
+                </PageHeader.ActionGroup.Primary>
               </PageHeader.ActionGroup>
             </PageHeader.Actions>
           </PageHeader>
@@ -175,10 +177,12 @@ export const EmptyState: Story = {
           </PageHeader.Left>
           <PageHeader.Actions>
             <PageHeader.ActionGroup>
-              <Button>
-                <Plus className="size-4" />
-                Add member
-              </Button>
+              <PageHeader.ActionGroup.Primary>
+                <PageHeader.Action label="Add member">
+                  <Plus />
+                  Add member
+                </PageHeader.Action>
+              </PageHeader.ActionGroup.Primary>
             </PageHeader.ActionGroup>
           </PageHeader.Actions>
         </PageHeader>
@@ -205,10 +209,12 @@ export const MinimalNoActions: Story = {
           </PageHeader.Left>
           <PageHeader.Actions>
             <PageHeader.ActionGroup>
-              <Button>
-                <Plus className="size-4" />
-                New tag
-              </Button>
+              <PageHeader.ActionGroup.Primary>
+                <PageHeader.Action label="New tag">
+                  <Plus />
+                  New tag
+                </PageHeader.Action>
+              </PageHeader.ActionGroup.Primary>
             </PageHeader.ActionGroup>
           </PageHeader.Actions>
         </PageHeader>
@@ -257,14 +263,16 @@ export const WithViewBar: Story = {
                   type="search"
                 />
               </InputGroup>
-              <Button variant="outline">
-                <FilterIcon className="size-4" />
+              <PageHeader.Action label="Filter">
+                <FilterIcon />
                 Filter
-              </Button>
-              <Button>
-                <Plus className="size-4" />
-                Add member
-              </Button>
+              </PageHeader.Action>
+              <PageHeader.ActionGroup.Primary>
+                <PageHeader.Action label="Add member">
+                  <Plus />
+                  Add member
+                </PageHeader.Action>
+              </PageHeader.ActionGroup.Primary>
             </PageHeader.ActionGroup>
           </PageHeader.Actions>
         </PageHeader>
@@ -345,14 +353,16 @@ export const WithFilterBar: Story = {
                     type="search"
                   />
                 </InputGroup>
-                <Button variant="outline">
-                  <FilterIcon className="size-4" />
+                <PageHeader.Action label="Filter">
+                  <FilterIcon />
                   Filter
-                </Button>
-                <Button>
-                  <Plus className="size-4" />
-                  Add member
-                </Button>
+                </PageHeader.Action>
+                <PageHeader.ActionGroup.Primary>
+                  <PageHeader.Action label="Add member">
+                    <Plus />
+                    Add member
+                  </PageHeader.Action>
+                </PageHeader.ActionGroup.Primary>
               </PageHeader.ActionGroup>
             </PageHeader.Actions>
           </PageHeader>
