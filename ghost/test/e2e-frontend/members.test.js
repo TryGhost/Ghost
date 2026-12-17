@@ -357,6 +357,13 @@ describe('Front-end members behavior', function () {
       await request.get('/unsubscribe/').expect(400);
     });
 
+    for (const param of ['uuid', 'key', 'newsletter', 'comments', 'updatesandannouncements']) {
+      it(`should reject a repeated ${param} param instead of redirecting`, async function () {
+        const query = param === 'uuid' ? 'uuid=XXX&uuid=XXX' : `uuid=XXX&${param}=1&${param}=1`;
+        await request.get(`/unsubscribe/?${query}`).expect(400);
+      });
+    }
+
     it('should return unauthorized with a bad key', async function () {
       const newsletterId = fixtureManager.get('newsletters', 0).id;
       const member = await createMember({
@@ -420,6 +427,19 @@ describe('Front-end members behavior', function () {
         await subscribeMember('unsubscribe-failed-repeated-uuid@example.com');
         await request
           .post(`/unsubscribe/?uuid=${memberUUID}&uuid=${memberUUID}&key=${memberHmac}`)
+          .expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
+      it('returns 400 for a repeated newsletter and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-repeated-newsletter@example.com');
+        const newsletterUuid = fixtureManager.get('newsletters', 0).uuid;
+
+        await request
+          .post(
+            `/unsubscribe/?uuid=${memberUUID}&key=${memberHmac}&newsletter=${newsletterUuid}&newsletter=${newsletterUuid}`,
+          )
           .expect(400);
 
         assert.equal(await subscribedNewsletterCount(), 1);

@@ -7,6 +7,8 @@ const logging = require('@tryghost/logging');
 const crypto = require('crypto');
 const { timingSafeStringEqual } = require('#support/crypto');
 
+const QUERY_PARAMS = ['uuid', 'key', 'newsletter', 'comments', 'updatesandannouncements'];
+
 module.exports = async function unsubscribeController(req, res) {
   debug('unsubscribeController');
 
@@ -19,6 +21,16 @@ module.exports = async function unsubscribeController(req, res) {
   if (!query || !query.uuid) {
     res.writeHead(400);
     return res.end('Email address not found.');
+  }
+
+  // A parameter repeated in the URL arrives as an array, which would otherwise unsubscribe
+  // nobody or redirect with a joined value
+  if (
+    QUERY_PARAMS.some((param) => query[param] !== undefined && typeof query[param] !== 'string')
+  ) {
+    logging.warn('[List-Unsubscribe] Unsubscribe rejected due to a repeated query parameter');
+    res.writeHead(400);
+    return res.end('Invalid unsubscribe link.');
   }
 
   if (req.method === 'POST') {
@@ -39,12 +51,6 @@ module.exports = async function unsubscribeController(req, res) {
         logging.warn(
           '[List-Unsubscribe] Unsubscribe failed due to missing verification key for ' + query.uuid,
         );
-        return res.status(400).end();
-      }
-      // A uuid repeated in the URL arrives as an array, which is a bad request, not a failure
-      // to retry
-      if (typeof query.uuid !== 'string') {
-        logging.warn('[List-Unsubscribe] Unsubscribe failed due to an invalid uuid parameter');
         return res.status(400).end();
       }
       const membersKey = settingsHelpers.getMembersValidationKey();
