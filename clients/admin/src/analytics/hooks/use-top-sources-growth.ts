@@ -8,9 +8,10 @@ import { useTopSourcesGrowth as useTopSourcesGrowthAPI } from '@tryghost/admin-x
 export const useTopSourcesGrowth = (
   range: number,
   orderBy: string = 'signups desc',
-  limit: number = 50,
+  limit: number | 'all' = 50,
 ) => {
   const mobile = useFeatureFlag('admin7Mobile');
+  const admin7Design = useFeatureFlag('admin7Design');
   const { startDate, endDate, timezone } = getRangeDates(range);
 
   const searchParams: Record<string, string> = {
@@ -27,7 +28,7 @@ export const useTopSourcesGrowth = (
 
   return useTopSourcesGrowthAPI({
     searchParams,
-    // Keep the sources sheet mounted while a new sort order loads.
-    placeholderData: mobile ? keepPreviousData : undefined,
+    // Keep the sheet mounted while fetching all sources or changing the sort order.
+    placeholderData: mobile || admin7Design ? keepPreviousData : undefined,
   });
 };

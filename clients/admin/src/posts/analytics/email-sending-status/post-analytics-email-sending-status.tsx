@@ -61,7 +61,7 @@ const PostAnalyticsEmailSendingStatus = () => {
         <span>{detail}</span>
         {canRetry && (
           <Button
-            className="h-auto p-0 text-[length:inherit] leading-[inherit]"
+            className="h-auto p-0 text-[length:inherit] leading-[inherit] in-data-[admin7-design=true]:enabled:hover:underline!"
             disabled={isRetrying}
             variant="link"
             onClick={() => void retrySending()}

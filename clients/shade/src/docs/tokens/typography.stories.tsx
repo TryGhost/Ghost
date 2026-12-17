@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Stack } from '@/components/primitives';
+import { Grid, Stack } from '@/components/primitives';
 import { FontFamilies, LeadingScale, TypeScale } from '../showcase/type-scale';
 
 const meta = {
@@ -49,19 +49,30 @@ export const SizeScale: Story = {
 
 export const DetailSectionHeadings: Story = {
   render: () => (
-    <Stack className="[--text-section-heading:var(--text-section-heading-lg)]" gap="lg">
-      {['Details', 'Meta data', 'Engagement'].map((title) => (
-        <h3 key={title} className="section-heading text-base font-semibold">
-          {title}
-        </h3>
+    <Grid className="sm:grid-cols-2" gap="xl">
+      {[
+        { label: 'Default · 14–16px' },
+        {
+          label: 'Large · 17–21px',
+          className: '[--text-section-heading:var(--text-section-heading-lg)]',
+        },
+      ].map(({ label, className }) => (
+        <Stack key={label} className={className} gap="lg">
+          <p className="text-sm text-muted-foreground">{label}</p>
+          {['Details', 'Meta data', 'Engagement'].map((title) => (
+            <h3 key={title} className="section-heading text-base font-semibold">
+              {title}
+            </h3>
+          ))}
+        </Stack>
       ))}
-    </Stack>
+    </Grid>
   ),
   parameters: {
     docs: {
       description: {
         story:
-          'Member and tag section headings use the section-heading tracking token at -0.01em in Admin 7, keeping their 21px size and medium weight.',
+          'Use the default size inside cards and the large size on detail pages. Resize the Admin 7 preview from 1100px to 1900px to compare both scales.',
       },
     },
   },

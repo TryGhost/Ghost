@@ -176,8 +176,9 @@
   --control-readonly-surface: var(--color-gray-50);
   --control-disabled-surface: var(--color-gray-100);
   --control-border: color-mix(in oklab, var(--color-gray-200), var(--color-gray-300));
-  --text-section-heading: 1.6rem;
-  --text-section-heading-lg: 2.1rem;
+  /* Both heading sizes scale from 1100px to 1900px at the default 10px rem. */
+  --text-section-heading: clamp(1.4rem, 1.125rem + 0.25vw, 1.6rem);
+  --text-section-heading-lg: clamp(1.7rem, 1.15rem + 0.5vw, 2.1rem);
   /* Text-entry fields have a defined outline and a flat surface. */
   --field-surface: var(--control-surface);
   --field-readonly-surface: var(--control-readonly-surface);
@@ -219,6 +220,8 @@
 /* admin7Design off: retain the previous control treatment, list rows and card corners.
    The color palette is shared by both designs. Delete with the flag. */
 [data-admin7-design='false'] {
+  --text-section-heading: 1.6rem;
+  --text-section-heading-lg: 2.1rem;
   --list-row-padding-inline: 0px;
   --list-row-overhang: 16px;
   --list-row-radius: var(--radius-md);

@@ -4,8 +4,7 @@ import {
 } from '@/shared/analytics/compact-data-list';
 import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
 import {
-  GrowthMetricCell,
-  compactGrowthRow,
+  GrowthRow,
   compactGrowthSource,
   compactGrowthTable,
 } from '@/shared/analytics/growth-table';
@@ -39,8 +38,8 @@ import {
   TableHeader,
   TableRow,
 } from '@tryghost/shade/components';
-import { centsToDollars } from '@/shared/analytics/chart-helpers';
-import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
+import { TrafficSectionHeader } from '@/shared/analytics/visitor-table';
+import { LucideIcon, cn } from '@tryghost/shade/utils';
 import {
   useMembersTrackSources,
   usePaidMembersEnabled,
@@ -54,6 +53,7 @@ interface SourcesTableProps {
   mode: 'visits' | 'growth';
   range?: number;
   defaultSourceIconUrl?: string;
+  currencySymbol?: string;
   getPeriodText?: (range: number) => string;
   headerStyle?: 'card' | 'table';
   children?: React.ReactNode;
@@ -65,26 +65,47 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
   data,
   mode,
   defaultSourceIconUrl = DEFAULT_SOURCE_ICON_URL,
+  currencySymbol = '$',
 }) => {
   const paidMembersEnabled = usePaidMembersEnabled();
+  const admin7Design = useFeatureFlag('admin7Design');
   const mobile = useFeatureFlag('admin7Mobile');
 
   if (mode === 'growth') {
+    const metricWidth = admin7Design ? 'w-[clamp(140px,14vw,176px)]' : 'w-[110px]';
     return (
-      <Table className={mobile ? compactGrowthTable : undefined}>
-        <TableHeader className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}>
-          <TableRow>
+      <Table
+        className={
+          admin7Design
+            ? 'table-fixed @max-[680px]/growth:block @max-[680px]/growth:[&_tbody]:block'
+            : mobile
+              ? compactGrowthTable
+              : undefined
+        }
+      >
+        <TableHeader
+          className={
+            admin7Design
+              ? '@max-[680px]/growth:hidden'
+              : mobile
+                ? 'max-lg:@max-[800px]/growth:hidden'
+                : undefined
+          }
+        >
+          <TableRow interactive={admin7Design ? false : undefined}>
             <TableHead
-              className="min-w-[320px]"
+              className={admin7Design ? 'h-9' : 'min-w-[320px]'}
               variant={headerStyle === 'table' ? 'default' : 'cardhead'}
             >
               {children}
             </TableHead>
-            <TableHead className="w-[110px] text-right">Free members</TableHead>
+            <TableHead className={cn(metricWidth, 'text-right')}>Free members</TableHead>
             {paidMembersEnabled && (
               <>
-                <TableHead className="w-[110px] text-right">Paid members</TableHead>
-                <TableHead className="w-[100px] text-right">MRR impact</TableHead>
+                <TableHead className={cn(metricWidth, 'text-right')}>Paid members</TableHead>
+                <TableHead className={cn(admin7Design ? metricWidth : 'w-[100px]', 'text-right')}>
+                  MRR impact
+                </TableHead>
               </>
             )}
           </TableRow>
@@ -92,20 +113,34 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
         <TableBody>
           {data?.map((row) => {
             return (
-              <TableRow
+              <GrowthRow
                 key={row.source}
-                className={cn('last:border-none', mobile && compactGrowthRow)}
+                admin7Design={admin7Design}
+                currencySymbol={currencySymbol}
+                data={{
+                  free_members: row.free_members ?? 0,
+                  paid_members: row.paid_members ?? 0,
+                  mrr: row.mrr ?? 0,
+                }}
+                mobile={mobile}
+                paidMembersEnabled={paidMembersEnabled}
+                source
               >
                 <TableCell
                   className={
-                    mobile
-                      ? 'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:[overflow-wrap:anywhere] max-lg:@max-[800px]/growth:whitespace-normal'
-                      : undefined
+                    admin7Design
+                      ? 'text-md font-medium wrap-anywhere [&_img]:shrink-0 [&_svg]:shrink-0'
+                      : mobile
+                        ? 'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:[overflow-wrap:anywhere] max-lg:@max-[800px]/growth:whitespace-normal'
+                        : undefined
                   }
                 >
                   {row.linkUrl ? (
                     <a
-                      className={cn('group flex items-center gap-2', mobile && compactGrowthSource)}
+                      className={cn(
+                        'group flex items-center gap-2',
+                        !admin7Design && mobile && compactGrowthSource,
+                      )}
                       href={row.linkUrl}
                       rel="noreferrer"
                       target="_blank"
@@ -118,7 +153,12 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
                       <span className="group-hover:underline">{row.displayName}</span>
                     </a>
                   ) : (
-                    <span className={cn('flex items-center gap-2', mobile && compactGrowthSource)}>
+                    <span
+                      className={cn(
+                        'flex items-center gap-2',
+                        !admin7Design && mobile && compactGrowthSource,
+                      )}
+                    >
                       <SourceIcon
                         defaultSourceIconUrl={defaultSourceIconUrl}
                         displayName={row.displayName}
@@ -128,20 +168,7 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
                     </span>
                   )}
                 </TableCell>
-                <GrowthMetricCell label="Free members">
-                  +{formatNumber(row.free_members || 0)}
-                </GrowthMetricCell>
-                {paidMembersEnabled && (
-                  <>
-                    <GrowthMetricCell label="Paid members">
-                      +{formatNumber(row.paid_members || 0)}
-                    </GrowthMetricCell>
-                    <GrowthMetricCell label="MRR impact">
-                      +${formatNumber(centsToDollars(row.mrr || 0))}
-                    </GrowthMetricCell>
-                  </>
-                )}
-              </TableRow>
+              </GrowthRow>
             );
           })}
         </TableBody>
@@ -160,6 +187,7 @@ interface SourcesCardProps {
   siteUrl?: string;
   siteIcon?: string;
   defaultSourceIconUrl?: string;
+  currencySymbol?: string;
   getPeriodText?: (range: number) => string;
   className?: string;
 }
@@ -174,10 +202,12 @@ const GrowthSources: React.FC<SourcesCardProps> = ({
   siteUrl,
   siteIcon,
   defaultSourceIconUrl = DEFAULT_SOURCE_ICON_URL,
+  currencySymbol = '$',
   getPeriodText,
   className,
 }) => {
   const membersTrackSources = useMembersTrackSources();
+  const admin7Design = useFeatureFlag('admin7Design');
   const mobile = useFeatureFlag('admin7Mobile') && mode === 'growth';
   // Process and group sources data with pre-computed icons and display values
   const processedData = React.useMemo(() => {
@@ -217,47 +247,63 @@ const GrowthSources: React.FC<SourcesCardProps> = ({
   return (
     <Card
       className={cn(
-        'group/datalist w-full max-w-[calc(100vw-64px)] overflow-x-auto sidebar:max-w-[calc(100vw-64px-280px)]',
-        mobile && '@container/growth max-lg:max-w-full max-lg:overflow-x-visible',
+        admin7Design
+          ? '@container/growth min-w-0'
+          : 'group/datalist w-full max-w-[calc(100vw-64px)] overflow-x-auto sidebar:max-w-[calc(100vw-64px-280px)]',
+        !admin7Design && mobile && '@container/growth max-lg:max-w-full max-lg:overflow-x-visible',
         className,
       )}
       data-testid="top-sources-card"
+      variant={admin7Design ? 'plain' : undefined}
     >
-      {(topSources.length <= 0 || mobile) && (
-        <CardHeader
-          className={cn(
-            mobile && 'max-lg:@max-[400px]/growth:p-4',
-            mobile && topSources.length > 0 && 'lg:hidden @[800px]/growth:hidden',
-          )}
-        >
-          <CardTitle>{title}</CardTitle>
-          <CardDescription
-            className={mobile ? 'max-lg:@max-[800px]/growth:text-pretty' : undefined}
+      {admin7Design ? (
+        <TrafficSectionHeader title={title} />
+      ) : (
+        (topSources.length <= 0 || mobile) && (
+          <CardHeader
+            className={cn(
+              mobile && 'max-lg:@max-[400px]/growth:p-4',
+              mobile && topSources.length > 0 && 'lg:hidden @[800px]/growth:hidden',
+            )}
           >
-            {cardDescription}
-          </CardDescription>
-        </CardHeader>
+            <CardTitle>{title}</CardTitle>
+            <CardDescription
+              className={mobile ? 'max-lg:@max-[800px]/growth:text-pretty' : undefined}
+            >
+              {cardDescription}
+            </CardDescription>
+          </CardHeader>
+        )
       )}
       <CardContent
         className={
-          mobile ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4' : undefined
+          admin7Design
+            ? 'border-b-0'
+            : mobile
+              ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4'
+              : undefined
         }
       >
         {mode === 'growth' && !membersTrackSources ? (
           <DisabledSourcesIndicator className="py-10" />
         ) : topSources.length > 0 ? (
           <SourcesTable
+            currencySymbol={currencySymbol}
             data={topSources}
             defaultSourceIconUrl={defaultSourceIconUrl}
             getPeriodText={getPeriodText}
-            headerStyle="card"
+            headerStyle={admin7Design ? 'table' : 'card'}
             mode={mode}
             range={range}
           >
-            <CardHeader>
-              <CardTitle>{title}</CardTitle>
-              <CardDescription>{cardDescription}</CardDescription>
-            </CardHeader>
+            {admin7Design ? (
+              'Source'
+            ) : (
+              <CardHeader>
+                <CardTitle>{title}</CardTitle>
+                <CardDescription>{cardDescription}</CardDescription>
+              </CardHeader>
+            )}
           </SourcesTable>
         ) : (
           <div className="py-20 text-center text-sm text-gray-700">
@@ -273,16 +319,23 @@ const GrowthSources: React.FC<SourcesCardProps> = ({
           </div>
         )}
       </CardContent>
-      {extendedData.length > 10 && (
+      {extendedData.length > 10 && (!admin7Design || membersTrackSources) && (
         <CardFooter
           className={
-            mobile ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4' : undefined
+            admin7Design
+              ? 'pt-3 pb-0'
+              : mobile
+                ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4'
+                : undefined
           }
         >
           <Sheet>
             <SheetTrigger asChild>
-              <Button className={mobile ? mobileAnalyticsViewAll : undefined} variant="subtle">
-                View all <LucideIcon.TableOfContents />
+              <Button
+                className={!admin7Design && mobile ? mobileAnalyticsViewAll : undefined}
+                variant={admin7Design ? 'ghost' : 'subtle'}
+              >
+                View all {admin7Design ? <LucideIcon.ArrowRight /> : <LucideIcon.TableOfContents />}
               </Button>
             </SheetTrigger>
             <SheetContent className="overflow-y-auto pt-0 sm:max-w-[420px]">
@@ -290,8 +343,11 @@ const GrowthSources: React.FC<SourcesCardProps> = ({
                 <SheetTitle>{sheetTitle}</SheetTitle>
                 <SheetDescription>{sheetDescription}</SheetDescription>
               </SheetHeader>
-              <div className={cn('group/datalist', mobile && '@container/growth')}>
+              <div
+                className={cn('group/datalist', (admin7Design || mobile) && '@container/growth')}
+              >
                 <SourcesTable
+                  currencySymbol={currencySymbol}
                   data={extendedData}
                   defaultSourceIconUrl={defaultSourceIconUrl}
                   getPeriodText={getPeriodText}

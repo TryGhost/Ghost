@@ -141,11 +141,11 @@ permission and backend capability checks independent of the temporary flag.
 
 With `admin7Design` on, Shade's `Tabs` defaults to underline and respects
 explicit variants. Button tabs, including Settings previews, and route-based
-`PageMenu` use the previous inactive fill for selection, while inactive items
-have a transparent surface and an outline matching the header divider
-(`border-border`). The active fill stays unchanged on hover; pressed and
-expanded items use the ghost-button background. Compact button tabs keep their
-smaller size, and KPI tabs keep their chart-card layout. With the flag off,
+`PageMenu` use the same foreground color for selected and inactive labels.
+Inactive items are transparent and borderless and hover like ghost buttons.
+Selected items keep the fill and inset shadow of a pressed ghost button,
+even on hover. Compact button tabs keep their smaller size, and KPI tabs
+keep their chart-card layout. With the flag off,
 the default remains segmented and explicit underline tabs keep their previous
 styling. Only the enabled design uses a 1px indicator aligned with the divider
 and prevents vertical scrolling within the tab row. Underline tabs use 14px
@@ -213,13 +213,13 @@ top padding keeps the banner and avatar in place, while navigation bottom paddin
 lets its final item scroll clear of the fade.
 
 The `admin7Design` milestone also sets column headers in a small uppercase label
-style. Section headings on member details, tag details and Settings share one
-style, and member stats and list text follow the prototype. Settings sidebar
-group labels and content headings refine this through `settings-heading`:
+style. Shade section headings scale with viewport width across Admin 7.
+Member stats and list text follow the prototype. Settings sidebar
+group labels and content headings use `settings-heading`.
 `--font-weight-settings-heading` is 540 and `--tracking-settings-heading` is
--0.01em. These tokens apply only with the flag on, in both light and dark mode;
-member and tag headings keep their existing size and weight, with slightly
-looser letter spacing through `--tracking-section-heading` at -0.01em.
+-0.01em. These tokens apply only with the flag on, in both light and dark mode.
+Member and tag headings use the larger section heading size, medium weight
+and `--tracking-section-heading` at -0.01em.
 
 The `admin7Design` milestone also gives text-entry fields 4px corners and 14px
 text. Checkboxes, radios, Filter bar items and Koenig keep their current look.
@@ -245,6 +245,21 @@ The Admin 7 lists scale with viewport width from 1120px to 2560px. Members,
 Tags and desktop Automations rows grow from 56px to 72px. Posts and Pages
 use the same scale for row height, title size and image proportions.
 
+With `admin7Design` on, the site Analytics overview shows borderless charts,
+a latest post beside the top posts for the selected period, and two illustrated
+guides. On narrow screens the sections stack. The date range changes the
+ranking, while the latest post always shows the most recent publication.
+Web traffic, Newsletters and Growth use full-width charts with selectable
+metrics. Web traffic shows visitor shares in the breakdowns. Newsletters
+and Growth move sorting into a menu on narrow screens. Use the heading
+menu in Growth to switch between content types and sources.
+
+With `admin7Design` on, individual post analytics use the same chart,
+metric and table styles. The overview gives Web and Newsletter equal
+space when both are available. On narrow screens the two charts stack
+above the breakdowns. On desktop the post title moves into the breadcrumb
+on scroll, keeping the post actions and tabs visible.
+
 With `admin7Design` on, Automations shows descriptions inline when space
 allows. Hovering the name or description or focusing the link reveals the
 full description. Run statistics and status share equal column widths on
@@ -269,9 +284,10 @@ between their desktop columns, hidden when the columns stack.
 Meta data has no helper description under its heading. At desktop widths, the metadata
 column is 400px wide to accommodate previews, with the same 80px gap as member
 details. The columns stack below the sidebarlg breakpoint, with 32px between them.
-Metadata navigation uses underline tabs. Button and button-small tabs
-use a muted selected fill and outlined inactive items with foreground text,
-matching page navigation and Settings preview controls. Metadata fields and previews sit directly on the page without
+Metadata navigation uses underline tabs. Button and button-small tabs share
+the styling of page navigation and Settings previews. Selected tabs look
+pressed. Inactive tabs are transparent and hover like ghost buttons.
+Metadata fields and previews sit directly on the page without
 an inset background or padding. The flag-off design keeps its underline tabs and
 outlined cards; tag editing, uploads, previews and saving use the same behavior
 in both designs.

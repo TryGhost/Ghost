@@ -5,6 +5,7 @@ import KpiCard, {
   KpiCardLabel,
   KpiCardValue,
 } from '@/posts/analytics/components/kpi-card';
+import { OverviewSection } from './components/overview-section';
 import NewsletterOverview from './components/newsletter-overview';
 import PostAnalyticsContent from '@/posts/analytics/components/post-analytics-content';
 import PostAnalyticsHeader from '@/posts/analytics/components/post-analytics-header';
@@ -20,7 +21,8 @@ import {
 } from '@tryghost/shade/components';
 import { KPI_METRICS } from '@/posts/analytics/web/components/kpi-metrics';
 import { type KpiDataItem } from '@/posts/analytics/utils/kpi-helpers';
-import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { type Post, usePostAnalytics } from '@/posts/analytics/providers/post-analytics-context';
 import { STATS_RANGES } from '@/shared/analytics/constants';
 import {
@@ -47,7 +49,24 @@ import { useGiftLinkUsage } from '@/posts/analytics/hooks/use-gift-link-usage';
 import { usePostReferrers } from '@/posts/analytics/hooks/use-post-referrers';
 import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-status/email-sending-status-context';
 
+const overviewColumns =
+  'relative grid min-w-0 grid-cols-1 gap-x-16 @[800px]/stats:grid-cols-2 @[1000px]/stats:gap-x-20';
+const columnDivider =
+  '@[800px]/stats:before:absolute @[800px]/stats:before:inset-y-0 @[800px]/stats:before:left-1/2 @[800px]/stats:before:w-px @[800px]/stats:before:bg-border';
+
+function SummaryMetric({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="column-label text-sm">{label}</div>
+      <div className="mt-1 text-[22px] leading-tight tracking-tight wrap-anywhere proportional-nums slashed-zero">
+        {value}
+      </div>
+    </div>
+  );
+}
+
 const Overview: React.FC = () => {
+  const admin7Design = useFeatureFlag('admin7Design');
   const navigate = useNavigate();
   const { statsConfig, isLoading: isConfigLoading } = useAnalyticsData();
   const { post, isPostLoading, postId } = usePostAnalytics();
@@ -191,25 +210,131 @@ const Overview: React.FC = () => {
     <>
       <PostAnalyticsHeader currentTab="Overview" />
       <PostAnalyticsContent>
-        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 analytics-phone:gap-4">
-          {showWebSection && (
-            <WebOverview
-              chartData={processedChartData}
-              isLoading={chartIsLoading || kpiIsLoading || isSourcesLoading}
-              isNewsletterShown={showNewsletterSection}
-              range={displayChartRange}
-              sourcesData={sourcesData}
-              visitors={totalVisitors}
-            />
+        <div
+          className={
+            admin7Design
+              ? 'grid grid-cols-1 gap-10'
+              : 'flex flex-col gap-6 lg:grid lg:grid-cols-2 analytics-phone:gap-4'
+          }
+        >
+          {(showWebSection || showNewsletterSection) && (
+            <div
+              className={
+                admin7Design
+                  ? cn(
+                      overviewColumns,
+                      '[--overview-chart-height:clamp(136px,12vw,216px)] @max-[800px]/stats:[reading-flow:grid-rows]',
+                      showWebSection && showNewsletterSection && columnDivider,
+                      // On email-only posts the chart and its table share the whole grid, including the gutter.
+                      !showWebSection && 'group/overview',
+                    )
+                  : 'contents'
+              }
+            >
+              {showWebSection && (
+                <WebOverview
+                  admin7Design={admin7Design}
+                  chartData={processedChartData}
+                  isLoading={chartIsLoading || kpiIsLoading || isSourcesLoading}
+                  isNewsletterShown={showNewsletterSection}
+                  range={displayChartRange}
+                  sourcesData={sourcesData}
+                  visitors={totalVisitors}
+                />
+              )}
+              {showNewsletterSection && (
+                <NewsletterOverview
+                  admin7Design={admin7Design}
+                  isNewsletterStatsLoading={isPostLoading || isStatusLoading}
+                  isWebShown={showWebSection}
+                  post={post as Post}
+                />
+              )}
+            </div>
           )}
-          {showNewsletterSection && (
-            <NewsletterOverview
-              isNewsletterStatsLoading={isPostLoading || isStatusLoading}
-              isWebShown={showWebSection}
-              post={post as Post}
-            />
+          {admin7Design && (showGrowthSection || showGiftLinkCard) && (
+            <div
+              className={cn(
+                'grid min-w-0 gap-y-8',
+                showGrowthSection &&
+                  showGiftLinkCard && [
+                    overviewColumns,
+                    columnDivider,
+                    showWebSection && showNewsletterSection && '@[800px]/stats:before:-top-10',
+                  ],
+              )}
+            >
+              {showGrowthSection && (
+                <OverviewSection
+                  testId="growth"
+                  title="Growth"
+                  to={`/posts/analytics/${postId}/growth`}
+                >
+                  <div className="grid auto-cols-fr grid-flow-col gap-3">
+                    {isTotalsLoading ? (
+                      Array.from({ length: paidMembersEnabled ? 3 : 1 }, (_, i) => (
+                        <Skeleton key={i} className="h-12" />
+                      ))
+                    ) : (
+                      <>
+                        <SummaryMetric
+                          label="Free members"
+                          value={formatNumber(totals?.free_members || 0)}
+                        />
+                        {paidMembersEnabled && (
+                          <>
+                            <SummaryMetric
+                              label="Paid members"
+                              value={formatNumber(totals?.paid_members || 0)}
+                            />
+                            <SummaryMetric
+                              label="MRR impact"
+                              value={
+                                currencySymbol + formatNumber(centsToDollars(totals?.mrr || 0))
+                              }
+                            />
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </OverviewSection>
+              )}
+              {showGiftLinkCard && (
+                <OverviewSection
+                  testId="gift-link-card"
+                  title="Gift link"
+                  onShare={() => setIsGiftLinkOpen(true)}
+                >
+                  {giftLinkUsageLoading ? (
+                    <Skeleton className="h-12 w-20" />
+                  ) : giftLinkUsage ? (
+                    <div className="grid grid-cols-2 gap-4">
+                      <SummaryMetric
+                        label="Visitors"
+                        value={
+                          <span data-testid="gift-link-card-visitors">
+                            {formatNumber(giftLinkUsage.visits)}
+                          </span>
+                        }
+                      />
+                      <SummaryMetric
+                        label="Total views"
+                        value={formatNumber(giftLinkUsage.views)}
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {giftLinkUsageError || giftToken
+                        ? 'Gift link stats are unavailable.'
+                        : 'Share a gift link to give anyone access to this post.'}
+                    </p>
+                  )}
+                </OverviewSection>
+              )}
+            </div>
           )}
-          {(showGrowthSection || showGiftLinkCard) && (
+          {!admin7Design && (showGrowthSection || showGiftLinkCard) && (
             <div className="col-span-2 flex flex-col gap-6 lg:grid lg:grid-cols-3 analytics-phone:gap-4">
               {showGrowthSection && (
                 <Card
@@ -319,7 +444,7 @@ const Overview: React.FC = () => {
             </div>
           )}
           {!showWebSection && !showNewsletterSection && !showGrowthSection && !showGiftLinkCard && (
-            <DisabledSourcesIndicator className="col-span-2 py-20" />
+            <DisabledSourcesIndicator className="col-span-full py-20" />
           )}
         </div>
       </PostAnalyticsContent>

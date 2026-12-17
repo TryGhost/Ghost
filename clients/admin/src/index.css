@@ -59,6 +59,17 @@
   }
 }
 
+@utility analytics-kpi-value {
+  font-family: var(--font-sans);
+  font-size: clamp(26px, 1.75vw, 32px);
+  font-weight: 400;
+  letter-spacing: -0.0125em;
+  line-height: 1;
+  font-variation-settings: 'opsz' 32;
+  font-variant-numeric: proportional-nums slashed-zero;
+  overflow-wrap: anywhere;
+}
+
 /* Document root. Shade's spacing and type tokens assume a 10px rem. */
 *,
 *::before,

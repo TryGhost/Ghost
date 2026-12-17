@@ -144,6 +144,70 @@ function seedEmptyPostAnalyticsWorld() {
 }
 
 describe('Post analytics overview', () => {
+  it('links the Admin 7 overview headings directly to their analytics tabs', async () => {
+    seedPostAnalyticsWorld();
+    fakeAdminStats.memberCount();
+    await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    for (const [name, tab] of [
+      ['Web performance', 'web'],
+      ['Newsletter performance', 'newsletter'],
+      ['Growth', 'growth'],
+    ]) {
+      const heading = page.getByRole('heading', { level: 2, name, exact: true });
+      await expect
+        .element(heading.getByRole('link', { name, exact: true }))
+        .toHaveAttribute('href', `#/posts/analytics/${POST_ID}/${tab}`);
+    }
+    await expect.element(page.getByText(/^View more/)).not.toBeInTheDocument();
+  });
+
+  it('keeps post actions alongside the title when the Admin 7 overview scrolls', async () => {
+    await page.viewport(1440, 620);
+    onTestFinished(() => page.viewport(1280, 800));
+    const title =
+      'A field guide to growing a newsletter your readers look forward to and share with friends';
+    seedPostAnalyticsWorld({
+      title,
+      feature_image: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
+    });
+    fakeAdminStats.memberCount();
+    await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
+    await expect
+      .element(page.getByRole('heading', { name: 'Newsletter performance' }))
+      .toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Post analytics' })).toBeVisible();
+    const heading = page.getByRole('heading', { level: 1, name: title });
+    await expect.element(heading).toBeVisible();
+    expect(getComputedStyle(heading.element()).fontSize).toBe('28px');
+
+    postAnalyticsScreen.growthCard().element().scrollIntoView();
+    const breadcrumb = page.getByRole('link', { name: title });
+    const readers = page.getByText('3 reading now');
+    await expect.element(breadcrumb).toBeVisible();
+    await expect.element(readers).toBeVisible();
+    const stickyTitle = breadcrumb.element();
+    expect(getComputedStyle(stickyTitle).fontSize).toBe('28px');
+    expect(stickyTitle.scrollWidth).toBeGreaterThan(stickyTitle.clientWidth);
+    expect(stickyTitle.scrollHeight).toBe(stickyTitle.clientHeight);
+    const bounds = stickyTitle.getBoundingClientRect();
+    expect(bounds.right).toBeLessThanOrEqual(readers.element().getBoundingClientRect().left);
+    const menu = postAnalyticsScreen.moreActionsButton();
+    const actions = menu.element().getBoundingClientRect();
+    expect((bounds.top + bounds.bottom) / 2).toBeCloseTo((actions.top + actions.bottom) / 2, 0);
+    await expect.element(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
+    await menu.click();
+    await expect.element(postAnalyticsScreen.editPostMenuItem()).toBeVisible();
+  });
+
   it.each([320, 390])(
     'keeps mobile navigation and post actions on one row at %spx',
     async (width) => {
@@ -806,6 +870,22 @@ describe('Post analytics overview', () => {
       .toMatchTextContent('No sources data available');
   });
 
+  it('distinguishes gift link visitors from total views on the Admin 7 overview', async () => {
+    seedPostAnalyticsWorld({ visibility: 'paid' });
+    fakeAdminStats.memberCount();
+    fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/gift_links/`), {
+      gift_links: [{ token: 'gift-token', created_at: `${daysAgo(1)}T10:00:00.000Z` }],
+    });
+    fakeTinybirdPipe('api_gift_link_visits', [{ gift_link: 'gift-token', visits: 2, views: 3 }]);
+    await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    await expect.element(postAnalyticsScreen.giftLinkCardVisitors()).toMatchTextContent(/^2$/);
+    await expect.element(page.getByTestId('gift-link-card')).toMatchTextContent(/Total views\s*3/);
+  });
+
   it.each([
     { visits: 0, badge: 'No visitors yet' },
     { visits: 1, badge: '1 visitor' },
@@ -1167,6 +1247,49 @@ describe('Post analytics growth', () => {
 });
 
 describe('Post analytics newsletter', () => {
+  it('fills the Admin 7 link cell with the focused URL editor', async () => {
+    seedPostAnalyticsWorld();
+    fakeAdminStats.memberCount();
+    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterClicks();
+    await renderAdminApp(`/posts/analytics/${POST_ID}/newsletter`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    await page.getByRole('button', { name: 'Edit link', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Link URL' });
+    await expect.element(input).toHaveFocus();
+    const cell = input.element().closest('td')!;
+    const update = page.getByRole('button', { name: 'Update', exact: true }).element();
+    const padding = getComputedStyle(cell);
+    const bounds = cell.getBoundingClientRect();
+    expect(input.element().getBoundingClientRect().left).toBeCloseTo(
+      bounds.left + parseFloat(padding.paddingLeft),
+      0,
+    );
+    expect(update.getBoundingClientRect().right).toBeCloseTo(
+      bounds.right - parseFloat(padding.paddingRight),
+      0,
+    );
+  });
+
+  it('hides the feedback date label on empty Admin 7 feedback tabs', async () => {
+    seedPostAnalyticsWorld({ count: { clicks: 60, positive_feedback: 0, negative_feedback: 1 } });
+    fakeAdminStats.memberCount();
+    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterClicks();
+    fakeAdminEndpoint('GET', new RegExp(`^/feedback/${POST_ID}/`), { feedback: [] });
+    await renderAdminApp(`/posts/analytics/${POST_ID}/newsletter`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+    const card = page.getByTestId('newsletter-feedback-card');
+    await expect.element(card).toMatchTextContent('No positive feedback yet');
+    expect(card.getByText('Date', { exact: true })).not.toBeInTheDocument();
+    await expect.element(card.getByRole('tab', { name: /Less like this/ })).toBeVisible();
+  });
+
   it.each([320, 390, 820])('fits newsletter links and feedback at %spx', async (width) => {
     await page.viewport(width, 1000);
     onTestFinished(() => page.viewport(1280, 800));

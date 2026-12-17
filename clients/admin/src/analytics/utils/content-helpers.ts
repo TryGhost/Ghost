@@ -8,6 +8,13 @@ export const CONTENT_TYPES = {
 
 export type ContentType = (typeof CONTENT_TYPES)[keyof typeof CONTENT_TYPES];
 
+export const contentOptions = [
+  { value: CONTENT_TYPES.POSTS_AND_PAGES, label: 'Posts & pages', column: 'Post or page' },
+  { value: CONTENT_TYPES.POSTS, label: 'Posts', column: 'Post' },
+  { value: CONTENT_TYPES.PAGES, label: 'Pages', column: 'Page' },
+  { value: CONTENT_TYPES.SOURCES, label: 'Sources', column: 'Source' },
+];
+
 // Helper functions for content titles and descriptions
 export const getContentTitle = (selectedContentType: ContentType) => {
   switch (selectedContentType) {
@@ -21,6 +28,10 @@ export const getContentTitle = (selectedContentType: ContentType) => {
       return 'Top content';
   }
 };
+
+export function getContentMenuTitle(type: ContentType) {
+  return type === CONTENT_TYPES.POSTS_AND_PAGES ? 'Top posts and pages' : getContentTitle(type);
+}
 
 export const getContentDescription = (
   selectedContentType: ContentType,

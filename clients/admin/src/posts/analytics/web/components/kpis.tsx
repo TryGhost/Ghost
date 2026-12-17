@@ -16,24 +16,27 @@ import {
   KpiTabValue,
 } from '@tryghost/shade/patterns';
 import { KPI_METRICS } from '@/posts/analytics/web/components/kpi-metrics';
+import { StatsAreaChart, StatsKpiTabs } from '@/shared/analytics/stats-kpi-tabs';
+import { getYRange } from '@tryghost/shade/utils';
 import { type KpiDataItem, getWebKpiValues } from '@/posts/analytics/utils/kpi-helpers';
 import { getEffectiveChartRange, sanitizeChartData } from '@/shared/analytics/chart-helpers';
 import { useSearchParams } from '@tryghost/admin-x-framework';
 
 interface KpisProps {
-  data: KpiDataItem[] | null | undefined;
+  admin7Design: boolean;
+  data: KpiDataItem[];
   range: number;
 }
 
-const Kpis: React.FC<KpisProps> = ({ data, range }) => {
+const Kpis: React.FC<KpisProps> = ({ admin7Design, data, range }) => {
   const [searchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') || 'visits';
+  const initialTab = searchParams.get('tab') === 'views' ? 'views' : 'visits';
   const [currentTab, setCurrentTab] = useState(initialTab);
 
   const currentMetric = KPI_METRICS[currentTab];
 
   const chartData = sanitizeChartData<KpiDataItem>(
-    (data as KpiDataItem[]) || [],
+    data,
     range,
     currentMetric.dataKey as keyof KpiDataItem,
     'sum',
@@ -49,9 +52,41 @@ const Kpis: React.FC<KpisProps> = ({ data, range }) => {
 
   const kpiValues = getWebKpiValues(data);
 
-  const chartRange = getEffectiveChartRange(range, data || [], {
+  const chartRange = getEffectiveChartRange(range, data, {
     fieldName: currentMetric.dataKey as keyof KpiDataItem,
   });
+
+  if (admin7Design) {
+    const visitorColor = 'var(--chart-green)';
+    return (
+      <StatsKpiTabs
+        activeTab={currentTab}
+        isLoading={false}
+        metrics={[
+          { id: 'visits', label: 'Unique visitors', value: kpiValues.visits, color: visitorColor },
+          {
+            id: 'views',
+            label: 'Total views',
+            value: kpiValues.views,
+            color: KPI_METRICS.views.color,
+          },
+        ]}
+        admin7Design
+        onTabChange={setCurrentTab}
+      >
+        <StatsAreaChart
+          color={currentTab === 'visits' ? visitorColor : currentMetric.color}
+          data={chartData}
+          id={currentMetric.dataKey}
+          range={chartRange}
+          syncId="overview-charts"
+          yAxisRange={[0, getYRange(chartData).max]}
+          admin7Design
+          showHours
+        />
+      </StatsKpiTabs>
+    );
+  }
 
   return (
     <Card>
