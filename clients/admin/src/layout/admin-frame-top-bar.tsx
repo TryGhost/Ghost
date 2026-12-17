@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@tryghost/shade/components';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@tryghost/shade/components';
+import { Inline } from '@tryghost/shade/primitives';
 import { useOpenGlobalSearch } from '@/global-search/global-search-context';
 import { searchShortcutLabel } from '@/global-search/search-shortcut';
 import {
@@ -10,7 +11,7 @@ import {
   useCanCustomizeSite,
   useIsCustomizingSite,
 } from '@/view-site/api';
-import { type FrameMrr, type FrameStat, useFrameStats } from './use-frame-stats';
+import { type FrameMrr, type FrameStat, formatStatChange, useFrameStats } from './use-frame-stats';
 
 // Small caps, as in the Admin 7 vision
 const LABEL = 'text-[10px] leading-none font-medium tracking-[0.04em] uppercase';
@@ -174,18 +175,34 @@ function Stat({
   label,
   to,
   trend,
+  change,
   color,
   children,
 }: {
   label: string;
   to: string;
   trend: number[];
+  change: number | undefined;
   color: string;
   children: React.ReactNode;
 }) {
+  const location = useLocation();
+  const percentage = formatStatChange(change);
+  const description = `${label} ${change === undefined ? 'trend' : percentage} over the last 30 days`;
   const link = (
-    <Link className={cn('group flex h-full items-center gap-1', LABEL)} to={to}>
-      <span className={cn('transition-colors group-hover:text-white', MUTED)}>{label}</span>
+    <Link
+      aria-description={trend.length >= 2 ? description : undefined}
+      className={cn('group flex h-full items-center gap-1', LABEL)}
+      to={to}
+    >
+      <span
+        className={cn(
+          'transition-colors group-hover:text-white group-data-[state=open]:text-white',
+          MUTED,
+        )}
+      >
+        {label}
+      </span>
       <span className="text-white">{children}</span>
     </Link>
   );
@@ -194,20 +211,33 @@ function Stat({
     return link;
   }
 
-  const change = trend[trend.length - 1] - trend[0];
-  const direction = change > 0 ? 'increased' : change < 0 ? 'decreased' : 'had no net change';
+  // The frame persists across navigation. Discard open cards and pending hover timers.
   return (
-    <Tooltip delayDuration={250} disableHoverableContent>
-      <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent
-        aria-label={`${label} ${direction} over the last 30 days`}
-        className="p-3"
+    <HoverCard key={location.key} closeDelay={180} openDelay={250}>
+      <HoverCardTrigger asChild>{link}</HoverCardTrigger>
+      <HoverCardContent
+        className="block w-auto rounded-lg border bg-background px-3 py-2 shadow-lg"
         collisionPadding={8}
         side="bottom"
+        asChild
       >
-        <StatTrend color={color} values={trend} />
-      </TooltipContent>
-    </Tooltip>
+        <Link aria-label={description} tabIndex={-1} to={to}>
+          <Inline className="mb-2 text-sm text-muted-foreground" justify="between">
+            Last 30 days
+            <span
+              className={cn(
+                'font-medium tabular-nums',
+                change !== undefined && change > 0 && 'text-state-success',
+                change !== undefined && change < 0 && 'text-state-danger',
+              )}
+            >
+              {percentage}
+            </span>
+          </Inline>
+          <StatTrend color={color} values={trend} />
+        </Link>
+      </HoverCardContent>
+    </HoverCard>
   );
 }
 
@@ -228,6 +258,7 @@ function SiteNumbers() {
       )}
       {stats.members !== null && (
         <Stat
+          change={stats.memberChange}
           color="var(--chart-darkblue)"
           label="Members"
           to="/analytics/growth"
@@ -238,6 +269,7 @@ function SiteNumbers() {
       )}
       {stats.mrr !== null && (
         <Stat
+          change={stats.mrrChange}
           color="var(--chart-purple)"
           label="MRR"
           to="/analytics/growth?tab=mrr"

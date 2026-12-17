@@ -14,6 +14,7 @@ import {
   useMrrHistory,
 } from '@tryghost/admin-x-framework/api/stats';
 import { hasAdminAccess } from '@tryghost/admin-x-framework/api/users';
+import { formatPercentage } from '@tryghost/shade/utils';
 
 /** One of the top bar's numbers: `undefined` while it loads, `null` when it isn't shown. */
 export type FrameStat<T> = T | null | undefined;
@@ -29,33 +30,58 @@ export interface FrameStats {
   online: FrameStat<number>;
   members: FrameStat<number>;
   memberTrend: number[];
+  memberChange?: number;
   /** Monthly recurring revenue */
   mrr: FrameStat<FrameMrr>;
   mrrTrend: number[];
+  mrrChange?: number;
 }
 
-/** Both history endpoints use UTC calendar days, including today. */
+/** The last 30 UTC days through today, plus the preceding day's closing balance. */
 export function trendDates(today: Date) {
   const days = 30;
-  return Array.from({ length: days }, (_, index) => {
+  const [openingDate, ...dates] = Array.from({ length: days + 1 }, (_, index) => {
     const date = new Date(today);
-    date.setUTCDate(today.getUTCDate() - (days - 1) + index);
+    date.setUTCDate(today.getUTCDate() - days + index);
     return date.toISOString().slice(0, 10);
   });
+  return { openingDate, dates };
+}
+
+function relativeChange(opening: number, current: number) {
+  if (opening === current) {
+    return 0;
+  }
+  return opening > 0 ? (current - opening) / opening : undefined;
+}
+
+export function formatStatChange(change: number | undefined) {
+  if (change === undefined) {
+    return '—';
+  }
+  const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+  return sign + formatPercentage(Math.abs(change));
 }
 
 function totalMembers(totals: Pick<MemberStatusItem, 'free' | 'paid' | 'comped' | 'gift'>) {
   return totals.free + totals.paid + totals.comped + (totals.gift ?? 0);
 }
 
-export function memberStats(response: MemberCountHistoryResponseType | undefined) {
+export function memberStats(
+  response: MemberCountHistoryResponseType | undefined,
+  openingDate: string,
+) {
   if (!response?.meta?.totals) {
     return { members: undefined, memberTrend: [] };
   }
-  // With date_from, Core returns a closing balance for every day in order.
+  // The preceding day's closing balance is only used for the comparison.
+  const members = totalMembers(response.meta.totals);
+  const history = response.stats ?? [];
+  const opening = history.find((row) => row.date === openingDate);
   return {
-    members: totalMembers(response.meta.totals),
-    memberTrend: response.stats?.map(totalMembers) ?? [],
+    members,
+    memberTrend: history.filter((row) => row.date > openingDate).map(totalMembers),
+    memberChange: opening && relativeChange(totalMembers(opening), members),
   };
 }
 
@@ -78,12 +104,13 @@ export function mrrStats(response: MrrHistoryResponseType | undefined, dates: st
   // Core dates the opening balance just before the first change, then only
   // returns days when MRR changes. Carry each balance through the gaps.
   const balances = new Map(history.map((row) => [row.date, row.mrr]));
-  let balance = history[0].mrr;
+  const opening = history[0].mrr;
+  let balance = opening;
   const mrrTrend = dates.map((date) => {
     balance = balances.get(date) ?? balance;
     return balance;
   });
-  return { mrr, mrrTrend };
+  return { mrr, mrrTrend, mrrChange: relativeChange(opening, mrr.amount) };
 }
 
 /**
@@ -101,9 +128,9 @@ export function useFrameStats(): FrameStats {
   const statsConfig = useBrowseConfig().data?.config.stats;
 
   const today = new Date().toISOString().slice(0, 10);
-  const dates = useMemo(() => trendDates(new Date(today)), [today]);
+  const { openingDate, dates } = useMemo(() => trendDates(new Date(today)), [today]);
   const memberCount = useMemberCountHistory({
-    searchParams: { date_from: dates[0] },
+    searchParams: { date_from: openingDate },
     enabled: canSeeStats,
     defaultErrorHandler: false,
   });
@@ -131,7 +158,9 @@ export function useFrameStats(): FrameStats {
 
   return {
     online,
-    ...(memberCount.isError ? { members: null, memberTrend: [] } : memberStats(memberCount.data)),
+    ...(memberCount.isError
+      ? { members: null, memberTrend: [] }
+      : memberStats(memberCount.data, openingDate)),
     ...(paidMembersEnabled === false || mrrHistory.isError
       ? { mrr: null, mrrTrend: [] }
       : mrrStats(mrrHistory.data, dates)),
