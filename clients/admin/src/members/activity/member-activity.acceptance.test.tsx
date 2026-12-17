@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { getScrollParent } from '@tryghost/shade/utils';
 import {
   configResponse,
   currentRoute,
@@ -13,6 +14,7 @@ import {
   newsletter,
   renderAdminApp,
   settingsResponse,
+  settleTransitions,
   staffRole,
   tier,
   type Member,
@@ -91,6 +93,29 @@ describe('Member activity', () => {
     await expect.element(page.getByTestId('member-detail')).toBeVisible();
     await expect.element(name).toBeVisible();
     expect(typography(name.element())).toEqual(expanded);
+  });
+
+  it('keeps the Event and Time labels above a member’s scrolling activity', async () => {
+    world(firstActivityPage());
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp('/members-activity?member=ada', { labs: { admin7Design: true } });
+    await expect(screen.rows()).toHaveCount(50);
+
+    const firstRow = screen.rows().first().element();
+    const heading = screen.heading('Ada Lovelace').element();
+    getScrollParent(screen.root().element())!.scrollTo({ top: 400 });
+    await expect.poll(() => getComputedStyle(heading).visibility).toBe('hidden');
+    await settleTransitions();
+
+    for (const name of ['Event', 'Time']) {
+      const header = screen.table().getByRole('columnheader', { name }).element();
+      const label = document.createRange();
+      label.selectNodeContents(header);
+      const { left, top, width, height } = label.getBoundingClientRect();
+      expect(firstRow.getBoundingClientRect().bottom).toBeLessThan(top);
+      expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(header);
+    }
   });
 
   it('opens a member from the global table, retains exclusions, and follows browser history', async () => {

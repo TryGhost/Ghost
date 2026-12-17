@@ -482,6 +482,8 @@ html.theme-switching *::after {
   table:not([data-table-labels='pinned'] table)
   > thead
   tr {
+  /* Undo .shade-row's isolation so sticky cells can stack above body rows. */
+  isolation: auto;
   border-bottom-width: 0;
 }
 
