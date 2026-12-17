@@ -1,5 +1,6 @@
 import { DbDate } from '#support/database';
 import { areTriggerRulesValid } from './util/are-trigger-rules-valid';
+import errors from '@tryghost/errors';
 import ObjectId from 'bson-objectid';
 import { z } from 'zod';
 import { AUTOMATION_STEP_TERMINAL_STATUSES } from './automation-step-status';
@@ -94,7 +95,7 @@ const recordedRunStepBaseSchema = z.object({
   action_id: z.string(),
 });
 
-export const recordedRunStepRowSchema = recordedRunStepBaseSchema
+const recordedRunStepRowSchema = recordedRunStepBaseSchema
   .extend({
     action_type: z.enum(['wait', 'send_email']),
     revision_id: z.string(),
@@ -117,3 +118,26 @@ export const recordedRunStepSchema = z.discriminatedUnion('action_type', [
     email_lexical: z.string(),
   }),
 ]);
+
+export const invalidRunHistoryError = () =>
+  new errors.InternalServerError({ message: 'Invalid automation run history.' });
+
+export const parseRecordedRunSteps = (rows: unknown): z.infer<typeof recordedRunStepSchema>[] => {
+  const parsed = z.array(recordedRunStepRowSchema).safeParse(rows);
+  if (!parsed.success) {
+    throw invalidRunHistoryError();
+  }
+  return parsed.data.map((row) => {
+    const step = recordedRunStepSchema.safeParse(row);
+    if (step.success) {
+      return step.data;
+    }
+    const field = step.error.issues[0]?.path[0];
+    if (field === 'wait_hours' || field === 'email_subject' || field === 'email_lexical') {
+      throw new errors.InternalServerError({
+        message: `Automation action "${row.action_id}" of type "${row.action_type}" is missing required revision field "${field}".`,
+      });
+    }
+    throw invalidRunHistoryError();
+  });
+};

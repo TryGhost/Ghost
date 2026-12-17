@@ -4,7 +4,7 @@ import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
 import type { AutomationsRepository2 } from './automations-repository-2';
-import { recordedRunStepRowSchema, recordedRunStepSchema } from './automations-schemas';
+import { invalidRunHistoryError, parseRecordedRunSteps } from './automations-schemas';
 
 type Connection = Knex | Knex.Transaction;
 
@@ -77,9 +77,6 @@ const recordedRunRowSchema = z.object({
   member_name: z.string().nullable(),
   member_email: z.string().nullable(),
 });
-
-const invalidRunHistoryError = () =>
-  new errors.InternalServerError({ message: 'Invalid automation run history.' });
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -685,23 +682,7 @@ export const createDatabaseAutomationsRepository2 = ({
         )
         .orderBy('steps.created_at', 'asc')
         .orderBy('steps.id', 'asc');
-      const parsed = z.array(recordedRunStepRowSchema).safeParse(rows);
-      if (!parsed.success) {
-        throw invalidRunHistoryError();
-      }
-      return parsed.data.map((row) => {
-        const step = recordedRunStepSchema.safeParse(row);
-        if (step.success) {
-          return step.data;
-        }
-        const field = step.error.issues[0]?.path[0];
-        if (field === 'wait_hours' || field === 'email_subject' || field === 'email_lexical') {
-          throw new errors.InternalServerError({
-            message: `Automation action "${row.action_id}" of type "${row.action_type}" is missing required revision field "${field}".`,
-          });
-        }
-        throw invalidRunHistoryError();
-      });
+      return parseRecordedRunSteps(rows);
     },
 
     async lockActionRevisions(connection, revisionIds) {
