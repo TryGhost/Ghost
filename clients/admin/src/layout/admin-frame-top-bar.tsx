@@ -1,8 +1,6 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@tryghost/shade/components';
-import { Inline } from '@tryghost/shade/primitives';
 import { useOpenGlobalSearch } from '@/global-search/global-search-context';
 import { searchShortcutLabel } from '@/global-search/search-shortcut';
 import {
@@ -11,7 +9,7 @@ import {
   useCanCustomizeSite,
   useIsCustomizingSite,
 } from '@/view-site/api';
-import { type FrameMrr, type FrameStat, formatStatChange, useFrameStats } from './use-frame-stats';
+import { type FrameMrr, type FrameStat, useFrameStats } from './use-frame-stats';
 
 // Small caps, as in the Admin 7 vision
 const LABEL = 'text-[10px] leading-none font-medium tracking-[0.04em] uppercase';
@@ -146,98 +144,12 @@ function formatMrr({ amount, currency }: FrameMrr): string {
   }
 }
 
-function StatTrend({ values, color }: { values: number[]; color: string }) {
-  const min = Math.min(...values);
-  const range = Math.max(...values) - min;
-  const points = values
-    .map((value, index) => {
-      const x = 1 + (index * 158) / (values.length - 1);
-      const y = range === 0 ? 26 : 48 - ((value - min) / range) * 44;
-      return `${x},${y}`;
-    })
-    .join(' ');
-
+function Stat({ label, to, children }: { label: string; to: string; children: React.ReactNode }) {
   return (
-    <svg aria-hidden="true" className="block w-40" fill="none" viewBox="0 0 160 52">
-      <polygon fill={color} fillOpacity={0.1} points={`1,52 ${points} 159,52`} />
-      <polyline
-        points={points}
-        stroke={color}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.5}
-      />
-    </svg>
-  );
-}
-
-function Stat({
-  label,
-  to,
-  trend,
-  change,
-  color,
-  children,
-}: {
-  label: string;
-  to: string;
-  trend: number[];
-  change: number | undefined;
-  color: string;
-  children: React.ReactNode;
-}) {
-  const location = useLocation();
-  const percentage = formatStatChange(change);
-  const description = `${label} ${change === undefined ? 'trend' : percentage} over the last 30 days`;
-  const link = (
-    <Link
-      aria-description={trend.length >= 2 ? description : undefined}
-      className={cn('group flex h-full items-center gap-1', LABEL)}
-      to={to}
-    >
-      <span
-        className={cn(
-          'transition-colors group-hover:text-white group-data-[state=open]:text-white',
-          MUTED,
-        )}
-      >
-        {label}
-      </span>
+    <Link className={cn('group flex h-full items-center gap-1', LABEL)} to={to}>
+      <span className={cn('transition-colors group-hover:text-white', MUTED)}>{label}</span>
       <span className="text-white">{children}</span>
     </Link>
-  );
-
-  if (trend.length < 2) {
-    return link;
-  }
-
-  // The frame persists across navigation. Discard open cards and pending hover timers.
-  return (
-    <HoverCard key={location.key} closeDelay={180} openDelay={250}>
-      <HoverCardTrigger asChild>{link}</HoverCardTrigger>
-      <HoverCardContent
-        className="block w-auto rounded-lg border bg-background px-3 py-2 shadow-lg"
-        collisionPadding={8}
-        side="bottom"
-        asChild
-      >
-        <Link aria-label={description} tabIndex={-1} to={to}>
-          <Inline className="mb-2 text-sm text-muted-foreground" justify="between">
-            Last 30 days
-            <span
-              className={cn(
-                'font-medium tabular-nums',
-                change !== undefined && change > 0 && 'text-state-success',
-                change !== undefined && change < 0 && 'text-state-danger',
-              )}
-            >
-              {percentage}
-            </span>
-          </Inline>
-          <StatTrend color={color} values={trend} />
-        </Link>
-      </HoverCardContent>
-    </HoverCard>
   );
 }
 
@@ -257,24 +169,12 @@ function SiteNumbers() {
         </Link>
       )}
       {stats.members !== null && (
-        <Stat
-          change={stats.memberChange}
-          color="var(--chart-darkblue)"
-          label="Members"
-          to="/analytics/growth"
-          trend={stats.memberTrend}
-        >
+        <Stat label="Members" to="/analytics/growth">
           {statText(stats.members, formatNumber)}
         </Stat>
       )}
       {stats.mrr !== null && (
-        <Stat
-          change={stats.mrrChange}
-          color="var(--chart-purple)"
-          label="MRR"
-          to="/analytics/growth?tab=mrr"
-          trend={stats.mrrTrend}
-        >
+        <Stat label="MRR" to="/analytics/growth?tab=mrr">
           {statText(stats.mrr, formatMrr)}
         </Stat>
       )}
@@ -325,8 +225,7 @@ function HelpLink() {
  * The frame's top bar: places on the left, search in the middle, and the
  * time and the site's numbers on the right. A three-column grid, so search
  * stays centred whatever is either side of it. On View site, the right side
- * customizes the site's design instead. When the numbers need more than
- * a third of the width, the search field gives them room to stay on one line.
+ * customizes the site's design instead.
  */
 export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
   const { pathname } = useLocation();
@@ -336,10 +235,7 @@ export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
   usePlaceShortcuts(!hidden);
 
   return (
-    <div
-      className="grid h-full grid-cols-[1fr_minmax(0,1fr)_1fr] items-center whitespace-nowrap"
-      data-testid="admin-frame-top-bar"
-    >
+    <div className="grid h-full grid-cols-3 items-center" data-testid="admin-frame-top-bar">
       <nav aria-label="Places" className="flex h-full items-center gap-6 pl-6">
         <PlaceTab active={!isViewSite} className="font-semibold" shortcut="Option + 1" to="/">
           Ghost
@@ -351,7 +247,7 @@ export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
       <div className="flex justify-center">
         <SearchPill />
       </div>
-      <div className="flex h-full items-center justify-end gap-3 pr-6 pl-4 xl:gap-5">
+      <div className="flex h-full items-center justify-end gap-5 pr-6">
         {isViewSite && canCustomize ? <CustomizeToggle /> : <SiteNumbers />}
         <HelpLink />
       </div>

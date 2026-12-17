@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import {
@@ -55,7 +55,7 @@ describe('Admin 7 frame top bar', () => {
 
   it('shows the current members and MRR, in the currency that brings in the most', async () => {
     fakeTags([]);
-    fakeAdminStats.memberCount({
+    const memberCount = fakeAdminStats.memberCount({
       totals: { free: 800, paid: 150, comped: 40, gift: 10 },
     });
     fakeAdminStats.mrr({
@@ -68,120 +68,8 @@ describe('Admin 7 frame top bar', () => {
 
     await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/1,000/);
     await expect.element(adminFrameScreen.stat('MRR')).toMatchTextContent(/\$937/);
-    // Totals without history still work as links, without an empty chart.
-    adminFrameScreen.stat('Members').element().focus();
-    await userEvent.tab();
-    await expect.element(adminFrameScreen.stat('MRR')).toHaveFocus();
-    await expect(page.getByRole('link', { name: /over the last 30 days/ })).toHaveCount(0);
-  });
-
-  it('previews each 30-day trend separately on hover and keyboard focus', async () => {
-    await page.viewport(1440, 900);
-    onTestFinished(() => page.viewport(1280, 800));
-    fakeTags([]);
-    fakeTinybirdToken();
-    fakeTinybirdPipe('api_active_visitors', [{ active_visitors: 1234 }]);
-    const start = new Date();
-    start.setUTCDate(start.getUTCDate() - 29);
-    const date = start.toISOString().slice(0, 10);
-    start.setUTCDate(start.getUTCDate() - 1);
-    const openingDate = start.toISOString().slice(0, 10);
-    const memberCount = fakeAdminStats.memberCount({
-      stats: [
-        { date: openingDate, free: 100000 },
-        { date, free: 123456 },
-        { date: new Date().toISOString().slice(0, 10), free: 123457 },
-      ],
-      totals: { free: 123457, paid: 0, comped: 0, gift: 0 },
-    });
-    const mrr = fakeAdminStats.mrr({
-      stats: [
-        { date: openingDate, mrr: 15432000 },
-        { date, mrr: 12345600 },
-      ],
-      totals: [{ currency: 'usd', mrr: 12345600 }],
-    });
-    await renderAdminApp('/tags', framed({ boot: webAnalyticsBootOverrides() }));
-
-    await expect.element(adminFrameScreen.stat('Online')).toMatchTextContent(/1,234 Online/i);
-    await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/123,457/);
-    await expect.element(adminFrameScreen.stat('MRR')).toMatchTextContent(/\$123,456/);
-    for (const endpoint of [memberCount, mrr]) {
-      expect(endpoint.requests).toHaveLength(1);
-    }
-    expect(memberCount.lastRequest?.url).toContain(`date_from=${openingDate}`);
-    expect(mrr.lastRequest?.url).toContain(`date_from=${date}`);
-
-    const bar = adminFrameScreen.topBar();
-    const search = bar.getByRole('button', { name: /Search/ }).element();
-    const preview = page.getByRole('link', { name: /over the last 30 days/ });
-    await expect(preview).toHaveCount(0);
-    for (const label of ['Members', 'MRR'] as const) {
-      expect(adminFrameScreen.stat(label).element().querySelector('svg')).toBeNull();
-    }
-    for (const width of [1440, 1024, 820]) {
-      await page.viewport(width, 900);
-      expect(search.getBoundingClientRect().right).toBeLessThan(
-        adminFrameScreen.stat('Online').element().getBoundingClientRect().left,
-      );
-      expect(bar.element().scrollWidth).toBeLessThanOrEqual(bar.element().clientWidth);
-    }
-
-    for (const label of ['Members', 'MRR'] as const) {
-      const link = adminFrameScreen.stat(label);
-      await link.hover();
-      await expect(preview).toHaveCount(1);
-      await expect.element(preview).toHaveAccessibleName(new RegExp(`^${label} .*30 days`));
-      await expect.element(preview).toMatchTextContent(label === 'Members' ? '+23%' : '−20%');
-      await expect.element(preview.element().querySelector('svg')).toBeVisible();
-      expect(preview.element().getAttribute('href')).toBe(link.element().getAttribute('href'));
-    }
-    await userEvent.keyboard('{Escape}');
-    await expect(preview).toHaveCount(0);
-
-    adminFrameScreen.stat('Online').element().focus();
-    for (const label of ['Members', 'MRR'] as const) {
-      await userEvent.tab();
-      await expect.element(adminFrameScreen.stat(label)).toHaveAccessibleDescription(/30 days/i);
-      await expect.element(preview).toHaveAccessibleName(new RegExp(`^${label} .*30 days`));
-    }
-    await userEvent.tab();
-    await expect(preview).toHaveCount(0);
-  });
-
-  it.each([
-    ['Members', '/analytics/growth'],
-    ['MRR', '/analytics/growth?tab=mrr'],
-  ] as const)('opens Growth from the %s chart', async (label, route) => {
-    fakeTags([]);
-    const today = new Date();
-    const date = today.toISOString().slice(0, 10);
-    today.setUTCDate(today.getUTCDate() - 1);
-    const yesterday = today.toISOString().slice(0, 10);
-    fakeAdminStats.memberCount({
-      stats: [
-        { date: yesterday, free: 9 },
-        { date, free: 10 },
-      ],
-      totals: { free: 10, paid: 0, comped: 0, gift: 0 },
-    });
-    fakeAdminStats.mrr({
-      stats: [{ date, mrr: 1000 }],
-      totals: [{ currency: 'usd', mrr: 1000 }],
-    });
-    fakeAdminStats.subscriptions();
-    fakeAdminStats.topPosts([]);
-    await renderAdminApp('/tags', framed());
-
-    await expect.element(adminFrameScreen.stat(label)).toHaveAccessibleDescription(/30 days/i);
-    await adminFrameScreen.stat(label).hover();
-    const preview = page.getByRole('link', { name: /over the last 30 days/ });
-    await preview.hover();
-    // The entire card is one link, including the space around the chart.
-    expect(preview.element().getClientRects()).toHaveLength(1);
-    await preview.click();
-    await expect.poll(currentRoute).toBe(route);
-    await expect(preview).toHaveCount(0);
+    // Only the current totals are needed, so only today's history is asked for
+    expect(memberCount.lastRequest?.url).toContain('date_from=');
   });
 
   it('leaves MRR out, without asking for it, when paid members are off', async () => {
