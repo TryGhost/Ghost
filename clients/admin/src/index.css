@@ -20,7 +20,18 @@
   --table-row-selected: color-mix(in oklab, var(--foreground) 5%, var(--background));
   --muted-foreground: color-mix(in oklab, var(--foreground) 66%, var(--background));
 
-  &::before {
+  /* Shade paints table backgrounds on the cells, or on the row in stacked layouts. */
+  &:is(tr) {
+    --table-row-hover: var(--table-row-selected);
+  }
+
+  /* Keep the selection stripe above the pinned cell’s opaque background. */
+  &:is(tr) > [data-row-pinned] {
+    isolation: isolate;
+  }
+
+  &::before,
+  &:is(tr) > :first-child::before {
     border-inline-start: 2px solid var(--muted-foreground);
   }
 }

@@ -16,6 +16,7 @@ export const tagsScreen = {
   list: () => page.getByTestId(tagsList),
   tagRows: () => page.getByTestId(tagListRow),
   link: (name: string) => page.getByRole('link', { name, exact: true }),
+  menuItem: (name: string) => page.getByRole('menuitem', { name, exact: true }),
   publicTab: () => page.getByLabelText(publicTab),
   internalTab: () => page.getByLabelText(internalTab),
   // exact: "New tag" is a substring of the empty state's "Create a new tag".

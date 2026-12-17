@@ -1,3 +1,4 @@
+import { userEvent } from 'vitest/browser';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -62,15 +63,11 @@ describe('Posts list context menu', () => {
     await postsListScreen.listItems().first().click({ button: 'right' });
 
     await expect.element(postsListScreen.contextMenu()).toBeVisible();
+    await expect
+      .element(postsListScreen.contextMenuItem('Duplicate'))
+      .toHaveStyle({ fontSize: '13px' });
   });
 
-  /**
-   * Regression: `separated` is decided from the complete item list, but the
-   * gift link is filtered out at render — so a selection where the gift link
-   * would have been present but is dropped left Unpublish first in the menu
-   * still carrying its separator, and Radix drew a rule across the top of the
-   * menu with nothing above it.
-   */
   it('draws no separator above the first item', async () => {
     // One bucket only: the fakes serve the same rows to every status
     // bucket, and duplicate rows make selection counts unreadable.
@@ -98,9 +95,7 @@ describe('Posts list context menu', () => {
     expect(menu.firstElementChild?.getAttribute('role')).not.toBe('separator');
   });
 
-  // The rule belongs to the gift link, not to Unpublish: a single published
-  // *public* post offers no gift link, and so no rule.
-  it('separates Unpublish from the gift link only when the gift link is shown', async () => {
+  it('separates the link from post changes even without a gift link', async () => {
     fakePosts([post({ title: 'Public post', status: 'published', visibility: 'public' })]);
     await renderAdminApp('/posts?type=published');
     await expect.element(postsListScreen.listItems().first()).toBeVisible();
@@ -109,7 +104,7 @@ describe('Posts list context menu', () => {
     await expect.element(postsListScreen.contextMenuItem('Unpublish')).toBeVisible();
 
     const unpublish = postsListScreen.contextMenuItem('Unpublish').element();
-    expect(unpublish.previousElementSibling?.getAttribute('role')).not.toBe('separator');
+    expect(unpublish.previousElementSibling?.getAttribute('role')).toBe('separator');
   });
 
   it('separates Unpublish from the gift link when it is shown', async () => {
@@ -124,6 +119,66 @@ describe('Posts list context menu', () => {
     expect(unpublish.previousElementSibling?.getAttribute('role')).toBe('separator');
   });
 
+  it('opens the same analytics destination as the row and keeps the link group together', async () => {
+    const item = post({
+      title: 'Tracked newsletter',
+      status: 'published',
+      visibility: 'paid',
+      email: { opened_count: 5, email_count: 10, track_opens: true, track_clicks: false },
+    });
+    fakeAdminEndpoint('GET', /^\/settings\//, {
+      settings: [
+        { key: 'email_track_opens', value: true },
+        { key: 'members_signup_access', value: 'all' },
+      ],
+    });
+    fakePosts([item]);
+    await renderAdminApp('/posts?type=published', { labs: { admin7Design: true } });
+    const row = postsListScreen.listItems().first();
+    const href = `#/posts/analytics/${item.id}`;
+    await expect.element(postsListScreen.rowAction().first()).toHaveAttribute('href', href);
+    await row.click({ button: 'right' });
+    await expect
+      .element(postsListScreen.contextMenuItem('View analytics'))
+      .toHaveAttribute('href', href);
+    const menu = postsListScreen.contextMenu();
+    await expect(menu.getByRole('separator')).toHaveCount(2);
+    expect(
+      postsListScreen
+        .contextMenuItem('Delete')
+        .element()
+        .previousElementSibling?.getAttribute('role'),
+    ).toBe('separator');
+    expect(
+      postsListScreen
+        .contextMenuItem('Share as a gift')
+        .element()
+        .previousElementSibling?.getAttribute('role'),
+    ).toBe('menuitem');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Meta>}a{/Meta}');
+    await row.click({ button: 'right' });
+    await expect.element(postsListScreen.contextMenuItem('Unpublish')).toBeVisible();
+    await expect(postsListScreen.contextMenuItem('View analytics')).toHaveCount(0);
+  });
+
+  it('links straight to newsletter analytics for an untracked send', async () => {
+    fakePosts([
+      post({
+        id: 'sent-post',
+        title: 'Untracked',
+        status: 'sent',
+        email_only: true,
+        email: { email_count: 7, opened_count: 0, track_clicks: false, track_opens: false },
+      }),
+    ]);
+    await renderAdminApp('/posts?type=sent', { labs: { admin7Design: true } });
+    await postsListScreen.listItems().first().click({ button: 'right' });
+    await expect
+      .element(postsListScreen.contextMenuItem('View analytics'))
+      .toHaveAttribute('href', '#/posts/analytics/sent-post/newsletter');
+  });
+
   // The whole point of the transient selection: right-clicking a row nothing
   // has selected acts on that row alone.
   it('offers actions for the right-clicked row when nothing is selected', async () => {
@@ -134,6 +189,7 @@ describe('Posts list context menu', () => {
     await postsListScreen.listItems().first().click({ button: 'right' });
 
     await expect.element(postsListScreen.contextMenuItem('Copy preview link')).toBeVisible();
+    await expect(postsListScreen.contextMenuItem('View analytics')).toHaveCount(0);
     await expect.element(postsListScreen.contextMenuItem('Duplicate')).toBeVisible();
   });
 
@@ -278,6 +334,7 @@ describe('Posts list context menu', () => {
     // Both rows are still selected, so the per-post actions are gone...
     await expect(postsListScreen.contextMenuItem('Copy link to post')).toHaveCount(0);
     await expect(postsListScreen.contextMenuItem('Duplicate')).toHaveCount(0);
+    await expect(postsListScreen.contextMenuItem('View analytics')).toHaveCount(0);
     // ...while the ones that work on many rows remain.
     await expect.element(postsListScreen.contextMenuItem('Add a tag')).toBeVisible();
     await expect.poll(() => postsListScreen.selectedTitles().length).toBe(2);

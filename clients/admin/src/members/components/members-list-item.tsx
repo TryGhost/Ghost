@@ -1,3 +1,5 @@
+import type { TableRowSelection } from '@/shared/use-table-selection';
+import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
 import moment from 'moment-timezone';
 import { useListNow } from '@/shared/list-clock-context';
 import { formatListDate } from '@/shared/list-date';
@@ -221,6 +223,9 @@ function MembersListItemDynamicColumn({
 // --- Main component ---
 
 interface MembersListItemProps {
+  actions: ListRowAction[];
+  selection: TableRowSelection;
+  onAction: (trigger: HTMLElement) => void;
   admin7Design: boolean;
   item: Member;
   activeColumns: MemberActiveColumn[];
@@ -238,6 +243,9 @@ const MembersListItem = forwardRef<
 >(function MembersListItem(
   {
     item,
+    actions,
+    selection,
+    onAction,
     admin7Design,
     activeColumns,
     backPath,
@@ -268,101 +276,109 @@ const MembersListItem = forwardRef<
   };
 
   return (
-    <TableRow
-      {...props}
-      ref={ref}
-      className={cn(
-        'group cursor-pointer text-base max-[1440px]:border-b-border max-[1440px]:[--table-row-hover:transparent]',
-        admin7Design ? 'h-(--list-table-row-height) [&>td]:py-2' : 'max-[1440px]:[&>td]:py-4',
-        props.className,
-      )}
-      data-testid="members-list-item"
-      onAuxClick={handleRowAuxClick}
-      onClick={handleRowClick}
-    >
-      <TableCell
+    <ListRowMenu key={item.id} actions={actions} selection={selection} onAction={onAction}>
+      <TableRow
+        {...props}
+        ref={ref}
         className={cn(
-          admin7Design && 'max-w-0',
-          'min-w-0 bg-background px-4 py-3 group-hover:bg-table-row-hover max-[1440px]:group-hover:bg-background max-sm:shade-row-end max-sm:!w-full max-sm:!min-w-0 max-sm:pe-(--list-row-padding-inline) min-[1440px]:sticky min-[1440px]:left-0 min-[1440px]:z-20',
+          'group cursor-pointer text-base max-[1440px]:border-b-border max-[1440px]:[--table-row-hover:transparent]',
+          admin7Design ? 'h-(--list-table-row-height) [&>td]:py-2' : 'max-[1440px]:[&>td]:py-4',
+          props.className,
         )}
-        data-row-pinned
+        data-testid="members-list-item"
+        onAuxClick={handleRowAuxClick}
+        onClick={handleRowClick}
       >
-        <MembersListItemName
-          backPath={backPath}
-          inline={admin7Design}
-          item={item}
-          onClick={onClick}
-        />
-        {showPinnedEdge && (
-          <>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-px hidden w-[24px] group-hover:opacity-0 min-[1440px]:block"
-              data-row-pinned-fade="normal"
-              style={{
-                ...PINNED_EDGE_FADE_POSITION_STYLE,
-                background:
-                  'linear-gradient(to right, var(--background) 0px, color-mix(in hsl, var(--background) 78%, transparent) 6px, color-mix(in hsl, var(--background) 28%, transparent) 16px, transparent 24px)',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-px hidden w-[24px] opacity-0 group-hover:opacity-100 min-[1440px]:block"
-              data-row-pinned-fade="highlight"
-              style={{
-                ...PINNED_EDGE_FADE_POSITION_STYLE,
-                background:
-                  'linear-gradient(to right, var(--table-row-hover) 0px, color-mix(in hsl, var(--table-row-hover) 78%, transparent) 6px, color-mix(in hsl, var(--table-row-hover) 28%, transparent) 16px, transparent 24px)',
-              }}
-            />
-          </>
-        )}
-      </TableCell>
-      <TableCell
-        className="hidden px-4 py-3 max-[1440px]:pe-(--list-row-padding-inline) sm:table-cell sm:max-[1440px]:shade-row-end lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
-        style={columnStyles.status}
-      >
-        <MembersListItemStatus status={item.status} tiers={admin7Design ? undefined : item.tiers} />
-      </TableCell>
-      {showEmailOpenRate && (
         <TableCell
           className={cn(
-            'hidden px-4 py-3 min-[1024px]:table-cell lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0',
-            admin7Design && 'tabular-nums',
+            admin7Design && 'max-w-0',
+            'min-w-0 bg-background px-4 py-3 group-hover:bg-table-row-hover max-[1440px]:group-hover:bg-background max-sm:shade-row-end max-sm:!w-full max-sm:!min-w-0 max-sm:pe-(--list-row-padding-inline) min-[1440px]:sticky min-[1440px]:left-0 min-[1440px]:z-20',
           )}
-          style={columnStyles.openRate}
+          data-row-pinned
         >
-          <MembersListItemOpenRate emailOpenRate={item.email_open_rate} />
-        </TableCell>
-      )}
-      <TableCell
-        className="hidden px-4 py-3 lg:max-[1440px]:!w-[140px] lg:max-[1440px]:!min-w-0 min-[1200px]:table-cell"
-        style={columnStyles.location}
-      >
-        <MembersListItemLocation geolocation={item.geolocation} />
-      </TableCell>
-      <TableCell className="hidden px-4 py-3 min-[1440px]:table-cell" style={columnStyles.created}>
-        <MemberListDate
-          date={item.created_at}
-          inline={admin7Design}
-          timezone={admin7Design ? timezone : 'UTC'}
-        />
-      </TableCell>
-      {activeColumns.map((col) => (
-        <TableCell
-          key={col.key}
-          className="hidden px-4 py-3 min-[1440px]:table-cell"
-          style={columnStyles.dynamic}
-        >
-          <MembersListItemDynamicColumn
-            column={col}
+          <MembersListItemName
+            backPath={backPath}
             inline={admin7Design}
-            member={item}
-            timezone={timezone}
+            item={item}
+            onClick={onClick}
+          />
+          {showPinnedEdge && (
+            <>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-px hidden w-[24px] group-hover:opacity-0 min-[1440px]:block"
+                data-row-pinned-fade="normal"
+                style={{
+                  ...PINNED_EDGE_FADE_POSITION_STYLE,
+                  background:
+                    'linear-gradient(to right, var(--background) 0px, color-mix(in hsl, var(--background) 78%, transparent) 6px, color-mix(in hsl, var(--background) 28%, transparent) 16px, transparent 24px)',
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-px hidden w-[24px] opacity-0 group-hover:opacity-100 min-[1440px]:block"
+                data-row-pinned-fade="highlight"
+                style={{
+                  ...PINNED_EDGE_FADE_POSITION_STYLE,
+                  background:
+                    'linear-gradient(to right, var(--table-row-hover) 0px, color-mix(in hsl, var(--table-row-hover) 78%, transparent) 6px, color-mix(in hsl, var(--table-row-hover) 28%, transparent) 16px, transparent 24px)',
+                }}
+              />
+            </>
+          )}
+        </TableCell>
+        <TableCell
+          className="hidden px-4 py-3 max-[1440px]:pe-(--list-row-padding-inline) sm:table-cell sm:max-[1440px]:shade-row-end lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
+          style={columnStyles.status}
+        >
+          <MembersListItemStatus
+            status={item.status}
+            tiers={admin7Design ? undefined : item.tiers}
           />
         </TableCell>
-      ))}
-    </TableRow>
+        {showEmailOpenRate && (
+          <TableCell
+            className={cn(
+              'hidden px-4 py-3 min-[1024px]:table-cell lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0',
+              admin7Design && 'tabular-nums',
+            )}
+            style={columnStyles.openRate}
+          >
+            <MembersListItemOpenRate emailOpenRate={item.email_open_rate} />
+          </TableCell>
+        )}
+        <TableCell
+          className="hidden px-4 py-3 lg:max-[1440px]:!w-[140px] lg:max-[1440px]:!min-w-0 min-[1200px]:table-cell"
+          style={columnStyles.location}
+        >
+          <MembersListItemLocation geolocation={item.geolocation} />
+        </TableCell>
+        <TableCell
+          className="hidden px-4 py-3 min-[1440px]:table-cell"
+          style={columnStyles.created}
+        >
+          <MemberListDate
+            date={item.created_at}
+            inline={admin7Design}
+            timezone={admin7Design ? timezone : 'UTC'}
+          />
+        </TableCell>
+        {activeColumns.map((col) => (
+          <TableCell
+            key={col.key}
+            className="hidden px-4 py-3 min-[1440px]:table-cell"
+            style={columnStyles.dynamic}
+          >
+            <MembersListItemDynamicColumn
+              column={col}
+              inline={admin7Design}
+              member={item}
+              timezone={timezone}
+            />
+          </TableCell>
+        ))}
+      </TableRow>
+    </ListRowMenu>
   );
 });
 

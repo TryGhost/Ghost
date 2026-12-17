@@ -24,7 +24,11 @@ import {
   getPostStatusDetail,
   getPostStatusLabel,
 } from '@/posts/list/post-row-copy';
-import { hasPostAnalyticsPage, type PostMetricsSettings } from '@/posts/list/post-metrics';
+import {
+  getVisiblePostMetricColumns,
+  hasPostAnalyticsPage,
+  type PostMetricsSettings,
+} from '@/posts/list/post-metrics';
 import { PostMetricsCells } from '@/posts/list/components/post-metrics-cells';
 import { PostListRowEmailStatus } from '@/posts/list/components/post-list-row-email-status';
 import { EmailSendingStatusLine } from '@/posts/email-sending-status/email-sending-status-line';
@@ -67,7 +71,7 @@ interface PostListRowProps extends Omit<ComponentPropsWithoutRef<'li'>, 'onClick
    * These props are all primitives or ref-stable getters for the same reason.
    */
   getMenuItems: () => PostContextMenuItem[];
-  showGiftLink?: boolean;
+  singleSelection?: boolean;
   menuEnabled?: boolean;
   menuOnOpenChange?: (open: boolean) => void;
   menuOnAction?: (key: PostContextMenuKey) => void | Promise<void>;
@@ -157,7 +161,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
       onSelectMouseDown,
       onSelectClick,
       getMenuItems,
-      showGiftLink,
+      singleSelection,
       menuEnabled,
       menuOnOpenChange,
       menuOnAction,
@@ -223,18 +227,33 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
           resourceType={editorType}
         />
       ) : null;
+    const metricsPost = editorial ? displayedPost : post;
+    const columns = getVisiblePostMetricColumns(metricsPost, metricsSettings, resource, {
+      editorial,
+      hideEmailMetrics: emailSendingState.status === 'sending',
+      hasVisitors: visitorCounts?.[post.uuid ?? ''] !== undefined,
+      hasMembers: memberCounts?.[post.id] !== undefined,
+    });
+    // Some posts only have a tab link, such as a newsletter with an untracked Sent count.
+    const menuAnalyticsPath = goesToAnalytics
+      ? action.to
+      : resource === 'posts' &&
+          hasAdminAccess &&
+          columns.length &&
+          (isPublished || post.status === 'sent')
+        ? `/posts/analytics/${post.id}/${columns[0].tab}`
+        : undefined;
     const metrics = (
       <PostMetricsCells
         analyticsPath={goesToAnalytics ? action.to : undefined}
         className="relative z-10 py-4"
+        columns={columns}
         editorial={editorial}
         hasAdminAccess={hasAdminAccess}
-        hideEmailMetrics={emailSendingState.status === 'sending'}
         memberCounts={memberCounts}
         paidMembersEnabled={paidMembersEnabled}
-        post={editorial ? displayedPost : post}
+        post={metricsPost}
         resource={resource}
-        settings={metricsSettings}
         visitorCounts={visitorCounts}
       />
     );
@@ -414,9 +433,9 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
 
     return (
       <PostsContextMenu
+        analyticsPath={singleSelection ? menuAnalyticsPath : undefined}
         enabled={menuEnabled ?? false}
         getItems={getMenuItems}
-        showGiftLink={showGiftLink ?? false}
         onAction={menuOnAction ?? (() => {})}
         onOpenChange={menuOnOpenChange ?? (() => {})}
       >

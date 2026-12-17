@@ -13,10 +13,18 @@ import {
   useInfiniteVirtualScroll,
   useVirtualListWindow,
 } from '@/shared/virtual-list';
-import { cn, formatNumber } from '@tryghost/shade/utils';
-import type { Tag } from '@tryghost/admin-x-framework/api/tags';
-import { forwardRef, useRef } from 'react';
+import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
+import { getHomepageUrl, useBrowseSite } from '@tryghost/admin-x-framework/api/site';
+import { useDeleteTag, type Tag } from '@tryghost/admin-x-framework/api/tags';
+import { forwardRef, useRef, useState } from 'react';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { useNavigate } from '@tryghost/admin-x-framework';
+import TagDeleteModal from '@/tags/detail/tag-delete-modal';
+import { copyListValue } from '@/shared/copy-list-value';
+import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
+import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
+import { useTableSelection } from '@/shared/use-table-selection';
+import { ListBatchDialog } from '@/shared/list-batch-dialog';
 import { AdminLink } from '@/shared/admin-link';
 
 const SpacerRow = ({ height }: { height: number }) => (
@@ -49,6 +57,67 @@ const PlaceholderRow = forwardRef<HTMLTableRowElement, { inline: boolean }>(func
   );
 });
 
+const postsPath = (tag: Tag) => `/posts?tag=${tag.slug}`;
+
+function getTagActions(
+  tags: Tag[],
+  notFoundUrl: string | null,
+  navigate: ReturnType<typeof useNavigate>,
+  onDelete: (tags: Tag[]) => void,
+): ListRowAction[] {
+  const deleteAction: ListRowAction = {
+    label: tags.length > 1 ? 'Delete tags' : 'Delete tag',
+    icon: <LucideIcon.Trash />,
+    destructive: true,
+    onSelect: () => onDelete(tags),
+  };
+  if (tags.length > 1) {
+    return [deleteAction];
+  }
+
+  const [tag] = tags;
+  const actions: ListRowAction[] = [];
+  if (tag.count?.posts) {
+    actions.push({
+      label: 'View posts in Admin',
+      icon: <LucideIcon.FileText />,
+      onSelect: () => navigate(postsPath(tag)),
+    });
+  }
+
+  // Core resolves custom tag routes and returns /404/ for unroutable archives.
+  if (
+    tag.visibility === 'public' &&
+    /^https?:\/\//i.test(tag.url) &&
+    notFoundUrl &&
+    tag.url !== notFoundUrl
+  ) {
+    actions.push(
+      {
+        label: 'View on site',
+        icon: <LucideIcon.Globe />,
+        onSelect: () => window.open(tag.url, '_blank', 'noopener,noreferrer'),
+      },
+      {
+        label: 'Copy tag link',
+        icon: <LucideIcon.Link />,
+        onSelect: () => void copyListValue(tag.url, 'Tag link copied'),
+      },
+    );
+  }
+
+  actions.push(
+    {
+      label: 'Copy slug',
+      icon: <LucideIcon.Copy />,
+      onSelect: () => void copyListValue(tag.slug, 'Slug copied'),
+    },
+    { ...deleteAction, separated: true },
+  );
+
+  return actions;
+}
+
 function TagPostCount({ tag, inline }: { tag: Tag; inline: boolean }) {
   const count = tag.count?.posts ?? 0;
   const label = (
@@ -66,7 +135,8 @@ function TagPostCount({ tag, inline }: { tag: Tag; inline: boolean }) {
           ? 'inline-flex min-h-11 min-w-11 items-center justify-end'
           : '-my-4 inline-block py-4',
       )}
-      href={`#/posts?tag=${tag.slug}`}
+      href={`#${postsPath(tag)}`}
+      data-ignore-select
     >
       {label}
     </a>
@@ -89,6 +159,21 @@ function TagsList({
   fetchNextPage: () => void;
 }) {
   const admin7Design = useFeatureFlag('admin7Design');
+  const navigate = useNavigate();
+  const { data: siteData } = useBrowseSite({ enabled: admin7Design });
+  const notFoundUrl = siteData ? `${getHomepageUrl(siteData.site)}404/` : null;
+  const { rememberTrigger, restoreFocus } = useListRowMenuFocus();
+  const [deleting, setDeleting] = useState<Tag[] | null>(null);
+  const selection = useTableSelection(items, {
+    enabled: admin7Design,
+    scope: items[0]?.visibility ?? '',
+    suspended: !!deleting,
+  });
+  const deleteTag = useDeleteTag();
+  const bulkActions =
+    selection.selected.length > 1
+      ? getTagActions(selection.selected, notFoundUrl, navigate, setDeleting)
+      : null;
   const parentRef = useRef<HTMLDivElement>(null);
   const { visibleItemCount, canLoadMore, loadMore } = useVirtualListWindow(totalItems);
   const { visibleItems, spaceBefore, spaceAfter } = useInfiniteVirtualScroll({
@@ -131,7 +216,7 @@ function TagsList({
               return <PlaceholderRow key={key} {...props} inline={admin7Design} />;
             }
 
-            return (
+            const row = (
               <TableRow
                 key={key}
                 {...props}
@@ -195,11 +280,52 @@ function TagsList({
                 </TableCell>
               </TableRow>
             );
+
+            const rowSelection = selection.forRow(item.id);
+            return admin7Design ? (
+              <ListRowMenu
+                key={item.id}
+                actions={
+                  rowSelection.selected && bulkActions
+                    ? bulkActions
+                    : getTagActions([item], notFoundUrl, navigate, setDeleting)
+                }
+                selection={rowSelection}
+                onAction={rememberTrigger}
+              >
+                {row}
+              </ListRowMenu>
+            ) : (
+              row
+            );
           })}
           <SpacerRow height={spaceAfter} />
         </TableBody>
       </Table>
 
+      {deleting && deleting.length > 1 && (
+        <ListBatchDialog
+          confirm="Delete"
+          description="These tags will be removed from all posts. This action cannot be undone."
+          rows={deleting}
+          run={(tag) => deleteTag.mutateAsync(tag.id)}
+          success="Tags deleted"
+          title={`Delete ${formatNumber(deleting.length)} tags?`}
+          destructive
+          onClose={() => setDeleting(null)}
+          onCloseAutoFocus={restoreFocus}
+          onComplete={selection.keepOnly}
+        />
+      )}
+      {deleting?.length === 1 && (
+        <TagDeleteModal
+          displayName={deleting[0].name}
+          tag={deleting[0]}
+          open
+          onCloseAutoFocus={restoreFocus}
+          onOpenChange={() => setDeleting(null)}
+        />
+      )}
       {canLoadMore && <LoadMoreButton isLoading={isFetchingNextPage} onClick={loadMore} />}
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { MAX_AUTOMATION_NAME_LENGTH } from '@tryghost/admin-x-framework/api/automations';
 import { Input } from '@tryghost/shade/components';
 import { cn } from '@tryghost/shade/utils';
 
@@ -39,7 +40,7 @@ const AutomationNameField: React.FC<AutomationNameFieldProps> = ({ value, onChan
           'col-start-1 row-start-1 h-8 min-w-0 border-transparent bg-transparent px-[7px] py-0 text-ellipsis hover:bg-accent focus-visible:bg-control-surface',
           TITLE_TYPE,
         )}
-        maxLength={191}
+        maxLength={MAX_AUTOMATION_NAME_LENGTH}
         size={1}
         value={value}
         onBlur={() => {

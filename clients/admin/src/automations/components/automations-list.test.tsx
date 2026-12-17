@@ -147,6 +147,21 @@ describe('AutomationsList', () => {
     expect(screen.getByText('Jul 21')).toHaveAttribute('datetime', '2026-07-21T07:12:00.000Z');
   });
 
+  it('leaves the native menu intact without management access on Admin 7', () => {
+    renderWithRouter(
+      <AutomationsList
+        automations={[automations[0]]}
+        automationsToShow="all"
+        canManage={false}
+        admin7Design
+      />,
+    );
+
+    expect(fireEvent.contextMenu(screen.getByTestId('automation-list-row'))).toBe(true);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Actions for/ })).not.toBeInTheDocument();
+  });
+
   it('uses the publication calendar for last starts in the Admin 7 list', () => {
     // At 07:12 UTC on August 4 it is just past midnight in Los Angeles.
     const withStart = (date: string) => ({

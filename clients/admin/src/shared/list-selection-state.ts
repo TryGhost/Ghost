@@ -1,14 +1,14 @@
-import { computeShiftRange } from '@/posts/list/compute-shift-range';
+import { computeShiftRange } from './compute-shift-range';
 
 /**
- * Selection state for the posts list.
+ * Selection state for the list.
  *
  * A plain reducer rather than a hook so the semantics can be tested as data.
  * Radix keeps the context menu's own state, so holding a selection open while
  * it is up is a single "transient" flag.
  */
 
-export interface PostSelectionState {
+export interface ListSelectionState {
   /**
    * While `inverted`, this holds the rows taken *out* of the selection, not
    * the rows put into it. Every reader has to account for both meanings.
@@ -30,16 +30,17 @@ export interface PostSelectionState {
   transient: boolean;
 }
 
-export type PostSelectionAction =
+export type ListSelectionAction =
   | { type: 'toggle'; id: string }
   | { type: 'shift'; id: string; orderedIds: string[] }
   | { type: 'selectAll' }
+  | { type: 'selectLoaded'; ids: string[] }
   | { type: 'clear' }
   | { type: 'contextMenu'; id: string }
   | { type: 'closeContextMenu' }
-  | { type: 'keepOnly'; ids: Set<string> };
+  | { type: 'keepOnly'; ids: Set<string>; startedWith?: Set<string> };
 
-export function createPostSelection(): PostSelectionState {
+export function createListSelection(): ListSelectionState {
   return {
     selectedIds: new Set(),
     inverted: false,
@@ -49,14 +50,14 @@ export function createPostSelection(): PostSelectionState {
   };
 }
 
-export const initialPostSelection: PostSelectionState = createPostSelection();
+export const initialListSelection: ListSelectionState = createListSelection();
 
-export function isPostSelected(state: PostSelectionState, id: string): boolean {
+export function isRowSelected(state: ListSelectionState, id: string): boolean {
   return state.inverted ? !state.selectedIds.has(id) : state.selectedIds.has(id);
 }
 
 /** Whether exactly one post is selected — an inverted selection never is. */
-export function isSinglePostSelected(state: PostSelectionState): boolean {
+export function isSingleRowSelected(state: ListSelectionState): boolean {
   return !state.inverted && state.selectedIds.size === 1;
 }
 
@@ -64,7 +65,7 @@ export function isSinglePostSelected(state: PostSelectionState): boolean {
  * @param total the server's count for the current filter. Inverted selections
  * cover rows that were never loaded, so the count can't come from the array.
  */
-export function getPostSelectionCount(state: PostSelectionState, total: number): number {
+export function getListSelectionCount(state: ListSelectionState, total: number): number {
   if (!state.inverted) {
     return state.selectedIds.size;
   }
@@ -74,7 +75,7 @@ export function getPostSelectionCount(state: PostSelectionState, total: number):
   return Math.max(total - state.selectedIds.size, 1);
 }
 
-function toggle(state: PostSelectionState, id: string): PostSelectionState {
+function toggle(state: ListSelectionState, id: string): ListSelectionState {
   const selectedIds = new Set(state.selectedIds);
   const wasPresent = selectedIds.delete(id);
 
@@ -103,7 +104,7 @@ function toggle(state: PostSelectionState, id: string): PostSelectionState {
   };
 }
 
-function shift(state: PostSelectionState, id: string, orderedIds: string[]): PostSelectionState {
+function shift(state: ListSelectionState, id: string, orderedIds: string[]): ListSelectionState {
   if (state.lastSelectedId === null) {
     return toggle(state, id);
   }
@@ -141,15 +142,22 @@ function shift(state: PostSelectionState, id: string, orderedIds: string[]): Pos
   };
 }
 
-export function postSelectionReducer(
-  state: PostSelectionState,
-  action: PostSelectionAction,
-): PostSelectionState {
+export function listSelectionReducer(
+  state: ListSelectionState,
+  action: ListSelectionAction,
+): ListSelectionState {
   switch (action.type) {
     case 'toggle':
       return toggle(state, action.id);
     case 'shift':
       return shift(state, action.id, action.orderedIds);
+    case 'selectLoaded': {
+      const next = createListSelection();
+      if (!action.ids.every((id) => isRowSelected(state, id))) {
+        next.selectedIds = new Set(action.ids);
+      }
+      return next;
+    }
     case 'selectAll':
       // Inverting rather than enumerating is the whole point: it covers rows
       // that were never loaded, so a bulk action on a 2,000-post site sends a
@@ -165,7 +173,7 @@ export function postSelectionReducer(
       // Right-clicking a row already in the selection acts on the whole
       // selection — that is how a bulk action is reached. Only an unselected
       // row replaces it, and only for as long as the menu is open.
-      if (isPostSelected(state, action.id)) {
+      if (isRowSelected(state, action.id)) {
         return state;
       }
 
@@ -177,6 +185,12 @@ export function postSelectionReducer(
         transient: true,
       };
     case 'keepOnly': {
+      // A background action (e.g. Duplicate) can finish after the user has
+      // started a new selection. Only update the one that launched it.
+      if (action.startedWith && action.startedWith !== state.selectedIds) {
+        return state;
+      }
+
       // After a bulk edit, ids that have left the list are dropped while the
       // rows still on screen stay selected, so a second action can follow.
       //
@@ -188,15 +202,23 @@ export function postSelectionReducer(
 
       const selectedIds = new Set([...state.selectedIds].filter((id) => action.ids.has(id)));
 
-      return { ...state, selectedIds, lastShiftGroup: new Set() };
+      return {
+        ...state,
+        selectedIds,
+        lastSelectedId:
+          state.lastSelectedId && selectedIds.has(state.lastSelectedId)
+            ? state.lastSelectedId
+            : null,
+        lastShiftGroup: new Set(),
+      };
     }
     case 'closeContextMenu':
-      return state.transient ? createPostSelection() : state;
+      return state.transient ? createListSelection() : state;
     case 'clear':
       // A fresh object rather than the shared constant: handing out the same
       // Sets everywhere means one stray in-place mutation would corrupt the
       // module-level value for the lifetime of the app.
-      return createPostSelection();
+      return createListSelection();
     default:
       return state;
   }

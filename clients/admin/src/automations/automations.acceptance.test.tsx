@@ -88,9 +88,9 @@ describe('Automations list', () => {
     await automationsScreen.rows().getByRole('cell').nth(1).hover({ force: true });
     await expect.element(tooltip).not.toBeInTheDocument();
 
-    const actions = page.getByRole('button', { name: 'Actions for Welcome series' });
-    (actions.element() as HTMLButtonElement).focus();
-    await userEvent.tab({ shift: true });
+    await expect(automationsScreen.rows().getByRole('button')).toHaveCount(0);
+    await expect(automationsScreen.columnHeader('Actions')).toHaveCount(0);
+    (link.element() as HTMLElement).focus();
     await expect.element(link).toHaveFocus();
     await expect.element(tooltip).toMatchTextContent(description);
     await userEvent.keyboard('{Escape}');
@@ -168,7 +168,7 @@ describe('Automations list', () => {
 });
 
 it.each([false, true])(
-  'preserves modified clicks on automation row space with admin7Design %s',
+  'handles modified clicks on automation row space with admin7Design %s',
   async (admin7Design) => {
     fakeAdminStats.memberCount();
     fakeAdminStats.mrr();
@@ -205,16 +205,23 @@ it.each([false, true])(
         .getByRole('cell')
         .nth(1)
         .click({ force: true, modifiers: ['ControlOrMeta'] });
-      expect(modified).toHaveBeenCalledExactlyOnceWith(true);
-      const actions = automationsScreen.rows().getByRole('cell').last();
-      const actionsBounds = actions.element().getBoundingClientRect();
-      expect(
-        document.elementFromPoint(actionsBounds.x + 2, actionsBounds.y + 2)?.closest('a'),
-      ).toBe(anchor);
-      await actions.click({ force: true, position: { x: 2, y: 2 }, modifiers: ['ControlOrMeta'] });
-      expect(modified).toHaveBeenCalledTimes(2);
-      expect(modified.mock.calls[1][0]).toBe(true);
       const row = automationsScreen.rows();
+      if (admin7Design) {
+        await expect.element(row).toHaveAttribute('data-selected', 'true');
+      } else {
+        expect(modified).toHaveBeenCalledExactlyOnceWith(true);
+      }
+      const lastCell = automationsScreen.rows().getByRole('cell').last();
+      const cellBounds = lastCell.element().getBoundingClientRect();
+      expect(document.elementFromPoint(cellBounds.x + 2, cellBounds.y + 2)?.closest('a')).toBe(
+        anchor,
+      );
+      await lastCell.click({ force: true, position: { x: 2, y: 2 }, modifiers: ['ControlOrMeta'] });
+      if (admin7Design) {
+        await expect.element(row).not.toHaveAttribute('data-selected', 'true');
+      } else {
+        expect(modified).toHaveBeenNthCalledWith(2, true);
+      }
       const rowBounds = row.element().getBoundingClientRect();
       const edgeOffset = admin7Design ? -8 : 8;
       expect(
@@ -225,11 +232,14 @@ it.each([false, true])(
         position: { x: rowBounds.width + edgeOffset, y: 12 },
         modifiers: ['ControlOrMeta'],
       });
-      expect(modified).toHaveBeenCalledTimes(3);
-      expect(modified.mock.calls[2][0]).toBe(true);
-      await page.getByRole('button', { name: 'Actions for Native flow' }).click();
+      if (admin7Design) {
+        await expect.element(row).toHaveAttribute('data-selected', 'true');
+        await row.click({ button: 'right' });
+      } else {
+        await page.getByRole('button', { name: 'Actions for Native flow' }).click();
+      }
       await expect.element(page.getByRole('menu')).toBeVisible();
-      expect(modified).toHaveBeenCalledTimes(3);
+      expect(modified).toHaveBeenCalledTimes(admin7Design ? 0 : 3);
       await userEvent.keyboard('{Escape}');
       await expect.poll(currentRoute).toBe('/automations');
     } finally {

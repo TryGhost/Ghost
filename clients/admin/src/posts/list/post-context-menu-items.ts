@@ -28,8 +28,7 @@ export type PostContextMenuKey =
 export interface PostContextMenuItem {
   key: PostContextMenuKey;
   label: string;
-  /** Whether a separator sits above this item. */
-  separated: boolean;
+  group: 'share' | 'edit' | 'delete';
   destructive?: boolean;
 }
 
@@ -81,32 +80,27 @@ export function getPostContextMenuItems(inputs: PostContextMenuInputs): PostCont
     label: string,
     extra: Partial<PostContextMenuItem> = {},
   ) => {
-    items.push({ key, label, separated: false, ...extra });
+    items.push({ key, label, group: 'edit', ...extra });
   };
 
-  // The template makes these two branches exclusive: a selection containing
-  // anything published offers the public link, and never the preview link.
-  if (hasStatus(posts, 'published')) {
-    if (isSingle(posts)) {
-      add('copy-link', resource === 'pages' ? 'Copy link to page' : 'Copy link to post');
+  const published = hasStatus(posts, 'published');
+  if (isSingle(posts)) {
+    if (published) {
+      add('copy-link', resource === 'pages' ? 'Copy link to page' : 'Copy link to post', {
+        group: 'share',
+      });
+      if (canCopyGiftLink) {
+        add('gift-link', 'Share as a gift', { group: 'share' });
+      }
+    } else {
+      add('copy-preview', 'Copy preview link', { group: 'share' });
     }
+  }
 
-    if (canCopyGiftLink) {
-      add('gift-link', 'Share as a gift');
-    }
-
-    // Unpublish is separated from the gift link above it, and only
-    // then — but whether the gift link renders is decided per row, after
-    // this list is built, so the menu draws that rule from adjacency.
+  if (published) {
     add('unpublish', 'Unpublish');
-  } else {
-    if (isSingle(posts)) {
-      add('copy-preview', 'Copy preview link');
-    }
-
-    if (hasStatus(posts, 'scheduled')) {
-      add('unschedule', 'Unschedule');
-    }
+  } else if (hasStatus(posts, 'scheduled')) {
+    add('unschedule', 'Unschedule');
   }
 
   // A sent post can no longer be featured, so a selection of only sent posts
@@ -132,7 +126,7 @@ export function getPostContextMenuItems(inputs: PostContextMenuInputs): PostCont
 
   // Set apart from the rest: it is the one item here that cannot be undone.
   if (isAdmin) {
-    add('delete', 'Delete', { destructive: true, separated: true });
+    add('delete', 'Delete', { destructive: true, group: 'delete' });
   }
 
   return items;

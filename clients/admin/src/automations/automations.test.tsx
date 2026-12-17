@@ -18,6 +18,7 @@ vi.mock('@tryghost/admin-x-framework/api/automations', async () => {
   return {
     ...actual,
     useBrowseAutomations: mockUseBrowseAutomations,
+    useAddAutomation: () => ({ mutateAsync: vi.fn() }),
     useSetAutomationStatus: () => ({
       mutate: vi.fn(),
       reset: vi.fn(),

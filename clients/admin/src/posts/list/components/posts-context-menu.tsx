@@ -1,3 +1,4 @@
+import { AdminLink } from '@/shared/admin-link';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -37,8 +38,7 @@ interface PostsContextMenuProps {
    * memo, which is the whole point of rendering the menu inside it.
    */
   getItems: () => PostContextMenuItem[];
-  /** Only this row may offer a gift link, which is a single-post action. */
-  showGiftLink: boolean;
+  analyticsPath?: string;
   /**
    * Off for authors and contributors, who keep the browser's own menu;
    * anything else would swap a working native menu for an empty box.
@@ -56,7 +56,7 @@ interface PostsContextMenuProps {
 export function PostsContextMenu({
   children,
   getItems,
-  showGiftLink,
+  analyticsPath,
   enabled,
   onOpenChange,
   onAction,
@@ -72,27 +72,28 @@ export function PostsContextMenu({
     return <>{children}</>;
   }
 
-  const visible = showGiftLink ? getItems() : getItems().filter((item) => item.key !== 'gift-link');
+  const items = getItems();
 
   return (
     <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
-        {visible.map((item, index) => {
+        {analyticsPath && (
+          <ContextMenuItem asChild>
+            <AdminLink to={analyticsPath}>
+              <LucideIcon.ChartNoAxesColumn />
+              View analytics
+            </AdminLink>
+          </ContextMenuItem>
+        )}
+        {items.map((item, index) => {
           const Icon = POST_MENU_ICONS[item.key];
 
           return (
             // Fragment, not a div: a `role="menu"` may only contain
             // menuitem, group and separator children.
             <Fragment key={item.key}>
-              {/* The gift-link rule comes from adjacency, not a
-                                `separated` flag: the gift link is filtered out
-                                here per row, so a flag on the item after it
-                                would draw a stray rule when it goes. Never
-                                above the first item. */}
-              {index > 0 && (item.separated || visible[index - 1].key === 'gift-link') && (
-                <ContextMenuSeparator />
-              )}
+              {index > 0 && item.group !== items[index - 1].group && <ContextMenuSeparator />}
               <ContextMenuItem
                 data-testid={`post-menu-${item.key}`}
                 disabled={!IMPLEMENTED_POST_ACTIONS.has(item.key)}

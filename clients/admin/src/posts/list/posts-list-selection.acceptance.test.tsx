@@ -16,7 +16,7 @@ import type { StaffRoleName } from '@tryghost/test-data';
 /**
  * Selection has no checkboxes — it is entirely modifier-clicks, Cmd+A, Escape
  * and window-level handlers. None of that can be covered by the reducer tests:
- * the semantics live in `post-selection-state.test.ts`, and what these check is
+ * the semantics live in `shared/list-selection-state.test.ts`, and what these check is
  * the wiring — that a cmd-click reaches the reducer at all, that it doesn't
  * navigate, and that the window handler doesn't clear what was just selected.
  */

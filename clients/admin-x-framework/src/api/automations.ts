@@ -14,6 +14,7 @@ import type { ReadonlyDeep } from 'type-fest';
 
 export type AutomationStatus = 'active' | 'inactive' | 'archived';
 export const MAX_AUTOMATION_ACTIONS = 50;
+export const MAX_AUTOMATION_NAME_LENGTH = 191;
 
 export type Automation = {
   id: string;
@@ -462,6 +463,35 @@ export const useSendTestAutomationEmail = createMutation<
 });
 
 const generateActionId = (): string => ObjectId().toHexString();
+
+export function buildAutomationCopy(source: AutomationDetail): Omit<EditAutomationPayload, 'id'> {
+  const ids = new Map(source.actions.map(({ id }) => [id, generateActionId()]));
+  const copyId = (id: string) => {
+    const newId = ids.get(id);
+    if (!newId) {
+      throw new Error('Cannot duplicate an automation with a missing step');
+    }
+    return newId;
+  };
+
+  return {
+    name: `Copy of ${source.name}`
+      .slice(0, MAX_AUTOMATION_NAME_LENGTH)
+      .replace(/[\uD800-\uDBFF]$/, ''),
+    description: source.description,
+    status: 'inactive',
+    trigger_rules: source.trigger_rules,
+    actions: source.actions.map((action) => ({
+      ...serializeEditableAction(action),
+      id: copyId(action.id),
+    })),
+    edges: source.edges.map((edge) => ({
+      source_action_id: copyId(edge.source_action_id),
+      target_action_id: copyId(edge.target_action_id),
+    })),
+  };
+}
+
 const DEFAULT_EMAIL_DESIGN_SETTING_SLUG = 'default-automated-email';
 
 const EMPTY_EMAIL_LEXICAL = JSON.stringify({

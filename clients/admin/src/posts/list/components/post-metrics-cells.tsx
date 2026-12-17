@@ -2,11 +2,9 @@ import { AdminLink } from '@/shared/admin-link';
 import { Grid, Inline, Stack, Text } from '@tryghost/shade/primitives';
 import {
   getPostClickRate,
-  getPostMetricColumns,
+  EMAIL_KEYS,
   getPostOpenRate,
   type PostMetricColumn,
-  type PostMetricKey,
-  type PostMetricsSettings,
 } from '@/posts/list/post-metrics';
 import { POST_METRIC_ICONS } from '@/posts/list/post-metric-icons';
 import { PostMetricTooltip } from '@/posts/list/components/post-metric-tooltip';
@@ -17,7 +15,7 @@ import type { PostResource } from '@/posts/list/post-resource';
 
 interface PostMetricsCellsProps {
   post: PostListItem;
-  settings: PostMetricsSettings;
+  columns: PostMetricColumn[];
   resource: PostResource;
   /**
    * Visitor and member counts, keyed by post uuid and id respectively. These
@@ -28,13 +26,10 @@ interface PostMetricsCellsProps {
   memberCounts?: Record<string, { free: number; paid: number }>;
   paidMembersEnabled?: boolean;
   className?: string;
-  hideEmailMetrics?: boolean;
   editorial: boolean;
   analyticsPath?: string;
   hasAdminAccess?: boolean;
 }
-
-const EMAIL_KEYS: PostMetricKey[] = ['opens', 'clicks', 'sent'];
 
 function metricValue(
   column: PostMetricColumn,
@@ -72,48 +67,18 @@ function metricValue(
  */
 export function PostMetricsCells({
   post,
-  settings,
+  columns,
   resource,
   visitorCounts,
   memberCounts,
   paidMembersEnabled,
   className,
-  hideEmailMetrics,
   editorial,
   analyticsPath,
   hasAdminAccess,
 }: PostMetricsCellsProps) {
   const members = memberCounts?.[post.id];
   const visitors = visitorCounts?.[post.uuid ?? ''];
-  const columns = getPostMetricColumns(post, settings, resource).filter(({ key }) => {
-    if (hideEmailMetrics && EMAIL_KEYS.includes(key)) {
-      return false;
-    }
-    if (!editorial) {
-      return true;
-    }
-    // A missing count (including a request still in flight) is different from zero.
-    if (key === 'visitors' || key === 'members') {
-      return (
-        (resource === 'pages' || !post.email_only) &&
-        (key === 'visitors' ? visitors !== undefined : members !== undefined)
-      );
-    }
-    if (
-      resource === 'pages' ||
-      post.email?.status === 'failed' ||
-      typeof post.email?.email_count !== 'number'
-    ) {
-      return false;
-    }
-    if (key === 'opens') {
-      return typeof post.email.opened_count === 'number';
-    }
-    if (key === 'clicks') {
-      return typeof post.count?.clicks === 'number';
-    }
-    return true;
-  });
   const shown = new Set(columns.map((column) => column.key));
 
   if (columns.length === 0) {

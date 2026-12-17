@@ -1,3 +1,4 @@
+import { useMemberListActions } from './use-member-list-actions';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { ListClock } from '@/shared/list-clock';
 import MembersListItem from './members-list-item';
@@ -76,6 +77,7 @@ function MembersList({
   onRowClick,
 }: MembersListProps) {
   const admin7Design = useFeatureFlag('admin7Design');
+  const menu = useMemberListActions(admin7Design, items, backPath ?? '');
   const { largeTitles } = usePageChrome();
   const parentRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLTableSectionElement>(null);
@@ -318,14 +320,17 @@ function MembersList({
                   <MembersListItem
                     key={key}
                     {...props}
+                    actions={menu.actions(item)}
                     activeColumns={activeColumns}
                     admin7Design={admin7Design}
                     backPath={backPath}
                     columnStyles={columnStyles}
                     item={item}
+                    selection={menu.forRow(item.id)}
                     showEmailOpenRate={showEmailOpenRate}
                     showPinnedEdge={showPinnedEdge}
                     timezone={timezone}
+                    onAction={menu.rememberTrigger}
                     onClick={handleRowClick}
                   />
                 );
@@ -336,6 +341,7 @@ function MembersList({
         </Table>
       </div>
 
+      {menu.dialog}
       {canLoadMore && <LoadMoreButton isLoading={isFetchingNextPage} onClick={loadMore} />}
     </div>
   );

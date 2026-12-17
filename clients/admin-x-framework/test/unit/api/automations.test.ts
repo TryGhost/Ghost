@@ -12,6 +12,7 @@ import {
   AutomationDetail,
   AutomationSendEmailAction,
   InsertActionAnchor,
+  buildAutomationCopy,
   insertSendEmailAction,
   insertWaitAction,
   removeAction,
@@ -53,6 +54,55 @@ const insertionCases: Array<{
   { name: 'insertWaitAction', insert: insertWaitAction, expectedType: 'wait' },
   { name: 'insertSendEmailAction', insert: insertSendEmailAction, expectedType: 'send_email' },
 ];
+
+describe('buildAutomationCopy', () => {
+  it('copies the flow with fresh step IDs, preserving connections independently of array order', () => {
+    const email: AutomationSendEmailAction = {
+      id: 'email',
+      type: 'send_email',
+      data: {
+        email_subject: 'Hello',
+        email_lexical: '{"root":{"children":[]}}',
+        email_design_setting_id: 'default-automated-email',
+      },
+      stats: {
+        email_sent_count: 10,
+        email_opened_count: 5,
+        email_clicked_count: 1,
+        opened_rate: 0.5,
+        clicked_rate: 0.1,
+      },
+    };
+    const source = baseDetail(
+      [email, { id: 'wait', type: 'wait', data: { wait_hours: 48 } }],
+      [{ source_action_id: 'wait', target_action_id: 'email' }],
+    );
+    const copy = buildAutomationCopy(source);
+    const [emailId, waitId] = copy.actions.map(({ id }) => id);
+    expect(ObjectId.isValid(emailId)).toBe(true);
+    expect(ObjectId.isValid(waitId)).toBe(true);
+    expect(emailId).not.toBe(waitId);
+    expect(copy).toEqual({
+      name: 'Copy of Welcome',
+      description: source.description,
+      status: 'inactive',
+      trigger_rules: source.trigger_rules,
+      actions: [
+        { id: emailId, type: 'send_email', data: email.data },
+        { id: waitId, type: 'wait', data: { wait_hours: 48 } },
+      ],
+      edges: [{ source_action_id: waitId, target_action_id: emailId }],
+    });
+    expect(source.status).toBe('active');
+    expect(source.actions[0].id).toBe('email');
+  });
+
+  it('keeps long names within the limit without splitting an emoji', () => {
+    const name = 'a'.repeat(182);
+    const copy = buildAutomationCopy({ ...baseDetail([], []), name: name + '🌱' });
+    expect(copy.name).toBe('Copy of ' + name);
+  });
+});
 
 describe('automations api queries', () => {
   it('builds the action links endpoint from the automation and action IDs', async () => {

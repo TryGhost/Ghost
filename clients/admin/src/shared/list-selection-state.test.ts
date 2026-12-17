@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getPostSelectionCount,
-  initialPostSelection,
-  isPostSelected,
-  isSinglePostSelected,
-  postSelectionReducer,
-  type PostSelectionAction,
-  type PostSelectionState,
-} from './post-selection-state';
+  getListSelectionCount,
+  initialListSelection,
+  isRowSelected,
+  isSingleRowSelected,
+  listSelectionReducer,
+  type ListSelectionAction,
+  type ListSelectionState,
+} from './list-selection-state';
 
 /**
  * Selection semantics.
@@ -21,15 +21,35 @@ import {
 const ids = ['a', 'b', 'c', 'd', 'e'];
 
 function run(
-  actions: PostSelectionAction[],
-  from: PostSelectionState = initialPostSelection,
-): PostSelectionState {
-  return actions.reduce(postSelectionReducer, from);
+  actions: ListSelectionAction[],
+  from: ListSelectionState = initialListSelection,
+): ListSelectionState {
+  return actions.reduce(listSelectionReducer, from);
 }
 
-const selected = (state: PostSelectionState) => ids.filter((id) => isPostSelected(state, id));
+const selected = (state: ListSelectionState) => ids.filter((id) => isRowSelected(state, id));
 
-describe('postSelectionReducer', () => {
+describe('listSelectionReducer', () => {
+  it('limits table select-all to loaded rows and toggles them off on repeat', () => {
+    const action: ListSelectionAction = { type: 'selectLoaded', ids: ['a', 'b'] };
+    const state = run([action]);
+    expect(selected(state)).toEqual(['a', 'b']);
+    expect(selected(run([action], state))).toEqual([]);
+  });
+
+  it('only prunes a background action’s original selection', () => {
+    const original = run([{ type: 'selectLoaded', ids: ['a', 'b'] }]);
+    const finish: ListSelectionAction = {
+      type: 'keepOnly',
+      ids: new Set(['b']),
+      startedWith: original.selectedIds,
+    };
+    const pruned = run([finish], original);
+    expect(selected(pruned)).toEqual(['b']);
+    const changed = run([{ type: 'clear' }, { type: 'toggle', id: 'c' }], original);
+    expect(run([finish], changed)).toBe(changed);
+  });
+
   describe('toggle', () => {
     it('selects an unselected row', () => {
       expect(selected(run([{ type: 'toggle', id: 'b' }]))).toEqual(['b']);
@@ -191,15 +211,15 @@ describe('postSelectionReducer', () => {
   });
 });
 
-describe('getPostSelectionCount', () => {
+describe('getListSelectionCount', () => {
   it('counts the selected rows', () => {
-    expect(getPostSelectionCount(run([{ type: 'toggle', id: 'b' }]), 100)).toBe(1);
+    expect(getListSelectionCount(run([{ type: 'toggle', id: 'b' }]), 100)).toBe(1);
   });
 
   // Inverted counts against the server's total, not the rows in memory —
   // Cmd+A on a 2,000-post site reads 2,000, not the 30 that are loaded.
   it('counts everything on the server when inverted', () => {
-    expect(getPostSelectionCount(run([{ type: 'selectAll' }]), 2000)).toBe(2000);
+    expect(getListSelectionCount(run([{ type: 'selectAll' }]), 2000)).toBe(2000);
   });
 
   it('subtracts deselected rows from the total', () => {
@@ -209,7 +229,7 @@ describe('getPostSelectionCount', () => {
       { type: 'toggle', id: 'c' },
     ]);
 
-    expect(getPostSelectionCount(state, 2000)).toBe(1998);
+    expect(getListSelectionCount(state, 2000)).toBe(1998);
   });
 
   // Floored at 1. The total lags behind while pages load, so the
@@ -221,18 +241,18 @@ describe('getPostSelectionCount', () => {
       { type: 'toggle', id: 'b' },
     ]);
 
-    expect(getPostSelectionCount(state, 1)).toBe(1);
+    expect(getListSelectionCount(state, 1)).toBe(1);
   });
 });
 
-describe('isSinglePostSelected', () => {
+describe('isSingleRowSelected', () => {
   it('is true for exactly one row', () => {
-    expect(isSinglePostSelected(run([{ type: 'toggle', id: 'b' }]))).toBe(true);
+    expect(isSingleRowSelected(run([{ type: 'toggle', id: 'b' }]))).toBe(true);
   });
 
   it('is false for two rows', () => {
     expect(
-      isSinglePostSelected(
+      isSingleRowSelected(
         run([
           { type: 'toggle', id: 'b' },
           { type: 'toggle', id: 'c' },
@@ -244,7 +264,7 @@ describe('isSinglePostSelected', () => {
   // One *deselected* row is not one selected row — this decides whether the
   // context menu offers its single-post actions in Phase 7.
   it('is false when inverted, whatever the id count', () => {
-    expect(isSinglePostSelected(run([{ type: 'selectAll' }, { type: 'toggle', id: 'b' }]))).toBe(
+    expect(isSingleRowSelected(run([{ type: 'selectAll' }, { type: 'toggle', id: 'b' }]))).toBe(
       false,
     );
   });

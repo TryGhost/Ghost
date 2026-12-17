@@ -327,11 +327,6 @@
       "count": 1
     }
   },
-  "src/posts/list/hooks/use-post-selection.ts": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/posts/list/posts-list-screen.tsx": {
     "react-hooks/refs": {
       "count": 2

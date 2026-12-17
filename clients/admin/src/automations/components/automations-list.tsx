@@ -1,5 +1,10 @@
 import AutomationStatusBadge from './automation-status-badge';
-import AutomationListActions from './automation-list-actions';
+import { useTableSelection } from '@/shared/use-table-selection';
+import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
+import AutomationListActions, {
+  AutomationBatchDialog,
+  type AutomationBatch,
+} from './automation-list-actions';
 import React from 'react';
 import { useListNow } from '@/shared/list-clock-context';
 import { formatListDate } from '@/shared/list-date';
@@ -72,6 +77,8 @@ interface AutomationsListProps {
   automationsToShow: AutomationsToShow;
   isLoading?: boolean;
   canManage: boolean;
+  availableSlots?: number;
+  onDuplicate?: (rows: AutomationBrowseItem[]) => Promise<Set<string>>;
 }
 
 function LastStarted({ date, timezone }: { date: string; timezone?: string }) {
@@ -131,10 +138,7 @@ function InlineAutomationName({ automation }: { automation: AutomationBrowseItem
   );
 }
 
-const AutomationsListSkeleton: React.FC<{ inline: boolean; canManage: boolean }> = ({
-  inline,
-  canManage,
-}) => {
+const AutomationsListSkeleton: React.FC<{ inline: boolean }> = ({ inline }) => {
   return (
     <Table
       aria-busy="true"
@@ -175,7 +179,6 @@ const AutomationsListSkeleton: React.FC<{ inline: boolean; canManage: boolean }>
             >
               <Skeleton className="ml-auto h-3 w-16 lg:ml-0" />
             </TableCell>
-            {inline && canManage && <TableCell className="hidden w-16 lg:table-cell" />}
           </TableRow>
         ))}
       </TableBody>
@@ -190,11 +193,9 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
   automationsToShow,
   isLoading = false,
   canManage,
+  onDuplicate,
+  availableSlots = 0,
 }) => {
-  if (isLoading) {
-    return <AutomationsListSkeleton canManage={canManage} inline={admin7Design} />;
-  }
-
   const filteredAutomations = automations.filter((automation) => {
     if (automationsToShow === 'all') {
       return true;
@@ -204,7 +205,19 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
       : automation.status !== 'archived';
   });
 
-  if (filteredAutomations.length === 0) {
+  const [batch, setBatch] = React.useState<AutomationBatch | null>(null);
+  const { rememberTrigger, restoreFocus } = useListRowMenuFocus();
+  const selection = useTableSelection(filteredAutomations, {
+    enabled: admin7Design && canManage && !isLoading,
+    scope: automationsToShow,
+    suspended: !!batch,
+  });
+
+  if (isLoading) {
+    return <AutomationsListSkeleton inline={admin7Design} />;
+  }
+
+  if (filteredAutomations.length === 0 && !batch) {
     const { title, description } = EMPTY_COPY[automations.length === 0 ? 'all' : automationsToShow];
 
     return (
@@ -223,7 +236,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
     (automation) => automation.stats !== undefined,
   );
 
-  return (
+  const table = (
     <Table
       aria-label="Automations"
       className={cn(
@@ -251,7 +264,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
             <TableHead className={cn('lg:px-4', admin7Design ? inlineColumn : 'w-28')} scope="col">
               Status
             </TableHead>
-            {canManage && (
+            {canManage && !admin7Design && (
               <TableHead className="w-16" scope="col">
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -284,12 +297,12 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
             },
           };
 
-          return (
+          const renderRow = (actions: React.ReactElement | null) => (
             <TableRow
               key={automation.id}
               className={cn(
                 'grid w-full cursor-pointer items-center gap-x-4 gap-y-3 py-6 hover:bg-table-row-hover max-lg:shade-row-stacked lg:table-row lg:gap-0 lg:p-0',
-                canManage
+                actions
                   ? 'grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]'
                   : 'grid-cols-[repeat(3,minmax(0,1fr))_auto]',
                 admin7Design &&
@@ -300,7 +313,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
               <TableHead
                 className={cn(
                   'static col-span-3 row-start-1 h-auto min-w-0 p-0 text-left text-base font-normal tracking-normal text-foreground lg:table-cell lg:max-w-0 lg:p-4',
-                  admin7Design && (canManage ? 'max-lg:col-span-7' : 'max-lg:col-span-9'),
+                  admin7Design && 'max-lg:col-span-9',
                 )}
                 scope="row"
               >
@@ -352,26 +365,58 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
                   showRunAnalytics ? 'lg:w-28 lg:text-left' : 'lg:w-32',
                   admin7Design && 'max-lg:col-span-3',
                   admin7Design && showRunAnalytics && inlineColumn,
-                  admin7Design && (canManage ? 'max-lg:col-start-8' : 'max-lg:col-start-10'),
+                  admin7Design && 'max-lg:col-start-10',
                 )}
               >
                 <AutomationStatusBadge plain={admin7Design} status={automation.status} />
               </TableCell>
-              {canManage && (
-                <TableCell
-                  className={cn(
-                    'col-start-5 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-16 lg:p-4',
-                    admin7Design && 'max-lg:col-span-2 max-lg:col-start-11',
-                  )}
-                >
-                  <AutomationListActions automation={automation} />
+              {actions && (
+                <TableCell className="col-start-5 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-16 lg:p-4">
+                  {actions}
                 </TableCell>
               )}
             </TableRow>
           );
+
+          const row = selection.forRow(automation.id);
+          const targets = row.selected ? selection.selected : [automation];
+          return canManage ? (
+            <AutomationListActions
+              key={automation.id}
+              admin7Design={admin7Design}
+              automation={automation}
+              selection={row}
+              targets={targets}
+              onBatch={setBatch}
+              onBatchTrigger={rememberTrigger}
+              onDuplicate={
+                onDuplicate && targets.length <= availableSlots
+                  ? () => void onDuplicate(targets).then(selection.finishBackgroundAction)
+                  : undefined
+              }
+            >
+              {renderRow}
+            </AutomationListActions>
+          ) : (
+            renderRow(null)
+          );
         })}
       </TableBody>
     </Table>
+  );
+
+  return (
+    <>
+      {table}
+      {batch && (
+        <AutomationBatchDialog
+          batch={batch}
+          onClose={() => setBatch(null)}
+          onCloseAutoFocus={restoreFocus}
+          onComplete={selection.keepOnly}
+        />
+      )}
+    </>
   );
 };
 

@@ -26,7 +26,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Right-click menu for object-specific actions. Use when commands are secondary to the main surface and need pointer or long-press access.',
+          'Right-click menu for object-specific actions. Use when commands are secondary to the main surface and need pointer or long-press access. Items use the 13px control style. Menus and submenus start at 192px, grow with their labels and shrink when space is limited.',
       },
     },
   },
@@ -53,7 +53,7 @@ export const Default: Story = {
   args: {
     children: [
       <TriggerBox key="trigger" />,
-      <ContextMenuContent key="content" className="w-56">
+      <ContextMenuContent key="content">
         <ContextMenuLabel>Post actions</ContextMenuLabel>
         <ContextMenuSeparator />
         <ContextMenuGroup>
@@ -84,7 +84,7 @@ export const Default: Story = {
             Move to
           </ContextMenuSubTrigger>
           <ContextMenuPortal>
-            <ContextMenuSubContent className="w-44">
+            <ContextMenuSubContent>
               <ContextMenuRadioGroup value="drafts">
                 <ContextMenuRadioItem value="drafts">Drafts</ContextMenuRadioItem>
                 <ContextMenuRadioItem value="archive">Archive</ContextMenuRadioItem>

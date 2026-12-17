@@ -527,10 +527,13 @@ const TagDetail: React.FC = () => {
           {!isCreating && tag && (
             <TagDeleteModal
               key={tag.id}
-              allowLeaveWithUnsavedChanges={bypassNextNavigation}
               displayName={draft?.name ?? tag.name}
               open={showDelete}
               tag={tag}
+              onDeleted={() => {
+                bypassNextNavigation();
+                navigate('/tags');
+              }}
               onOpenChange={setShowDelete}
               onPendingChange={setIsDeleting}
             />
