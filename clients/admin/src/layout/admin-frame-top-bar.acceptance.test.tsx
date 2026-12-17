@@ -68,11 +68,14 @@ describe('Admin 7 frame top bar', () => {
 
     await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/1,000/);
     await expect.element(adminFrameScreen.stat('MRR')).toMatchTextContent(/\$937/);
-    expect(adminFrameScreen.stat('Members').element().querySelector('svg')).toBeNull();
-    expect(adminFrameScreen.stat('MRR').element().querySelector('svg')).toBeNull();
+    // Totals without history still work as links, without an empty chart.
+    adminFrameScreen.stat('Members').element().focus();
+    await userEvent.tab();
+    await expect.element(adminFrameScreen.stat('MRR')).toHaveFocus();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
   });
 
-  it('shows 30-day trends alongside the totals without crowding search on narrow desktops', async () => {
+  it('previews each 30-day trend separately on hover and keyboard focus', async () => {
     await page.viewport(1440, 900);
     onTestFinished(() => page.viewport(1280, 800));
     fakeTags([]);
@@ -104,21 +107,37 @@ describe('Admin 7 frame top bar', () => {
 
     const bar = adminFrameScreen.topBar();
     const search = bar.getByRole('button', { name: /Search/ }).element();
+    const tooltip = page.getByRole('tooltip');
+    await expect(tooltip).toHaveCount(0);
+    for (const label of ['Members', 'MRR'] as const) {
+      expect(adminFrameScreen.stat(label).element().querySelector('svg')).toBeNull();
+    }
     for (const width of [1440, 1024, 820]) {
       await page.viewport(width, 900);
-      for (const label of ['Members', 'MRR'] as const) {
-        const chart = adminFrameScreen
-          .stat(label)
-          .element()
-          .querySelector('svg[aria-hidden="true"]');
-        expect(chart).toBeInTheDocument();
-        expect(chart?.getBoundingClientRect().width).toBe(width >= 1024 ? 48 : 0);
-      }
       expect(search.getBoundingClientRect().right).toBeLessThan(
         adminFrameScreen.stat('Online').element().getBoundingClientRect().left,
       );
       expect(bar.element().scrollWidth).toBeLessThanOrEqual(bar.element().clientWidth);
     }
+
+    for (const label of ['Members', 'MRR'] as const) {
+      const link = adminFrameScreen.stat(label);
+      await link.hover();
+      await expect.element(link).toHaveAccessibleDescription(new RegExp(`${label}.*30 days`, 'i'));
+      await expect(tooltip).toHaveCount(1);
+      const chart = tooltip.element().parentElement?.querySelector('svg') ?? null;
+      await expect.element(chart).toBeVisible();
+    }
+    await userEvent.keyboard('{Escape}');
+    await expect(tooltip).toHaveCount(0);
+
+    adminFrameScreen.stat('Online').element().focus();
+    await userEvent.tab();
+    await expect.element(adminFrameScreen.stat('Members')).toHaveAccessibleDescription(/30 days/i);
+    await userEvent.tab();
+    await expect.element(adminFrameScreen.stat('MRR')).toHaveAccessibleDescription(/30 days/i);
+    await userEvent.tab();
+    await expect(tooltip).toHaveCount(0);
   });
 
   it('leaves MRR out, without asking for it, when paid members are off', async () => {

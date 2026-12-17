@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@tryghost/shade/components';
 import { useOpenGlobalSearch } from '@/global-search/global-search-context';
 import { searchShortcutLabel } from '@/global-search/search-shortcut';
 import {
@@ -145,27 +146,21 @@ function formatMrr({ amount, currency }: FrameMrr): string {
 }
 
 function StatTrend({ values, color }: { values: number[]; color: string }) {
-  if (values.length < 2) {
-    return null;
-  }
-
   const min = Math.min(...values);
   const range = Math.max(...values) - min;
-  const points = values.map((value, index) => {
-    const x = 1 + (index * 46) / (values.length - 1);
-    const y = range === 0 ? 8 : 14 - ((value - min) / range) * 12;
-    return `${x},${y}`;
-  });
+  const points = values
+    .map((value, index) => {
+      const x = 1 + (index * 158) / (values.length - 1);
+      const y = range === 0 ? 26 : 48 - ((value - min) / range) * 44;
+      return `${x},${y}`;
+    })
+    .join(' ');
 
   return (
-    <svg
-      aria-hidden="true"
-      className="ml-1 hidden h-4 w-12 shrink-0 lg:block"
-      fill="none"
-      viewBox="0 0 48 16"
-    >
+    <svg aria-hidden="true" className="block w-40" fill="none" viewBox="0 0 160 52">
+      <polygon fill={color} fillOpacity={0.1} points={`1,52 ${points} 159,52`} />
       <polyline
-        points={points.join(' ')}
+        points={points}
         stroke={color}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -188,12 +183,31 @@ function Stat({
   color: string;
   children: React.ReactNode;
 }) {
-  return (
+  const link = (
     <Link className={cn('group flex h-full items-center gap-1', LABEL)} to={to}>
       <span className={cn('transition-colors group-hover:text-white', MUTED)}>{label}</span>
       <span className="text-white">{children}</span>
-      <StatTrend color={color} values={trend} />
     </Link>
+  );
+
+  if (trend.length < 2) {
+    return link;
+  }
+
+  const change = trend[trend.length - 1] - trend[0];
+  const direction = change > 0 ? 'increased' : change < 0 ? 'decreased' : 'had no net change';
+  return (
+    <Tooltip delayDuration={250} disableHoverableContent>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent
+        aria-label={`${label} ${direction} over the last 30 days`}
+        className="p-3"
+        collisionPadding={8}
+        side="bottom"
+      >
+        <StatTrend color={color} values={trend} />
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
