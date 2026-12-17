@@ -3,8 +3,8 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const DatabaseInfo = require('@tryghost/database-info');
 const {
-  createDatabaseAutomationsRepository2,
-} = require('../services/automations/database-automations-repository-2');
+  createDatabaseAutomationsRepository,
+} = require('../services/automations/database-automations-repository');
 
 const messages = {
   labelNotFound: 'Label not found.',
@@ -150,7 +150,7 @@ const Label = ghostBookshelf.Model.extend(
       });
       options.withRelated = ['members'];
 
-      const automations = createDatabaseAutomationsRepository2({ knex: ghostBookshelf.knex });
+      const automations = createDatabaseAutomationsRepository({ knex: ghostBookshelf.knex });
       const destroyLabel = async (transacting) => {
         // Prevent an automation from being published while its trigger label is being deleted.
         // Take the shared lock before touching labels or members.

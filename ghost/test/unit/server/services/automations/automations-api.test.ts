@@ -5,32 +5,32 @@ import assert from 'node:assert/strict';
 import { noop } from 'lodash';
 import { onTestFinished } from 'vitest';
 import { replaceAutomationGraph } from '../../../../../core/server/services/automations/automation-graph';
-import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
+import { createAutomationsApi } from '../../../../../core/server/services/automations/create-automations-api';
 import { edit } from '../../../../../core/server/services/automations/automations-api';
 import type { AutomationRunHistory } from '../../../../../core/server/services/automations/automations-types';
 import type {
   ActionRevisionToInsert,
   AutomationRow,
-  AutomationsRepository2,
+  AutomationsRepository,
   AutomatedEmailRecipientTrackingData,
   RecordedRunStep,
   RunStepToInsert,
   RunToInsert,
-} from '../../../../../core/server/services/automations/automations-repository-2';
+} from '../../../../../core/server/services/automations/automations-repository';
 import { StartAutomationsPollEvent } from '../../../../../core/server/services/automations/events/start-automations-poll-event';
 import type { AddAutomationData } from '../../../../../core/server/services/automations/automations-schemas';
 import {
-  createTestAutomationsRepository2,
+  createTestAutomationsRepository,
   fakeConnection,
   type TestAutomationsRepositoryConnection,
-} from './test-automations-repository-2';
+} from './test-automations-repository';
 import { alphabeticalDescribe } from '../../../../utils/alphabetical-describe';
 import {
   EMPTY_EMAIL_LEXICAL,
   NON_EMPTY_EMAIL_LEXICAL,
 } from '../../../../utils/automations-fixtures';
 
-type Repository = AutomationsRepository2<TestAutomationsRepositoryConnection>;
+type Repository = AutomationsRepository<TestAutomationsRepositoryConnection>;
 
 describe('automations API', function () {
   describe('graph replacement', function () {
@@ -63,7 +63,7 @@ describe('automations API', function () {
         message: /already exists with a different type/,
       },
     ])('rejects a conflict on $property', async function ({ undeleted, property, message }) {
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         loadUndeletedActions: () => undeleted,
         loadExistingActionIds: () => [id],
         loadLatestActionRevisions: () => [],
@@ -79,7 +79,7 @@ describe('automations API', function () {
     });
 
     it('fails when an email requests the missing default design', async function () {
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         loadUndeletedActions: () => [],
         findEmailDesignSettingIdBySlug: () => null,
       });
@@ -96,7 +96,7 @@ describe('automations API', function () {
     it('preserves an explicit email design ID without resolving the default', async function () {
       const explicitDesignId = ObjectId().toHexString();
       const inserted: ActionRevisionToInsert[] = [];
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         loadUndeletedActions: () => [],
         loadExistingActionIds: () => [],
         loadLatestActionRevisions: () => [],
@@ -126,7 +126,7 @@ describe('automations API', function () {
       });
       vi.setSystemTime(new Date('2026-10-14T03:04:05.987Z'));
       const inserted: ActionRevisionToInsert[] = [];
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         loadUndeletedActions: () => [{ id, type: wait.type }],
         loadExistingActionIds: () => [id],
         loadLatestActionRevisions: () => [
@@ -170,10 +170,10 @@ describe('automations API', function () {
   });
   const createApi = (
     overrides: Partial<
-      Parameters<typeof createAutomationsApi2<TestAutomationsRepositoryConnection>>[0]
+      Parameters<typeof createAutomationsApi<TestAutomationsRepositoryConnection>>[0]
     > = {},
   ) =>
-    createAutomationsApi2({
+    createAutomationsApi({
       domainEvents: createTestDomainEvents(),
       enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,
@@ -189,7 +189,7 @@ describe('automations API', function () {
         formatEmailLexical: (lexical) => lexical,
       },
       labs: createFakeLabs(true),
-      repository: createTestAutomationsRepository2(),
+      repository: createTestAutomationsRepository(),
       urlUtils: {
         transformReadyToAbsolute: () => {
           throw new Error('transformReadyToAbsolute should not be called');
@@ -207,7 +207,7 @@ describe('automations API', function () {
       'handles an active step when the update returns %s',
       async function (updated) {
         const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
-        const repository = createTestAutomationsRepository2({
+        const repository = createTestAutomationsRepository({
           isAutomationActiveForRunStep: (_, id) => id === step.id,
           updateLockedRunStep,
         });
@@ -230,7 +230,7 @@ describe('automations API', function () {
 
     it('ends the step if the automation is inactive', async function () {
       const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => true);
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         isAutomationActiveForRunStep: () => false,
         updateLockedRunStep,
       });
@@ -285,7 +285,7 @@ describe('automations API', function () {
     };
 
     it('rejects invalid graphs and email content before opening a transaction', async function () {
-      const repository = createTestAutomationsRepository2();
+      const repository = createTestAutomationsRepository();
       const withTransaction = vi.spyOn(repository, 'withTransaction');
       const api = createApi({ repository });
       const invalidPayloads: AddAutomationData[] = [
@@ -341,7 +341,7 @@ describe('automations API', function () {
         { url: 'https://example.com/alpha', clicked_count: 0 },
       ]);
       const api = createApi({
-        repository: createTestAutomationsRepository2({ automationHasAction, getActionLinks }),
+        repository: createTestAutomationsRepository({ automationHasAction, getActionLinks }),
         urlUtils,
       });
 
@@ -354,7 +354,7 @@ describe('automations API', function () {
 
     it('returns an empty list for an action without links', async function () {
       const api = createApi({
-        repository: createTestAutomationsRepository2({
+        repository: createTestAutomationsRepository({
           automationHasAction,
           getActionLinks: () => [],
         }),
@@ -365,7 +365,7 @@ describe('automations API', function () {
 
     it('rejects an action the automation does not have before reading links', async function () {
       const api = createApi({
-        repository: createTestAutomationsRepository2({ automationHasAction }),
+        repository: createTestAutomationsRepository({ automationHasAction }),
       });
 
       await expect(
@@ -385,7 +385,7 @@ describe('automations API', function () {
     });
 
     it('reports a missing automation before loading the Tinybird client', async function () {
-      const repository = createTestAutomationsRepository2({ automationExists: () => false });
+      const repository = createTestAutomationsRepository({ automationExists: () => false });
       await expect(createApi({ repository }).browseRuns('unknown')).rejects.toBeInstanceOf(
         errors.NotFoundError,
       );
@@ -398,7 +398,7 @@ describe('automations API', function () {
         status: 'completed',
         failed: false,
       };
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         automationExists: () => true,
         getRunMembers: () => new Map(),
       });
@@ -508,7 +508,7 @@ describe('automations API', function () {
 
     it('rejects an invalid graph before checking whether the automation exists', async function () {
       const api = createApi({
-        repository: createTestAutomationsRepository2({
+        repository: createTestAutomationsRepository({
           lockAutomationChanges: () => {},
           loadAutomation: () => null,
         }),
@@ -529,7 +529,7 @@ describe('automations API', function () {
 
   alphabeticalDescribe('fetchAndLockSteps', function () {
     it('handles a completely empty queue', async function () {
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         findReadyStepIds: () => [],
         findNextPendingReadyAt: () => null,
       });
@@ -543,7 +543,7 @@ describe('automations API', function () {
 
     it('handles a queue with nothing ready yet', async function () {
       const nextStepReadyAt = new Date();
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         findReadyStepIds: () => [],
         findNextPendingReadyAt: () => nextStepReadyAt,
       });
@@ -556,7 +556,7 @@ describe('automations API', function () {
     });
 
     it('passes appropriate arguments when finding ready steps', async function () {
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         findReadyStepIds: (_trx, options) => {
           assert.equal(options.limit, 100);
           assert(options.now instanceof Date);
@@ -572,7 +572,7 @@ describe('automations API', function () {
 
     it('handles a total failure to lock any steps', async function () {
       const nextStepReadyAt = new Date();
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         findReadyStepIds: () => ['first', 'second'],
         lockReadySteps: noop,
         loadLockedSteps: () => [],
@@ -595,7 +595,7 @@ describe('automations API', function () {
         direction: null,
         label_id: null,
       } as const;
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         findReadyStepIds: () => ['1', '2', '3', '4'],
         lockReadySteps: noop,
         loadLockedSteps: (_trx, ids, locked_by) =>
@@ -642,7 +642,7 @@ describe('automations API', function () {
     it('uses the same time and stale lock cutoff for selection and locking', async function () {
       let selection: Parameters<Repository['findReadyStepIds']>[1] | undefined;
       let lock: Parameters<Repository['lockReadySteps']>[1] | undefined;
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         findReadyStepIds: (_trx, options) => {
           selection = options;
           return ['first'];
@@ -669,7 +669,7 @@ describe('automations API', function () {
         const candidateIds = ['first', 'second'];
         const readyAt = new Date('2026-01-01T00:00:00Z');
         let lockId: string;
-        const repository = createTestAutomationsRepository2({
+        const repository = createTestAutomationsRepository({
           findReadyStepIds: () => candidateIds,
           lockReadySteps: (_trx, options) => {
             assert.deepEqual(options.candidateIds, candidateIds);
@@ -720,13 +720,13 @@ describe('automations API', function () {
     };
 
     it('stops if the step is no longer locked by this runner', async function () {
-      const repository = createTestAutomationsRepository2({ updateLockedRunStep: () => false });
+      const repository = createTestAutomationsRepository({ updateLockedRunStep: () => false });
 
       assert.equal(await createApi({ repository }).finishStepAndEnqueueNext(step), null);
     });
 
     it('finishes without enqueueing when there is no next action', async function () {
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         findNextActionRevision: () => null,
         updateLockedRunStep: (_connection, locked, changes) => {
           assert.deepEqual(locked, step);
@@ -746,7 +746,7 @@ describe('automations API', function () {
       'enqueues %o with multiplier %s',
       async function (action, fakeWaitHoursMultiplier, delay) {
         const inserted: RunStepToInsert[] = [];
-        const repository = createTestAutomationsRepository2({
+        const repository = createTestAutomationsRepository({
           updateLockedRunStep: () => true,
           findNextActionRevision: () => ({
             ...action,
@@ -777,7 +777,7 @@ describe('automations API', function () {
     it('returns automation IDs from the repository', async function () {
       const memberId = ObjectId().toHexString();
       const automationIds = [ObjectId().toHexString(), ObjectId().toHexString()];
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         getMemberEnrollments: (_connection, requestedMemberId) => {
           assert.equal(requestedMemberId, memberId);
           return automationIds;
@@ -791,7 +791,7 @@ describe('automations API', function () {
 
   alphabeticalDescribe('getNumberOfAutomations', function () {
     it('returns the number of automations', async function () {
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         getNumberOfAutomations: () => 123,
       });
       const api = createApi({ repository });
@@ -803,7 +803,7 @@ describe('automations API', function () {
   alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
     it('looks up the requested label', async function () {
       const hasActiveLabelAddedTrigger = vi.fn().mockResolvedValue(true);
-      const repository = createTestAutomationsRepository2({ hasActiveLabelAddedTrigger });
+      const repository = createTestAutomationsRepository({ hasActiveLabelAddedTrigger });
       const api = createApi({ repository });
       expect(await api.hasActiveLabelAddedTrigger('label')).toBe(true);
       expect(hasActiveLabelAddedTrigger).toHaveBeenCalledExactlyOnceWith(
@@ -830,7 +830,7 @@ describe('automations API', function () {
       'finishes the locked step with its status and returns %s when the repository does',
       async function (updated) {
         const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
-        const repository = createTestAutomationsRepository2({ updateLockedRunStep });
+        const repository = createTestAutomationsRepository({ updateLockedRunStep });
 
         await expect(
           createApi({ repository }).markStepTerminal(step, 'member unsubscribed'),
@@ -852,7 +852,7 @@ describe('automations API', function () {
   alphabeticalDescribe('notify', function () {
     type FirstAction = Awaited<ReturnType<Repository['findFirstActionRevisions']>>[number];
 
-    let repository: ReturnType<typeof createTestAutomationsRepository2>;
+    let repository: ReturnType<typeof createTestAutomationsRepository>;
     let domainEvents: { dispatch: ReturnType<typeof vi.fn<(event: unknown) => unknown>> };
     let event: Extract<
       Parameters<ReturnType<typeof createApi>['notify']>[0],
@@ -889,7 +889,7 @@ describe('automations API', function () {
         memberTierIds: [],
       };
 
-      repository = createTestAutomationsRepository2({
+      repository = createTestAutomationsRepository({
         fetchAndLockMembers: () => [{ id: event.memberId, email: 'stored@example.com' }],
         findAutomationMemberEnrollments: (_connection, automationIds, memberIds) =>
           runs.filter(
@@ -1409,7 +1409,7 @@ describe('automations API', function () {
     };
 
     it('rejects a missing automation with a 404', async function () {
-      const repository = createTestAutomationsRepository2({ loadAutomation: () => null });
+      const repository = createTestAutomationsRepository({ loadAutomation: () => null });
       const api = createApi({ repository });
 
       await expect(api.read(ObjectId().toHexString())).rejects.toMatchObject({
@@ -1424,7 +1424,7 @@ describe('automations API', function () {
       async function (hasCounts) {
         const storedLexical = '{"url":"__GHOST_URL__/archive/"}';
         const absoluteLexical = '{"url":"https://site.example/archive/"}';
-        const repository = createTestAutomationsRepository2({
+        const repository = createTestAutomationsRepository({
           loadAutomation: (_, id) => (id === row.id ? row : null),
           loadCurrentActions: () => [
             { id: 'wait-id', type: 'wait', wait_hours: 7 },
@@ -1500,7 +1500,7 @@ describe('automations API', function () {
     );
 
     it('rejects an automation without trigger rules', async function () {
-      const repository = createTestAutomationsRepository2({
+      const repository = createTestAutomationsRepository({
         loadAutomation: () => row,
         loadCurrentActions: () => [],
         loadActionEmailCounts: () => new Map(),
@@ -1528,7 +1528,7 @@ describe('automations API', function () {
     const createStatsApi = (rows: unknown) => {
       const fetch = vi.fn(async () => rows);
       const api = createApi({
-        repository: createTestAutomationsRepository2({ automationExists: () => true }),
+        repository: createTestAutomationsRepository({ automationExists: () => true }),
         getTinybirdClient: () => ({ fetch }),
       });
       return { api, fetch };
@@ -1536,7 +1536,7 @@ describe('automations API', function () {
 
     it('rejects a missing automation before reading options or Tinybird', async function () {
       const api = createApi({
-        repository: createTestAutomationsRepository2({ automationExists: () => false }),
+        repository: createTestAutomationsRepository({ automationExists: () => false }),
       });
 
       await expect(
@@ -1546,7 +1546,7 @@ describe('automations API', function () {
 
     it('fails when Tinybird is unavailable', async function () {
       const api = createApi({
-        repository: createTestAutomationsRepository2({ automationExists: () => true }),
+        repository: createTestAutomationsRepository({ automationExists: () => true }),
         getTinybirdClient: () => null,
       });
 
@@ -1671,7 +1671,7 @@ describe('automations API', function () {
         }
       };
       const api = createApi({
-        repository: createTestAutomationsRepository2({
+        repository: createTestAutomationsRepository({
           automationExists: (_, id) => id === automationId,
           findRunWithMember,
           loadRecordedRunSteps,
@@ -1818,14 +1818,14 @@ describe('automations API', function () {
       trackOpens: false,
     };
 
-    let repository: ReturnType<typeof createTestAutomationsRepository2>;
+    let repository: ReturnType<typeof createTestAutomationsRepository>;
     let calls: string[];
 
     beforeEach(function () {
       vi.useFakeTimers();
       vi.setSystemTime(now);
       calls = [];
-      repository = createTestAutomationsRepository2({
+      repository = createTestAutomationsRepository({
         incrementEmailSentCount: vi.fn<Repository['incrementEmailSentCount']>(() => {
           calls.push('incrementEmailSentCount');
         }),
@@ -1834,7 +1834,7 @@ describe('automations API', function () {
         }),
         withTransaction: async (fn) => {
           calls.push('begin');
-          const result = await createTestAutomationsRepository2().withTransaction(fn);
+          const result = await createTestAutomationsRepository().withTransaction(fn);
           calls.push('commit');
           return result;
         },
@@ -1932,10 +1932,10 @@ describe('automations API', function () {
       memberId: 'member-id',
       clickedAt: new Date('2026-01-02T03:04:05Z'),
     };
-    let repository: ReturnType<typeof createTestAutomationsRepository2>;
+    let repository: ReturnType<typeof createTestAutomationsRepository>;
 
     beforeEach(function () {
-      repository = createTestAutomationsRepository2({
+      repository = createTestAutomationsRepository({
         lockActionRevisions: noop,
         findEmailRecipientForClick: () => ({ id: 'recipient-id', clicked_at: null }),
         setEmailRecipientClickedAt: vi.fn().mockReturnValue(true),
@@ -2022,11 +2022,11 @@ describe('automations API', function () {
     const deliveredAt = new Date('2026-01-01T00:00:00Z');
     const openedAt = new Date('2026-01-02T00:00:00Z');
 
-    let repository: ReturnType<typeof createTestAutomationsRepository2>;
+    let repository: ReturnType<typeof createTestAutomationsRepository>;
     let api: ReturnType<typeof createApi>;
 
     beforeEach(function () {
-      repository = createTestAutomationsRepository2({
+      repository = createTestAutomationsRepository({
         incrementEmailOpenedCount: vi.fn<Repository['incrementEmailOpenedCount']>(),
         lockActionRevisions: vi.fn<Repository['lockActionRevisions']>(),
         lockNotYetOpenedEmailRecipients: vi.fn<Repository['lockNotYetOpenedEmailRecipients']>(

@@ -166,10 +166,8 @@ type NextActionRevisionRow = {
  *
  * Implementations of this interface should have limited logic. Each should
  * roughly correspond to one database query. Logic should live in callers.
- *
- * NOTE: `AutomationsRepository2` will soon subsume `AutomationsRepository`. See NY-1704.
  */
-export type AutomationsRepository2<Connection> = {
+export type AutomationsRepository<Connection> = {
   automationExists: (connection: Connection, automationId: string) => Promisable<boolean>;
 
   automationHasAction: (

@@ -94,10 +94,10 @@ async function loadRuntime() {
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
   const knex: Knex = db.knex;
   const { poll } = await import('../../ghost/core/server/services/automations/poll.ts');
-  const { createAutomationsApi2 } =
-    await import('../../ghost/core/server/services/automations/automations-api-2.ts');
-  const { createDatabaseAutomationsRepository2 } =
-    await import('../../ghost/core/server/services/automations/database-automations-repository-2.ts');
+  const { createAutomationsApi } =
+    await import('../../ghost/core/server/services/automations/create-automations-api.ts');
+  const { createDatabaseAutomationsRepository } =
+    await import('../../ghost/core/server/services/automations/database-automations-repository.ts');
   const { toDatabaseDate } = await import('../../framework/support/src/database/date.ts');
   const require = createRequire(import.meta.url);
   const welcomeEmailsModule = require('../../ghost/core/server/services/member-welcome-emails') as {
@@ -105,7 +105,7 @@ async function loadRuntime() {
     service: Parameters<typeof poll>[0]['memberWelcomeEmailService'];
   };
   const welcomeEmails = welcomeEmailsModule.default ?? welcomeEmailsModule;
-  const automationsApi = createAutomationsApi2({
+  const automationsApi = createAutomationsApi({
     domainEvents: { dispatch: () => {} },
     enforceActivationLimit: async () => {},
     fakeWaitHoursMultiplier: 1,
@@ -119,7 +119,7 @@ async function loadRuntime() {
       formatEmailLexical: (lexical) => lexical,
     },
     labs: { isSet: () => true },
-    repository: createDatabaseAutomationsRepository2({ knex }),
+    repository: createDatabaseAutomationsRepository({ knex }),
     urlUtils: {
       transformReadyToAbsolute: () => {
         throw new Error('The drain benchmark does not browse action links.');

@@ -243,7 +243,7 @@ services:
           - core/server/services/automations/index.ts
           - core/server/services/automations/service.ts
           - core/server/services/automations/automations-api.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/services/automations/poll.ts
           - core/server/services/automations/welcome-email-automation-poll.ts
           - core/server/services/members/members-api/members-api.js
@@ -276,13 +276,13 @@ services:
           - core/server/services/automations/index.ts
           - core/server/services/automations/service.ts
           - core/server/services/automations/automations-api.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/api/endpoints/automations.ts
         tests:
-          - test/unit/server/services/automations/automations-api-2.test.ts
+          - test/unit/server/services/automations/automations-api.test.ts
           - test/unit/server/services/automations/service.test.ts
           - test/e2e-api/admin/automations.test.ts
-          - test/integration/services/automations/database-automations-repository-2.test.ts
+          - test/integration/services/automations/database-automations-repository.test.ts
       construction:
         summary: >-
           Loading the root constructs AutomationsService and imports the separately cached API,
@@ -300,7 +300,7 @@ services:
           - core/server/services/automations/index.ts
           - core/server/services/automations/service.ts
           - core/server/services/automations/automations-api.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/services/member-welcome-emails/index.ts
           - core/server/lib/request-external.js
         tests:
@@ -353,7 +353,7 @@ services:
           - core/boot.js
           - core/server/services/automations/service.ts
           - core/server/services/automations/automations-api.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/services/members/members-api/repositories/member-repository.js
         tests:
           - test/unit/boot/init-services.test.ts
@@ -375,14 +375,14 @@ services:
           claims and automatic wakeup solely for a fresh lock's expiry remain unpinned.
         sources:
           - core/server/services/automations/service.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/services/automations/welcome-email-automation-poll.ts
           - core/server/services/automations/constants.ts
           - core/server/services/automations/stale-lock-cutoff.ts
         tests:
           - test/unit/server/services/automations/service.test.ts
           - test/unit/server/services/automations/automations-sqlite.test.ts
-          - test/integration/services/automations/database-automations-repository-2.test.ts
+          - test/integration/services/automations/database-automations-repository.test.ts
       configuration:
         summary: >-
           API import captures the parsed positive integer fake wait multiplier, otherwise wait
@@ -403,7 +403,7 @@ services:
           - core/server/services/automations/service.ts
           - core/server/services/automations/scheduler-poll-time.ts
           - core/server/services/automations/poll.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/services/member-welcome-emails/index.ts
           - core/server/services/stats/utils/tinybird.ts
           - core/server/lib/request-external.js
@@ -464,7 +464,7 @@ services:
           - ../framework/support/src/async/one-at-a-time.ts
           - core/server/services/automations/poll.ts
           - core/server/services/automations/welcome-email-automation-poll.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/services/automations/automations-api.ts
           - core/server/services/automations/tinybird-automation-stats.ts
         tests:
@@ -2686,7 +2686,7 @@ services:
           - core/server/services/link-tracking/index.js
           - core/server/services/link-tracking/link-click-tracking-service.js
           - core/server/services/automations/automations-api.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/lib/request-external.js
           - core/server/lib/email-rendering/automated-email-renderer.ts
           - core/boot.js
@@ -2776,7 +2776,7 @@ services:
           - core/server/services/email-service/email-service.js
           - core/server/services/email-service/batch-sending-service.js
           - core/server/services/automations/poll.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
         tests:
           - test/unit/server/services/link-tracking/link-click-repository.test.js
           - test/unit/server/services/link-tracking/link-click-tracking-service.test.js
@@ -2802,7 +2802,7 @@ services:
           - core/server/services/link-tracking/post-link-repository.js
           - core/server/services/link-redirection/link-redirect-repository.js
           - core/server/services/automations/automations-api.ts
-          - core/server/services/automations/database-automations-repository-2.ts
+          - core/server/services/automations/database-automations-repository.ts
           - core/server/lib/request-external.js
           - core/server/services/members-events/last-seen-at-updater.js
           - core/server/ghost-server.ts

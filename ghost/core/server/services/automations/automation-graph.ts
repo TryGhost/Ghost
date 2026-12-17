@@ -5,16 +5,16 @@ import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 import type {
   ActionRevisionToInsert,
   ActionToInsert,
-  AutomationsRepository2,
+  AutomationsRepository,
   LatestActionRevisionRow,
-} from './automations-repository-2';
+} from './automations-repository';
 import type { AddAutomationData } from './automations-schemas';
 
 type Graph = Pick<AddAutomationData, 'actions' | 'edges'>;
 type Action = Graph['actions'][number];
 
 export async function replaceAutomationGraph<Connection>(
-  repository: AutomationsRepository2<Connection>,
+  repository: AutomationsRepository<Connection>,
   {
     defaultEmailDesignSlug,
     formatEmailLexical,

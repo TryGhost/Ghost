@@ -1,5 +1,5 @@
-import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
-import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
+import { createAutomationsApi } from '../../../../core/server/services/automations/create-automations-api';
+import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { decodeRunCursor } from '../../../../core/server/services/automations/automation-run-cursor';
 import assert from 'node:assert/strict';
 import createKnex, { type Knex } from 'knex';
@@ -32,7 +32,7 @@ const row = (n: number): AutomationRunRow => ({
 
 describe('Bounded search traversal with SQLite', () => {
   let db: Knex;
-  let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+  let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
   let nowSpy: MockInstance<typeof performance.now>;
   beforeEach(async () => {
     nowSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
@@ -41,7 +41,7 @@ describe('Bounded search traversal with SQLite', () => {
       connection: { filename: ':memory:' },
       useNullAsDefault: true,
     });
-    repository = createDatabaseAutomationsRepository2({ knex: db });
+    repository = createDatabaseAutomationsRepository({ knex: db });
     await db.schema.createTable('automations', (t) => {
       t.string('id').primary();
     });
@@ -66,7 +66,7 @@ describe('Bounded search traversal with SQLite', () => {
     tinybird: TinybirdClient,
     options: { direction?: 'asc' | 'desc'; search?: string; cursor?: string } = {},
   ) {
-    const api = createAutomationsApi2({
+    const api = createAutomationsApi({
       domainEvents: { dispatch: () => {} },
       enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,

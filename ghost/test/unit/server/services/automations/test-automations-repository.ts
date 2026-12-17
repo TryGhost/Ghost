@@ -1,4 +1,4 @@
-import type { AutomationsRepository2 } from '../../../../../core/server/services/automations/automations-repository-2';
+import type { AutomationsRepository } from '../../../../../core/server/services/automations/automations-repository';
 
 export const fakeConnection = Symbol();
 export type TestAutomationsRepositoryConnection = typeof fakeConnection;
@@ -13,8 +13,8 @@ const errorIfCalled = <T extends PropertyKey>(keys: ReadonlyArray<T>): Record<T,
   return result;
 };
 
-export const createTestAutomationsRepository2 = (
-  overrides: Partial<AutomationsRepository2<TestAutomationsRepositoryConnection>> = {},
+export const createTestAutomationsRepository = (
+  overrides: Partial<AutomationsRepository<TestAutomationsRepositoryConnection>> = {},
 ) => {
   return {
     withConnection: (fn) => fn(fakeConnection),
@@ -88,5 +88,5 @@ export const createTestAutomationsRepository2 = (
       'updateLockedRunStep',
     ]),
     ...overrides,
-  } satisfies AutomationsRepository2<TestAutomationsRepositoryConnection>;
+  } satisfies AutomationsRepository<TestAutomationsRepositoryConnection>;
 };

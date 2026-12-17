@@ -7,7 +7,7 @@ import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
 import type { AutomationRunMember } from './automations-types';
-import type { AutomationsRepository2 } from './automations-repository-2';
+import type { AutomationsRepository } from './automations-repository';
 import {
   actionEmailCountsRowSchema,
   actionIdentityRowSchema,
@@ -159,7 +159,7 @@ const applyMembershipStartedFilters = (
     memberStatus,
     memberTierIds,
   }: Extract<
-    Parameters<AutomationsRepository2<Connection>['findFirstActionRevisions']>[1],
+    Parameters<AutomationsRepository<Connection>['findFirstActionRevisions']>[1],
     { eventName: 'membership_started' }
   >,
 ): void => {
@@ -203,7 +203,7 @@ const applyPaidSubscriptionChangedFilters = (
     memberTierIds,
     previousMemberTierIds,
   }: Extract<
-    Parameters<AutomationsRepository2<Connection>['findFirstActionRevisions']>[1],
+    Parameters<AutomationsRepository<Connection>['findFirstActionRevisions']>[1],
     { eventName: 'paid_subscription_changed' }
   >,
 ): void => {
@@ -269,7 +269,7 @@ const applyLabelAddedFilters = (
   {
     labelId,
   }: Extract<
-    Parameters<AutomationsRepository2<Connection>['findFirstActionRevisions']>[1],
+    Parameters<AutomationsRepository<Connection>['findFirstActionRevisions']>[1],
     { eventName: 'label_added' }
   >,
 ): void => {
@@ -282,12 +282,10 @@ const applyLabelAddedFilters = (
 };
 
 /**
- * Create a database-backed automations repository. See `AutomationsRepository2`
+ * Create a database-backed automations repository. See `AutomationsRepository`
  * for details on what should (and should not) be in here.
- *
- * NOTE: `createDatabaseAutomationsRepository2` will soon subsume `createDatabaseAutomationsRepository`. See NY-1704.
  */
-export const createDatabaseAutomationsRepository2 = ({
+export const createDatabaseAutomationsRepository = ({
   knex,
 }: Readonly<{
   knex: Knex;
@@ -1233,5 +1231,5 @@ export const createDatabaseAutomationsRepository2 = ({
     withConnection: (fn) => fn(knex),
 
     withTransaction: (fn) => knex.transaction(async (txn) => await fn(txn)),
-  } satisfies AutomationsRepository2<Connection>;
+  } satisfies AutomationsRepository<Connection>;
 };

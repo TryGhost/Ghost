@@ -14,12 +14,10 @@ The poller claims ready steps, checks current member eligibility, and executes t
 
 ## Responsibilities
 
-- **API:** [Application operations](automations-api.ts), used by Admin endpoints, member code, analytics, and the poller. Owns enrollment, editing, tracking, and atomic step transitions.
+- **API:** [Application operations](automations-api.ts), used by Admin endpoints, member code, analytics, and the poller. The [API factory](create-automations-api.ts) owns enrollment, editing, tracking, and atomic step transitions.
 - **Service:** [Process-lifetime coordination](service.ts), including event subscriptions, timers, and scheduler callbacks.
 - **Poller:** [Step execution](poll.ts), including eligibility checks, email sending, retries, and deciding when to poll again.
-- **Repository:** Database reads, locks, and mutations behind an explicit data-access interface.
-
-The API and repository are being refactored. The [`-2` API](automations-api-2.ts), [repository contract](automations-repository-2.ts), and [Knex implementation](database-automations-repository-2.ts) define the target pattern; the older files still contain operations awaiting migration.
+- **Repository:** The [Knex implementation](database-automations-repository.ts) performs reads, locks, and mutations behind the [repository contract](automations-repository.ts).
 
 ## Statistics and history
 
@@ -29,4 +27,4 @@ Performance statistics require Tinybird configuration. When statistics are unava
 
 ## Working on automations
 
-[AGENTS.md](AGENTS.md) contains implementation boundaries, migration guidance, and behavior-preservation rules. Follow the repository's [testing guide](../../../../../docs/contributing/testing.md) for commands and setup; the [Admin API tests](../../../../test/e2e-api/admin/automations.test.ts) cover automation reads and edits.
+[AGENTS.md](AGENTS.md) contains implementation boundaries and behavior-preservation rules. Follow the repository's [testing guide](../../../../../docs/contributing/testing.md) for commands and setup; the [Admin API tests](../../../../test/e2e-api/admin/automations.test.ts) cover automation reads and edits.

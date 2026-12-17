@@ -1,7 +1,7 @@
 import type {
   AutomatedEmailRecipientTrackingData,
   AutomatedEmailRecipientWithMailgunId,
-} from '../automations/automations-repository-2';
+} from '../automations/automations-repository';
 import { normalizeMailgunMessageId } from '../../lib/mailgun/mailgun-message-id';
 import type * as automationsApi from '../automations/automations-api';
 import type { BatchEventProcessor } from './batch-event-processor';
