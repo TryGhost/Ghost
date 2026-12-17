@@ -14,9 +14,6 @@ Guidance for coding agents working on this package.
 - **Run ESLint**: `pnpm lint`
 - **Fix linting issues**: `pnpm lint --fix`
 
-### Development
-- **Note**: There is no dev script currently implemented (placeholder exists)
-
 ## High-Level Architecture
 
 The limit-service is a centralized limit enforcement system for Ghost that follows clean architecture principles:
