@@ -893,6 +893,7 @@ pnpmfileChecksum: sha256-AwKRiqAiiyw7mhu7r5HOhmmr0OlIegIp2REd/wgTGuM=
 
 patchedDependencies:
   '@elastic/elasticsearch@8.19.2': 725142a9606e50dff3ed4c17fb9256d5457c7c75ce262898b87ef0ffff14dcc2
+  '@tryghost/bookshelf-pagination@2.4.17': 1e6dfd07c106d039cad25aa0496a2525049bcb1d491ef217a3690a7c55d61125
   aria-hidden@1.2.6: 8a2e148001c763e9eb7fd3ad21da0f290fd50e099f6a3d6abe6c2ec9a14b3bb8
   juice@11.1.1: 9b56fcd925d7de8dd73a700a918dcb387ef39410581a11d9ac683b3eed9790d0
   lexical@0.13.1: 783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c
@@ -20128,7 +20129,7 @@ snapshots:
     dependencies:
       lodash: 4.18.1
 
-  '@tryghost/bookshelf-pagination@2.4.17':
+  '@tryghost/bookshelf-pagination@2.4.17(patch_hash=1e6dfd07c106d039cad25aa0496a2525049bcb1d491ef217a3690a7c55d61125)':
     dependencies:
       '@tryghost/errors': 3.4.8
       '@tryghost/tpl': 2.3.22
@@ -20143,7 +20144,7 @@ snapshots:
       '@tryghost/bookshelf-has-posts': 2.4.23(supports-color@10.2.2)
       '@tryghost/bookshelf-include-count': 2.3.23(supports-color@10.2.2)
       '@tryghost/bookshelf-order': 2.3.22
-      '@tryghost/bookshelf-pagination': 2.4.17
+      '@tryghost/bookshelf-pagination': 2.4.17(patch_hash=1e6dfd07c106d039cad25aa0496a2525049bcb1d491ef217a3690a7c55d61125)
       '@tryghost/bookshelf-search': 2.3.22
       '@tryghost/bookshelf-transaction-events': 2.3.22
     transitivePeerDependencies:

@@ -1,0 +1,50 @@
+diff --git a/lib/bookshelf-pagination.js b/lib/bookshelf-pagination.js
+index bee7b4d1edd1fc2034b96b7a1546a855a52db1d8..465da49e21a3a533585d1dfe6d93b0f85fb59701 100644
+--- a/lib/bookshelf-pagination.js
++++ b/lib/bookshelf-pagination.js
+@@ -239,8 +239,10 @@ const pagination = function pagination(bookshelf) {
+                 }
+             }
+ 
+-            return countPromise
+-                .then(function (countResult) {
++            // Resolve the lazy Knex builder once. Only a transaction shares one connection.
++            const count = Promise.resolve(countPromise);
++            const rows = (options.transacting ? count : Promise.resolve())
++                .then(function () {
+                     // #### Post count clauses
+                     // Add any where or join clauses which need to NOT be included with the aggregate query
+ 
+@@ -283,19 +285,6 @@ const pagination = function pagination(bookshelf) {
+ 
+                     return self
+                         .fetchAll(_.omit(options, ['page', 'limit']))
+-                        .then(function (fetchResult) {
+-                            if (options.limit === 'all') {
+-                                countResult = [{ aggregate: fetchResult.length }];
+-                            }
+-
+-                            return {
+-                                collection: fetchResult,
+-                                pagination: paginationUtils.formatResponse(
+-                                    countResult[0] ? countResult[0].aggregate : 0,
+-                                    options,
+-                                ),
+-                            };
+-                        })
+                         .catch(function (err) {
+                             // e.g. offset/limit reached max allowed integer value
+                             if (err.errno === 20 || err.errno === 1064) {
+@@ -306,6 +295,12 @@ const pagination = function pagination(bookshelf) {
+ 
+                             throw err;
+                         });
++                });
++
++            return Promise.all([count, rows])
++                .then(([countResult, collection]) => {
++                    const total = options.limit === 'all' ? collection.length : (countResult[0]?.aggregate ?? 0);
++                    return {collection, pagination: paginationUtils.formatResponse(total, options)};
+                 })
+                 .catch((err) => {
+                     // CASE: SQL syntax is incorrect
