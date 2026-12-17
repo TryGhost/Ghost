@@ -41,6 +41,9 @@ describe('automations API', function () {
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
       fakeWaitHoursMultiplier: null,
+      getSiteId: () => {
+        throw new Error('getSiteId should not be called');
+      },
       getTinybirdClient: () => {
         throw new Error('getTinybirdClient should not be called');
       },
@@ -113,21 +116,6 @@ describe('automations API', function () {
     });
   });
 
-  alphabeticalDescribe('assertAutomationExists', function () {
-    it.each([true, false])('checks automation %s', async function (exists) {
-      const automationExists = vi.fn<Repository['automationExists']>(() => exists);
-      const repository = createTestAutomationsRepository2({ automationExists });
-      const result = createApi({ repository }).assertAutomationExists('automation-id');
-
-      if (exists) {
-        await expect(result).resolves.toBeUndefined();
-      } else {
-        await expect(result).rejects.toBeInstanceOf(errors.NotFoundError);
-      }
-      expect(automationExists).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'automation-id');
-    });
-  });
-
   alphabeticalDescribe('browseActionLinks', function () {
     const automationId = ObjectId().toHexString();
     const actionId = ObjectId().toHexString();
@@ -186,6 +174,43 @@ describe('automations API', function () {
       await expect(
         api.browseActionLinks(automationId, ObjectId().toHexString()),
       ).rejects.toBeInstanceOf(errors.NotFoundError);
+    });
+  });
+
+  alphabeticalDescribe('browseRuns', function () {
+    it('rejects an invalid cursor before looking up the automation or Tinybird client', async function () {
+      await expect(createApi().browseRuns('unknown', { cursor: 'invalid' })).rejects.toBeInstanceOf(
+        errors.ValidationError,
+      );
+    });
+
+    it('reports a missing automation before loading the Tinybird client', async function () {
+      const repository = createTestAutomationsRepository2({ automationExists: () => false });
+      await expect(createApi({ repository }).browseRuns('unknown')).rejects.toBeInstanceOf(
+        errors.NotFoundError,
+      );
+    });
+
+    it('returns the run with a null member when Core cannot hydrate it', async function () {
+      const run = {
+        id: ObjectId().toHexString(),
+        created_at: '2026-01-01T00:00:00.000Z',
+        status: 'completed',
+        failed: false,
+      };
+      const repository = createTestAutomationsRepository2({
+        automationExists: () => true,
+        getRunMembers: () => new Map(),
+      });
+      const api = createApi({
+        repository,
+        getTinybirdClient: () => ({ fetch: async () => [run] }),
+      });
+
+      await expect(api.browseRuns('automation-id', { search: '  ' })).resolves.toEqual({
+        data: [{ ...run, member: null }],
+        meta: { pagination: { limit: 50, next_cursor: null } },
+      });
     });
   });
 

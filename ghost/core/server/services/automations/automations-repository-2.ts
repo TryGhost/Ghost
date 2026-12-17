@@ -243,6 +243,13 @@ export type AutomationsRepository2<Connection> = {
   /** Get the count of all automations. */
   getNumberOfAutomations: (connection: Connection) => Promisable<number>;
 
+  getRunMembers: (
+    connection: Connection,
+    automationId: string,
+    runIds: readonly string[],
+    search?: string,
+  ) => Promisable<Map<string, AutomationRunMember | null>>;
+
   /** Is there an active automation that uses this label? */
   hasActiveLabelAddedTrigger: (connection: Connection, labelId: string) => Promisable<boolean>;
 
@@ -339,6 +346,12 @@ export type AutomationsRepository2<Connection> = {
       staleLockCutoff: Date;
     },
   ) => Promisable<void>;
+
+  probeMemberSearch: (
+    connection: Connection,
+    automationId: string,
+    query: string,
+  ) => Promisable<string[] | null>;
 
   /**
    * Set the email's "clicked" timestamp. Returns whether a recipient was

@@ -3,7 +3,6 @@ import type { Knex } from 'knex';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import tpl from '@tryghost/tpl';
-import { z } from 'zod';
 import config from '../../../shared/config';
 // @ts-expect-error This module lacks type definitions.
 import labs from '../../../shared/labs';
@@ -17,33 +16,16 @@ import requestExternal from '../../lib/request-external';
 import { create as createTinybirdClient } from '../stats/utils/tinybird';
 // @ts-expect-error This module lacks type definitions.
 import TinybirdServiceWrapper from '../tinybird';
-import { parseEntryStatsOptions } from './automation-entry-stats';
-import {
-  browseMemberSearch,
-  normalizeMemberSearch,
-  searchCursorScope,
-} from './automation-member-search';
-import { decodeRunCursor, encodeRunCursor, type RunCursorScope } from './automation-run-cursor';
 import type { Automation } from './automations-repository';
 import type { AddAutomationData, EditAutomationData } from './automations-schemas';
 import { createDatabaseAutomationsRepository } from './database-automations-repository';
 import { parseFakeWaitHoursMultiplier } from './fake-wait-hours-multiplier';
-import {
-  EMPTY_AUTOMATION_STATS,
-  fetchAutomationRuns,
-  fetchAutomationStats,
-} from './tinybird-automation-stats';
+import { EMPTY_AUTOMATION_STATS, fetchAutomationStats } from './tinybird-automation-stats';
 import type { TrackEmailClickedOptions } from './automations-repository-2';
 import { createDatabaseAutomationsRepository2 } from './database-automations-repository-2';
 import { createAutomationsApi2 } from './automations-api-2';
 
-const RUN_PAGE_SIZE = 50;
-
 const messages = {
-  invalidRunOrder: 'Automation run order must be one of: created_at desc, created_at asc.',
-  invalidRunStatus: 'Automation run status must be one of: in_progress, completed, exited_early.',
-  tinybirdRunsFailed: 'Could not load Tinybird automation runs.',
-
   automationNotFound: 'Automation not found.',
   duplicateAutomationActionIdentity: 'Automation action identifiers must be unique.',
   invalidAutomationEdgeEndpoint: 'Automation edges must reference actions in the submitted graph.',
@@ -69,6 +51,7 @@ const repository = createDatabaseAutomationsRepository({
 const automationsApi2 = createAutomationsApi2({
   domainEvents,
   fakeWaitHoursMultiplier,
+  getSiteId: () => config.get('tinybird:stats:id') || settingsCache.get('site_uuid'),
   getTinybirdClient,
   labs,
   repository: createDatabaseAutomationsRepository2({
@@ -138,84 +121,7 @@ export async function read(automationId: string) {
 
 export const readPerformanceStats = automationsApi2.readPerformanceStats.bind(automationsApi2);
 
-export async function browseRuns(automationId: string, options: Record<string, unknown> = {}) {
-  const { status, order, cursor } = options;
-  const query = normalizeMemberSearch(options.search);
-  // Initial member search spans all time and statuses; browse filters stay independent.
-  const { window: entryWindow, timezone } = parseEntryStatsOptions(query ? {} : options);
-  const parsedStatus = z
-    .enum(['in_progress', 'completed', 'exited_early'])
-    .optional()
-    .safeParse(query ? undefined : status);
-  if (!parsedStatus.success) {
-    throw new errors.ValidationError({
-      message: tpl(messages.invalidRunStatus),
-    });
-  }
-  const parsedOrder = z.enum(['created_at desc', 'created_at asc']).optional().safeParse(order);
-  if (!parsedOrder.success) {
-    throw new errors.ValidationError({
-      message: tpl(messages.invalidRunOrder),
-    });
-  }
-  const requestedScope: RunCursorScope = {
-    automation_id: automationId,
-    date_from: entryWindow?.date_from ?? null,
-    date_to: entryWindow?.date_to ?? null,
-    timezone,
-    status: parsedStatus.data ?? null,
-    direction: parsedOrder.data === 'created_at asc' ? 'asc' : 'desc',
-  };
-  const searchScope = query
-    ? searchCursorScope(
-        requestedScope,
-        config.get('tinybird:stats:id') || settingsCache.get('site_uuid'),
-        query,
-      )
-    : undefined;
-  const continuation =
-    cursor === undefined
-      ? undefined
-      : decodeRunCursor(cursor, searchScope ?? requestedScope, {
-          preserveEndDate: !query && options.date_to === undefined,
-        });
-  const scope = continuation?.scope ?? requestedScope;
-  await automationsApi2.assertAutomationExists(automationId);
-  const client = getTinybirdClient();
-  if (!client) {
-    throw new errors.InternalServerError({ message: tpl(messages.tinybirdRunsFailed) });
-  }
-
-  if (searchScope) {
-    return browseMemberSearch(repository, client, searchScope, query, continuation?.position);
-  }
-
-  // One extra row tells us whether a next page exists without a separate count.
-  const rows = await fetchAutomationRuns(client, automationId, {
-    status: parsedStatus.data,
-    direction: scope.direction,
-    limit: RUN_PAGE_SIZE + 1,
-    timezone,
-    dateFrom: scope.date_from ?? undefined,
-    dateTo: scope.date_to ?? undefined,
-    after: continuation?.position,
-  });
-  if (rows === null) {
-    throw new errors.InternalServerError({ message: tpl(messages.tinybirdRunsFailed) });
-  }
-  const runs = rows.slice(0, RUN_PAGE_SIZE);
-  const nextCursor =
-    rows.length > RUN_PAGE_SIZE ? encodeRunCursor(scope, runs[runs.length - 1]) : null;
-  // Keep member details in Core; a deleted member must not remove a run from this page.
-  const members = await repository.getRunMembers(
-    automationId,
-    runs.map((run) => run.id),
-  );
-  return {
-    data: runs.map((run) => ({ ...run, member: members.get(run.id) ?? null })),
-    meta: { pagination: { limit: RUN_PAGE_SIZE, next_cursor: nextCursor } },
-  };
-}
+export const browseRuns = automationsApi2.browseRuns;
 
 export const readRunHistory = automationsApi2.readRunHistory.bind(automationsApi2);
 

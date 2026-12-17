@@ -3,10 +3,30 @@ import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
+import type { AutomationRunMember } from './automations-repository';
 import type { AutomationsRepository2 } from './automations-repository-2';
 import { invalidRunHistoryError, parseRecordedRunSteps } from './automations-schemas';
 
 type Connection = Knex | Knex.Transaction;
+
+const MEMBER_SEARCH_PROBE_LIMIT = 2000;
+const MEMBER_SEARCH_PREDICATE =
+  "(members.name LIKE ? ESCAPE '!' OR members.email LIKE ? ESCAPE '!')";
+
+function memberSearchPattern(query: string) {
+  return `%${query.replace(/[!%_]/g, (character) => `!${character}`)}%`;
+}
+
+function isMysql(connection: Connection) {
+  return ['mysql', 'mysql2'].includes(connection.client.config.client);
+}
+
+function withSearchTimeout<T extends Knex.QueryBuilder>(connection: Connection, query: T): T {
+  if (isMysql(connection)) {
+    query.hintComment('MAX_EXECUTION_TIME(2000)').timeout(2500, { cancel: true });
+  }
+  return query;
+}
 
 const actionLinkRowSchema = z.object({
   url: z.string(),
@@ -474,6 +494,31 @@ export const createDatabaseAutomationsRepository2 = ({
       return Number(result?.count ?? 0);
     },
 
+    async getRunMembers(connection, automationId, runIds, search) {
+      const members = new Map<string, AutomationRunMember | null>();
+      const batchSize = isMysql(connection) ? 5000 : 500;
+      for (let offset = 0; offset < runIds.length; offset += batchSize) {
+        const lookup = connection('automation_runs as runs')
+          .leftJoin('members', 'members.id', 'runs.member_id')
+          .where('runs.automation_id', automationId)
+          .whereIn('runs.id', runIds.slice(offset, offset + batchSize))
+          .select<
+            { run_id: string; id: string | null; name: string | null; email: string | null }[]
+          >('runs.id as run_id', 'members.id', 'members.name', 'members.email');
+        if (search !== undefined) {
+          const pattern = memberSearchPattern(search);
+          lookup.whereRaw(MEMBER_SEARCH_PREDICATE, [pattern, pattern]);
+        }
+        for (const row of await withSearchTimeout(connection, lookup)) {
+          members.set(
+            row.run_id,
+            row.id && row.email ? { id: row.id, name: row.name, email: row.email } : null,
+          );
+        }
+      }
+      return members;
+    },
+
     async getTriggerRulesForAutomations(trx, automationIds) {
       if (!automationIds.length) {
         return [];
@@ -742,6 +787,23 @@ export const createDatabaseAutomationsRepository2 = ({
         .where((builder) => {
           builder.whereNull('locked_by').orWhere('locked_at', '<', staleLockCutoffString);
         });
+    },
+
+    async probeMemberSearch(connection, automationId, query) {
+      if (!isMysql(connection)) {
+        return null;
+      }
+      const pattern = memberSearchPattern(query);
+      const rows = await withSearchTimeout(
+        connection,
+        connection('members')
+          .join('automation_runs as runs', 'runs.member_id', 'members.id')
+          .where('runs.automation_id', automationId)
+          .whereRaw(MEMBER_SEARCH_PREDICATE, [pattern, pattern])
+          .select<{ id: string }[]>('runs.id')
+          .limit(MEMBER_SEARCH_PROBE_LIMIT + 1),
+      );
+      return rows.length <= MEMBER_SEARCH_PROBE_LIMIT ? rows.map((row) => row.id) : null;
     },
 
     async setEmailRecipientClickedAt(connection, recipientId, clickedAt) {
