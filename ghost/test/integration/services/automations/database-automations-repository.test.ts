@@ -8,7 +8,7 @@ import { configure } from '../../../../core/server/data/db/configure-knex';
 import { createTable } from '../../../../core/server/data/schema/commands';
 import ghostConfig from '../../../../core/shared/config';
 import urlUtils from '../../../../core/shared/url-utils';
-import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
+import { createAutomationsApi } from '../../../../core/server/services/automations/create-automations-api';
 import {
   add,
   browse,
@@ -21,8 +21,8 @@ import type {
   EmailRecipientToInsert,
   LockedRunStep,
   RunStepToInsert,
-} from '../../../../core/server/services/automations/automations-repository-2';
-import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
+} from '../../../../core/server/services/automations/automations-repository';
+import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../../core/server/services/member-welcome-emails/constants';
 import { NON_EMPTY_EMAIL_LEXICAL } from '../../../utils/automations-fixtures';
 // @ts-expect-error This module lacks type definitions.
@@ -99,7 +99,7 @@ describe('database automations repository', function () {
         await trx.rollback();
       }
     });
-    const repository = createDatabaseAutomationsRepository2({ knex: database });
+    const repository = createDatabaseAutomationsRepository({ knex: database });
     const automation = createAutomation();
     const member = createMember(ObjectId().toHexString());
     const run = createRun(automation.id, member.id);
@@ -249,7 +249,7 @@ describe('database automations repository', function () {
   );
 
   const useEmailClickFixture = () => {
-    const repository = createDatabaseAutomationsRepository2({ knex });
+    const repository = createDatabaseAutomationsRepository({ knex });
     let automationId: string;
     let actionId: string;
     let memberId: string;
@@ -379,8 +379,8 @@ describe('database automations repository', function () {
       onTestFinished(async () => {
         await trx.rollback();
       });
-      const repository = createDatabaseAutomationsRepository2({ knex });
-      const api = createAutomationsApi2({
+      const repository = createDatabaseAutomationsRepository({ knex });
+      const api = createAutomationsApi({
         domainEvents: { dispatch: () => {} },
         enforceActivationLimit: async () => {},
         fakeWaitHoursMultiplier: null,
@@ -392,7 +392,7 @@ describe('database automations repository', function () {
           formatEmailLexical: (lexical) => urlUtils.lexicalToTransformReady(lexical, null),
         },
         labs: { isSet: () => true },
-        repository: createDatabaseAutomationsRepository2({ knex: trx }),
+        repository: createDatabaseAutomationsRepository({ knex: trx }),
         urlUtils,
         validateEmailLexical: async () => true,
       });
@@ -548,7 +548,7 @@ describe('database automations repository', function () {
 
   describe('alphabetical key order', function () {
     it('keeps its keys in alphabetical order for consistency', function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
 
       const actual = Object.keys(repository);
       const expected = actual.toSorted();
@@ -559,7 +559,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('automationExists', function () {
     it('finds automations of any status', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
       const automation = createAutomation();
       const archived = { ...createAutomation(), status: 'archived' };
       const trx = await knex.transaction();
@@ -576,7 +576,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('automationHasAction', function () {
     it('finds non-deleted actions of the requested automation', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
       const automation = createAutomation();
       const other = createAutomation();
       const action = createAction(automation.id);
@@ -627,14 +627,14 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('fetchAndLockMembers', function () {
-    let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+    let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
     let automationId: string;
     let otherAutomationId: string;
     let memberId: string;
     let otherMemberId: string;
 
     beforeEach(async function () {
-      repository = createDatabaseAutomationsRepository2({ knex });
+      repository = createDatabaseAutomationsRepository({ knex });
       automationId = ObjectId().toHexString();
       otherAutomationId = ObjectId().toHexString();
       memberId = ObjectId().toHexString();
@@ -699,7 +699,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('findAutomatedEmailRecipientsByMailgunIds', function () {
     it('returns no recipients for no Mailgun message IDs', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
       expect(await repository.findAutomatedEmailRecipientsByMailgunIds(knex, [])).toEqual([]);
     });
 
@@ -739,14 +739,14 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('findAutomationMemberEnrollments', function () {
-    let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+    let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
     let automationId: string;
     let otherAutomationId: string;
     let memberId: string;
     let otherMemberId: string;
 
     beforeEach(async function () {
-      repository = createDatabaseAutomationsRepository2({ knex });
+      repository = createDatabaseAutomationsRepository({ knex });
       automationId = ObjectId().toHexString();
       otherAutomationId = ObjectId().toHexString();
       memberId = ObjectId().toHexString();
@@ -889,7 +889,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('findFirstActionRevisions', function () {
-    let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+    let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
     let automationIds: string[];
     let actionIds: string[];
     let tierIds: string[];
@@ -1073,7 +1073,7 @@ describe('database automations repository', function () {
     });
 
     beforeEach(function () {
-      repository = createDatabaseAutomationsRepository2({ knex });
+      repository = createDatabaseAutomationsRepository({ knex });
       automationIds = [];
       actionIds = [];
       tierIds = [];
@@ -1286,7 +1286,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('findNextActionRevision', function () {
-    const repository = createDatabaseAutomationsRepository2({ knex });
+    const repository = createDatabaseAutomationsRepository({ knex });
     const setup = async () => {
       const trx = await knex.transaction();
       onTestFinished(async () => {
@@ -1465,7 +1465,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('getActionLinks', function () {
     it('counts distinct clicking members per destination across revisions', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
       const automation = createAutomation();
       const action = createAction(automation.id);
       const otherAction = createAction(automation.id);
@@ -1549,7 +1549,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation enrollments for the requested member', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
       const automations = [createAutomation(), createAutomation(), createAutomation()];
       automations[1].status = 'archived';
       const automationIds = automations.map(({ id }) => id);
@@ -1580,7 +1580,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('getNumberOfAutomations', function () {
     it('returns the number of automations', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
 
       const result = await repository.withConnection((connection) =>
         repository.getNumberOfAutomations(connection),
@@ -1628,7 +1628,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
-    const repository = createDatabaseAutomationsRepository2({ knex });
+    const repository = createDatabaseAutomationsRepository({ knex });
 
     it('returns false when no trigger rules exist for the label', async function () {
       expect(await repository.hasActiveLabelAddedTrigger(knex, ObjectId().toHexString())).toBe(
@@ -1743,7 +1743,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('insertActions', function () {
-    let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+    let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
     let automationId: string;
 
     const createActionToInsert = (type: ActionToInsert['type']): ActionToInsert => ({
@@ -1767,7 +1767,7 @@ describe('database automations repository', function () {
     };
 
     beforeEach(async function () {
-      repository = createDatabaseAutomationsRepository2({ knex });
+      repository = createDatabaseAutomationsRepository({ knex });
       automationId = ObjectId().toHexString();
       await knex('automations').insert(createAutomation(automationId));
     });
@@ -1886,7 +1886,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('insertRunSteps', function () {
-    let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+    let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
     let automationId: string;
     let memberId: string;
     let actionId: string;
@@ -1915,7 +1915,7 @@ describe('database automations repository', function () {
     };
 
     beforeEach(async function () {
-      repository = createDatabaseAutomationsRepository2({ knex });
+      repository = createDatabaseAutomationsRepository({ knex });
       automationId = ObjectId().toHexString();
       memberId = ObjectId().toHexString();
       actionId = ObjectId().toHexString();
@@ -1962,7 +1962,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('insertRuns', function () {
-    let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+    let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
     let automationId: string;
     let memberId: string;
 
@@ -1978,7 +1978,7 @@ describe('database automations repository', function () {
     };
 
     beforeEach(async function () {
-      repository = createDatabaseAutomationsRepository2({ knex });
+      repository = createDatabaseAutomationsRepository({ knex });
       automationId = ObjectId().toHexString();
       memberId = ObjectId().toHexString();
       await knex('automations').insert(createAutomation(automationId));
@@ -2014,7 +2014,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('isAutomationActiveForRunStep', function () {
     const isAutomationActiveForRunStep = async (status: string) => {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
 
       const automation = { ...createAutomation(), status };
       const member = createMember(ObjectId().toHexString());
@@ -2142,7 +2142,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('loadEdgeRows', function () {
-    let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+    let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
     let automationId: string;
     let otherAutomationId: string;
     let actions: ReturnType<typeof createAction>[];
@@ -2152,7 +2152,7 @@ describe('database automations repository', function () {
     };
 
     beforeEach(async function () {
-      repository = createDatabaseAutomationsRepository2({ knex });
+      repository = createDatabaseAutomationsRepository({ knex });
 
       automationId = ObjectId().toHexString();
       otherAutomationId = ObjectId().toHexString();
@@ -2767,7 +2767,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('updateLockedRunStep', function () {
-    const repository = createDatabaseAutomationsRepository2({ knex });
+    const repository = createDatabaseAutomationsRepository({ knex });
     const startedAt = new Date('2026-01-05T00:00:00Z');
     const lockedAt = new Date('2026-01-05T00:00:01Z');
     const changedAt = new Date('2026-01-06T00:00:00Z');
@@ -2921,7 +2921,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('withConnection', function () {
     it('runs the callback and returns the result', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
 
       const result = await repository.withConnection(async (connection) => {
         const row = await knex.select(knex.raw("'foo bar' as value")).first();
@@ -2973,7 +2973,7 @@ describe('database automations repository', function () {
 
   alphabeticalDescribe('withTransaction', function () {
     it('runs the callback and returns the result', async function () {
-      const repository = createDatabaseAutomationsRepository2({ knex });
+      const repository = createDatabaseAutomationsRepository({ knex });
 
       const result = await repository.withTransaction(async (trx) => {
         await trx.raw('SAVEPOINT test_trx_check');
@@ -2992,8 +2992,8 @@ describe('automations API with MySQL', function () {
   const selectedTierIds = [ObjectId().toHexString(), ObjectId().toHexString()];
 
   const createApi = () =>
-    createAutomationsApi2({
-      repository: createDatabaseAutomationsRepository2({ knex }),
+    createAutomationsApi({
+      repository: createDatabaseAutomationsRepository({ knex }),
       enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,
       getActivationLimit: () => null,

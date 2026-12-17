@@ -9,8 +9,8 @@ import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 // @ts-expect-error This module lacks type definitions.
 import models from '../../../core/server/models';
-import { createDatabaseAutomationsRepository2 } from '../../../core/server/services/automations/database-automations-repository-2';
-import { createAutomationsApi2 } from '../../../core/server/services/automations/automations-api-2';
+import { createDatabaseAutomationsRepository } from '../../../core/server/services/automations/database-automations-repository';
+import { createAutomationsApi } from '../../../core/server/services/automations/create-automations-api';
 import urlUtils from '../../../core/shared/url-utils';
 import { poll } from '../../../core/server/services/automations/poll';
 import { MAX_ATTEMPTS } from '../../../core/server/services/automations/constants';
@@ -32,7 +32,7 @@ const db: Knex = models.Base.knex;
 describe('Automation run history from the execution', function () {
   let agent: Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>>;
   let clock: sinon.SinonFakeTimers;
-  let automationsApi2: ReturnType<typeof createAutomationsApi2<Knex | Knex.Transaction>>;
+  let automationsApi: ReturnType<typeof createAutomationsApi<Knex | Knex.Transaction>>;
   let member: {
     id: string;
     name: string;
@@ -79,8 +79,8 @@ describe('Automation run history from the execution', function () {
       created_at: new Date(),
     };
     await db('members').insert(member);
-    automationsApi2 = createAutomationsApi2({
-      repository: createDatabaseAutomationsRepository2({ knex: db }),
+    automationsApi = createAutomationsApi({
+      repository: createDatabaseAutomationsRepository({ knex: db }),
       enforceActivationLimit: async () => {},
       fakeWaitHoursMultiplier: null,
       getActivationLimit: () => null,
@@ -96,7 +96,7 @@ describe('Automation run history from the execution', function () {
       validateEmailLexical: async () => true,
     });
     pollOptions = {
-      automationsApi: automationsApi2,
+      automationsApi,
       enqueueAnotherPollAt: sinon.stub(),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
       memberWelcomeEmailService: {
@@ -122,7 +122,7 @@ describe('Automation run history from the execution', function () {
   });
 
   async function enrollFreeMember() {
-    await automationsApi2.notify({
+    await automationsApi.notify({
       eventName: 'membership_started',
       source: 'member' as const,
       memberId: member.id,
@@ -289,7 +289,7 @@ describe('Automation run history from the execution', function () {
       .where('automation_run_step_id', email.id)
       .first();
     clock.setSystemTime(new Date('2026-09-16T12:00:04Z'));
-    await automationsApi2.trackEmailDeliveredAndOpened(
+    await automationsApi.trackEmailDeliveredAndOpened(
       new Map([
         [
           recipient.id,
@@ -371,7 +371,7 @@ describe('Automation run history from the execution', function () {
       .put(`members/${member.id}/`)
       .body({ members: [{ labels: [{ id: label.id, name: label.get('name') }] }] })
       .expectStatus(200);
-    await automationsApi2.notify({
+    await automationsApi.notify({
       eventName: 'label_added',
       labelId: label.id,
       memberIds: [member.id],

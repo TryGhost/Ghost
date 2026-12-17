@@ -17,15 +17,15 @@ import TinybirdServiceWrapper from '../tinybird';
 import { DEFAULT_EMAIL_DESIGN_SETTING_SLUG } from '../member-welcome-emails/constants';
 import { enforceAutomationActivationLimit, getAutomationActivationLimit } from './automation-limit';
 import { parseFakeWaitHoursMultiplier } from './fake-wait-hours-multiplier';
-import type { TrackEmailClickedOptions } from './automations-repository-2';
-import { createDatabaseAutomationsRepository2 } from './database-automations-repository-2';
-import { createAutomationsApi2 } from './automations-api-2';
+import type { TrackEmailClickedOptions } from './automations-repository';
+import { createDatabaseAutomationsRepository } from './database-automations-repository';
+import { createAutomationsApi } from './create-automations-api';
 
 const fakeWaitHoursMultiplier = parseFakeWaitHoursMultiplier(
   config.get('automations:fakeWaitHoursMultiplier'),
 );
 
-const automationsApi = createAutomationsApi2({
+const automationsApi = createAutomationsApi({
   domainEvents,
   enforceActivationLimit: enforceAutomationActivationLimit,
   fakeWaitHoursMultiplier,
@@ -41,7 +41,7 @@ const automationsApi = createAutomationsApi2({
       }),
   },
   labs,
-  repository: createDatabaseAutomationsRepository2({
+  repository: createDatabaseAutomationsRepository({
     knex,
   }),
   urlUtils,

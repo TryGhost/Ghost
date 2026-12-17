@@ -2,7 +2,7 @@ import errors from '@tryghost/errors';
 import type UrlUtils from '@tryghost/url-utils';
 import { fromDatabaseDate, type DatabaseDate } from '#support/database';
 import type { Automation, AutomationSummary } from './automations-types';
-import type { AutomationRow, AutomationsRepository2 } from './automations-repository-2';
+import type { AutomationRow, AutomationsRepository } from './automations-repository';
 
 const EMPTY_EMAIL_COUNTS = {
   email_clicked_count: 0,
@@ -29,7 +29,7 @@ export function buildAutomationSummary(automation: AutomationRow): AutomationSum
 }
 
 export async function buildAutomation<Connection>(
-  repository: AutomationsRepository2<Connection>,
+  repository: AutomationsRepository<Connection>,
   urlUtils: Pick<UrlUtils, 'transformReadyToAbsolute'>,
   trx: Connection,
   automation: AutomationRow,

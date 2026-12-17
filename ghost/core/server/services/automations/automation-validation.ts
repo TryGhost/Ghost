@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import type { AutomationsRepository2 } from './automations-repository-2';
+import type { AutomationsRepository } from './automations-repository';
 import type { AddAutomationData } from './automations-schemas';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 
@@ -183,7 +183,7 @@ function validateLinearGraph(
 }
 
 export async function validateTriggerReferences<Connection>(
-  repository: Pick<AutomationsRepository2<Connection>, 'lockTriggerLabel'>,
+  repository: Pick<AutomationsRepository<Connection>, 'lockTriggerLabel'>,
   trx: Connection,
   rules: readonly AutomationTriggerRuleDefinition[],
 ): Promise<void> {

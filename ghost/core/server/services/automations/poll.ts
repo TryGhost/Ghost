@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import type { Promisable } from 'type-fest';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
-import type { AutomationsApi2 } from './automations-api-2';
-import type { RecordEmailSentOptions } from './automations-repository-2';
+import type { AutomationsApi } from './create-automations-api';
+import type { RecordEmailSentOptions } from './automations-repository';
 import type { AutomationStepToRun } from './automations-types';
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
@@ -78,7 +78,7 @@ type MemberModel = {
 
 type PollOptions = {
   automationsApi: Pick<
-    AutomationsApi2<unknown>,
+    AutomationsApi<unknown>,
     | 'deferStep'
     | 'fetchAndLockSteps'
     | 'finishStepAndEnqueueNext'

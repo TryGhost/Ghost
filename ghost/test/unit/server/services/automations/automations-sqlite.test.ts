@@ -9,8 +9,8 @@ import {
   NON_EMPTY_EMAIL_LEXICAL,
 } from '../../../../utils/automations-fixtures';
 import urlUtils from '../../../../../core/shared/url-utils';
-import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
-import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
+import { createAutomationsApi } from '../../../../../core/server/services/automations/create-automations-api';
+import { createDatabaseAutomationsRepository } from '../../../../../core/server/services/automations/database-automations-repository';
 import type { AutomationStatus } from '../../../../../core/server/services/automations/automations-types';
 import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 
@@ -429,7 +429,7 @@ type RunRow = {
 
 describe('automations API with SQLite', function () {
   let knex: Knex;
-  let api: ReturnType<typeof createAutomationsApi2<Knex>>;
+  let api: ReturnType<typeof createAutomationsApi<Knex>>;
 
   const getRunsByMemberEmail = async (email: string): Promise<RunRow[]> =>
     await knex('automation_runs')
@@ -647,8 +647,8 @@ describe('automations API with SQLite', function () {
 
   beforeEach(async function () {
     knex = await createDatabase();
-    api = createAutomationsApi2({
-      repository: createDatabaseAutomationsRepository2({ knex }),
+    api = createAutomationsApi({
+      repository: createDatabaseAutomationsRepository({ knex }),
       domainEvents: { dispatch: () => {} },
       enforceActivationLimit: async () => {},
       labs: { isSet: () => true },

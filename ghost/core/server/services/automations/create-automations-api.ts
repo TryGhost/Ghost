@@ -28,7 +28,7 @@ import type {
   Page,
 } from './automations-types';
 import type {
-  AutomationsRepository2,
+  AutomationsRepository,
   AutomatedEmailRecipientTrackingData,
   AutomationRow,
   ClaimedStep,
@@ -39,7 +39,7 @@ import type {
   RunStepToInsert,
   RunToInsert,
   TrackEmailClickedOptions,
-} from './automations-repository-2';
+} from './automations-repository';
 import type { AddAutomationData, EditAutomationData } from './automations-schemas';
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
@@ -139,10 +139,8 @@ const hashEnrollment = (
  * A collection of various automations operations.
  *
  * Logic should primarily live here, not in repositories.
- *
- * NOTE: `createAutomationsApi2` will soon replace the existing automations API. See NY-1704.
  */
-export const createAutomationsApi2 = <RepositoryTransaction>({
+export const createAutomationsApi = <RepositoryTransaction>({
   domainEvents,
   enforceActivationLimit,
   fakeWaitHoursMultiplier,
@@ -163,7 +161,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
   getTinybirdClient: () => TinybirdClient | null;
   graphDependencies: Parameters<typeof replaceAutomationGraph>[1];
   labs: Labs;
-  repository: AutomationsRepository2<RepositoryTransaction>;
+  repository: AutomationsRepository<RepositoryTransaction>;
   urlUtils: Pick<UrlUtils, 'transformReadyToAbsolute'>;
   validateEmailLexical: (lexical: string) => Promise<boolean>;
 }>) => {
@@ -1131,6 +1129,6 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
   };
 };
 
-export type AutomationsApi2<RepositoryTransaction> = ReturnType<
-  typeof createAutomationsApi2<RepositoryTransaction>
+export type AutomationsApi<RepositoryTransaction> = ReturnType<
+  typeof createAutomationsApi<RepositoryTransaction>
 >;

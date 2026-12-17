@@ -1,6 +1,6 @@
 # Automations
 
-- Read the [overview](README.md) before changing this subsystem. The rules below describe the target boundary during the repository migration, not a repository-wide data-access standard.
+- Read the [overview](README.md) before changing this subsystem.
 
 ## Responsibilities
 
@@ -8,16 +8,14 @@
 - Keep repository query methods connection-taking and roughly one query each. SQL joins, filters, aggregates, row decoding, locks, conditional updates, and empty-insert guards belong there. Do not split a combined query into extra round trips to simplify its SQL.
 - Keep process-lifetime coordination in [`service.ts`](service.ts): boot initialization, poll-event subscriptions, `oneAtATime` invocation guards, in-memory timers, signed scheduler callbacks, and re-arming through `rescheduleAll`.
 - Keep step execution in [`poll.ts`](poll.ts): current-member eligibility checks, email sending, retry policy, and choosing the next poll time. Call API operations to claim steps and persist outcomes; use the injected callback to schedule another poll.
-- Call this in-process function the poller, not a separate worker service. Do not move its execution decisions or the service's scheduling responsibilities into the API as part of the repository refactor.
+- Call this in-process function the poller; it is not a separate worker service.
 - Distinguish an action's `ready_at` from the scheduler's wake-up time. Reuse [`getReadyAtForAction`](util/get-ready-at-for-action.ts) for action timing and preserve the configured fake wait-hours multiplier.
 
-## Migration and examples
+## API and repository
 
-- Follow [`automations-api-2.ts`](automations-api-2.ts), [`automations-repository-2.ts`](automations-repository-2.ts), and [`database-automations-repository-2.ts`](database-automations-repository-2.ts) for new and migrated operations. Logic remaining in the legacy database repository is migration backlog, not precedent for new code.
-- Keep the public [`automations-api.ts`](automations-api.ts) import surface and caller contracts stable. Preserve existing dependency timing when wiring collaborators into the API factory; do not introduce a new container or repository generation.
+- Keep the public [`automations-api.ts`](automations-api.ts) import surface, caller contracts, and dependency timing stable when wiring collaborators into the [API factory](create-automations-api.ts).
 - Use `notify` as the example of API-owned enrollment, prepared insert rows, and a transaction followed by a poll request. Use `trackEmailClicked` as the example of a caller-supplied transaction, conditional mutation, and deduplicated counting.
-- Reuse existing query primitives such as `insertActions` and `insertRunSteps`. Extracting a query is an intermediate step; migrate the parent operation's orchestration out of the database repository too.
-- Preserve behavior while moving ownership. Keep service initialization changes and removal of [`legacy welcome-email polling`](welcome-email-automation-poll.ts) separate from repository migration.
+- Reuse existing query primitives such as `insertActions` and `insertRunSteps`.
 
 ## Transactions and concurrency
 
@@ -41,7 +39,7 @@
 
 ## Verification
 
-- Extend or retarget existing behavioral tests as operations migrate; do not replace them with assertions about private helpers or incidental call order.
-- Test API behavior in [`automations-api-2.test.ts`](../../../../test/unit/server/services/automations/automations-api-2.test.ts) with the existing [test repository](../../../../test/unit/server/services/automations/test-automations-repository-2.ts). Verify SQL and row-lock behavior in the [MySQL repository integration suite](../../../../test/integration/services/automations/database-automations-repository-2.test.ts); an in-memory fake or SQLite test does not prove MySQL locking.
+- Extend existing behavioral tests instead of asserting on private helpers or incidental call order.
+- Test API behavior in [`automations-api.test.ts`](../../../../test/unit/server/services/automations/automations-api.test.ts) with the existing [test repository](../../../../test/unit/server/services/automations/test-automations-repository.ts). Verify SQL and row-lock behavior in the [MySQL repository integration suite](../../../../test/integration/services/automations/database-automations-repository.test.ts); an in-memory fake or SQLite test does not prove MySQL locking.
 - Use [`service.test.ts`](../../../../test/unit/server/services/automations/service.test.ts) for scheduling and [`poll.test.ts`](../../../../test/unit/server/services/automations/poll.test.ts) for execution and retries. Keep tests at the responsibility being changed.
 - Run the affected [Admin API suites](../../../../test/e2e-api/admin/automations.test.ts), including sibling limits, performance-stats, runs, member-search, and run-history suites when their contracts are affected. Follow the [testing guide](../../../../../docs/contributing/testing.md) for Nx commands and prerequisites; `pnpm check` does not run database integration or server E2E suites.
