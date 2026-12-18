@@ -593,7 +593,7 @@ catalogs:
       version: 4.11.0
     fastq:
       specifier: ^1.20.1
-      version: 1.20.3
+      version: 1.20.5
     file-type:
       specifier: 21.3.4
       version: 21.3.4
@@ -2613,7 +2613,7 @@ importers:
         version: 1.19.0(supports-color@10.2.2)
       fastq:
         specifier: 'catalog:'
-        version: 1.20.3
+        version: 1.20.5
       file-type:
         specifier: 'catalog:'
         version: 21.3.4(supports-color@10.2.2)
@@ -11629,8 +11629,8 @@ packages:
     resolution: {integrity: sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==}
     hasBin: true
 
-  fastq@1.20.3:
-    resolution: {integrity: sha512-XKv5nnLs6nLF71NgiKJLIZFLkPyIEuOselLG7ujZnGrRfQK8HpvY+WqKhAJUAdLomwVHErVS4LfxFlPq0/FTAw==}
+  fastq@1.20.5:
+    resolution: {integrity: sha512-+dv5giXJKX0KDuv811PTv40wzmuwvan6gane0VJdtiThfHRFUzPIKp+Q9e1kT/oanUDCgj7ppIp8X2E2JWt8KQ==}
 
   fd-package-json@2.0.0:
     resolution: {integrity: sha512-jKmm9YtsNXN789RS/0mSzOC1NUq9mkVd65vbSSVsKdjGvYXBuE4oWe2QOEoFeRmJg+lPuZxpmrfFclNhoRMneQ==}
@@ -17915,7 +17915,7 @@ snapshots:
   '@nodelib/fs.walk@1.2.8':
     dependencies:
       '@nodelib/fs.scandir': 2.1.5
-      fastq: 1.20.3
+      fastq: 1.20.5
 
   '@npmcli/config@8.3.4(bluebird@3.7.2)':
     dependencies:
@@ -23283,7 +23283,7 @@ snapshots:
       strnum: 2.5.1
       xml-naming: 0.3.1
 
-  fastq@1.20.3:
+  fastq@1.20.5:
     dependencies:
       reusify: 1.1.0
 
@@ -23530,7 +23530,7 @@ snapshots:
     dependencies:
       '@gulpjs/to-absolute-glob': 4.0.0
       anymatch: 3.1.3
-      fastq: 1.20.3
+      fastq: 1.20.5
       glob-parent: 6.0.2
       is-glob: 4.0.3
       is-negated-glob: 1.0.0
