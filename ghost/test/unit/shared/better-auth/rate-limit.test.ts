@@ -24,6 +24,7 @@ function recordingLimiters(blocked: Partial<Record<keyof Limiters, number>> = {}
       globalBlock: limiter('globalBlock'),
       globalReset: limiter('globalReset'),
       userLogin: limiter('userLogin'),
+      userLoginEmail: limiter('userLoginEmail'),
       userReset: limiter('userReset'),
       sendVerificationCode: limiter('sendVerificationCode'),
       userVerification: limiter('userVerification'),

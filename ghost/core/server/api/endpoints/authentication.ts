@@ -222,11 +222,19 @@ const controller = {
         });
       }
 
-      // userLogin counts per IP, so clear this IP's failed sign-ins
-      spamPrevention
-        .userLogin()
-        .reset({ ip: frame.options.ip })
-        .catch((err: unknown) => logging.error(err));
+      // userLogin counts per IP, so clear this IP's failed sign-ins, and the
+      // user's own count, which anyone can run up from other IPs. Awaited, so
+      // the next sign-in sees the cleared counts; a failure is only logged
+      await Promise.all([
+        spamPrevention
+          .userLogin()
+          .reset({ ip: frame.options.ip })
+          .catch((err: unknown) => logging.error(err)),
+        spamPrevention
+          .userLoginEmail()
+          .reset({ key: spamPrevention.emailKey(tokenParts.email) })
+          .catch((err: unknown) => logging.error(err)),
+      ]);
       return {};
     },
   },

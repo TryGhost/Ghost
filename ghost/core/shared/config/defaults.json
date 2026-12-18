@@ -120,6 +120,12 @@
       "maxWait": 604800000,
       "freeRetries": 4
     },
+    "user_login_email": {
+      "minWait": 600000,
+      "maxWait": 3600000,
+      "lifetime": 3600,
+      "freeRetries": 9
+    },
     "user_reset": {
       "minWait": 3600000,
       "maxWait": 3600000,

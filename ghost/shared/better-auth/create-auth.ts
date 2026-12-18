@@ -1,6 +1,7 @@
 // Minimal skips Kysely, which only serves direct connections and migrations;
 // Ghost brings its own Knex adapter and knex-migrator
 import { betterAuth } from 'better-auth/minimal';
+import { APIError } from '@better-auth/core/error';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Knex } from 'knex';
 import { createKnexAdapter } from './knex-adapter';
@@ -79,6 +80,15 @@ export type CreateAuthDeps = {
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
 
 const CLEARS_FAILED_SIGN_INS: string[] = [ROUTES.signInEmail, ROUTES.resetPassword];
+
+const TOO_MANY_SIGN_IN_ATTEMPTS = {
+  code: 'TOO_MANY_SIGN_IN_ATTEMPTS',
+  message: 'Too many login attempts. Please wait before trying again, or reset your password.',
+};
+
+/** As spamPrevention.emailKey, so native and compatibility sign-ins share one count per email */
+const emailKey = (email: unknown): string | undefined =>
+  email ? String(email).trim().toLowerCase() : undefined;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
@@ -208,6 +218,15 @@ export function createAuth(deps: CreateAuthDeps) {
     hooks: {
       // A password change ends every other session, as PUT /users/password does
       before: createAuthMiddleware(async (ctx) => {
+        // Native sign-in counts per email too, as POST /session's userLoginEmail does; the
+        // storage above sees only the IP. That route calls in without a request, counted already
+        const email = ctx.path === ROUTES.signInEmail ? emailKey(ctx.body?.email) : undefined;
+        if (email && ctx.request) {
+          const result = await deps.limiters.userLoginEmail().consume({ key: email });
+          if (!result.allowed) {
+            throw APIError.from('TOO_MANY_REQUESTS', TOO_MANY_SIGN_IN_ATTEMPTS);
+          }
+        }
         if (ctx.path === ROUTES.changePassword) {
           return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
         }
@@ -235,6 +254,16 @@ export function createAuth(deps: CreateAuthDeps) {
           await deps.limiters
             .userLogin()
             .reset({ ip })
+            .catch((err: unknown) => deps.logger.error(err));
+        }
+
+        // And the email's count, which anyone can run up from other IPs
+        const signedIn = ctx.path === ROUTES.signInEmail && !isAPIError(returned);
+        const email = signedIn ? emailKey(ctx.body?.email) : undefined;
+        if (email) {
+          await deps.limiters
+            .userLoginEmail()
+            .reset({ key: email })
             .catch((err: unknown) => deps.logger.error(err));
         }
 
