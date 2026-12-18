@@ -274,7 +274,7 @@ catalog:
   '@dnd-kit/sortable': 10.0.0
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
-  '@hookform/resolvers': 7.0.18
+  '@hookform/resolvers': 7.0.19
   unidecode: 1.1.0
   mppx: 0.17.4
   '@x402/core': 2.29.0
