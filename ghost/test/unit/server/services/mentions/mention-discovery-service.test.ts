@@ -307,19 +307,21 @@ describe('MentionDiscoveryService', function () {
       sinon.assert.notCalled(logging.warn);
     });
 
-    it('Refuses a response that declares more than 5 MB', async function () {
+    it('Refuses a response that declares more than 5 MB before its body arrives', async function () {
       respond = (res) => {
         res.writeHead(200, {
           'content-type': 'text/html',
           'content-length': String(16 * 1024 * MiB),
         });
-        sendHtml(res, 64 * MiB);
+        // Headers only: the body never comes, so only the declared size can end this.
+        res.flushHeaders();
       };
 
       const endpoint = await service.getEndpoint(new URL(`${origin}/installer.pkg`));
 
       assert.equal(endpoint, null);
-      assert(served < 16 * MiB, `read ${served} bytes`);
+      sinon.assert.calledOnceWithMatch(logging.info, 'larger than');
+      sinon.assert.notCalled(logging.warn);
     });
 
     it('Reads a page just under 5 MB in full', async function () {
