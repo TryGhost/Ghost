@@ -246,7 +246,7 @@ catalog:
   typescript-eslint: 8.75.0
   undici: 8.14.1
   validator: 13.15.35
-  vite: 8.4.3
+  vite: 8.4.4
   vite-plugin-svgr: 5.2.0
   vitest: 5.1.2
   vitest-browser-react: 2.3.0
