@@ -1,21 +1,32 @@
 import App from '../src/app';
 import { appRender, fireEvent, within, waitFor } from './utils/test-utils';
 import { site as FixtureSite } from './utils/test-fixtures';
-import setupGhostApi from '../src/utils/api.js';
+import setupGhostApi from '../src/utils/api';
 import { makeOutsideInert, rememberFocus } from '../src/utils/modal';
 
-const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
+type Site = typeof FixtureSite.singleTier.basic;
 
-const setup = async ({ site }) => {
-  const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+const deepClone = <T,>(obj: T): T => JSON.parse(JSON.stringify(obj));
+
+// Portal renders in iframes; read the frame's document again on every call,
+// because the frame swaps in its srcdoc document once it loads.
+const getFrameDocument = (frame: HTMLElement) => {
+  if (!(frame instanceof HTMLIFrameElement) || !frame.contentDocument) {
+    throw new Error('Portal must render in an iframe');
+  }
+  return frame.contentDocument;
+};
+
+const setup = async ({ site }: { site: Site }) => {
+  const ghostApi = setupGhostApi({ siteUrl: 'https://example.com', apiUrl: '', apiKey: '' });
   ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
-  ghostApi.init = vi.fn(() => Promise.resolve({ site: deepClone(site), member: null }));
+  ghostApi.init = vi.fn(() => Promise.resolve({ site: deepClone(site), member: null, offers: [] }));
 
   const pageContent = document.createElement('main');
   // Themes open Portal from links such as this one.
   const opener = document.createElement('a');
   opener.href = '#/portal/signup';
-  opener.dataset.portal = 'signup';
+  opener.setAttribute('data-portal', 'signup');
   opener.textContent = 'Subscribe';
   pageContent.appendChild(opener);
   document.body.appendChild(pageContent);
@@ -26,9 +37,9 @@ const setup = async ({ site }) => {
   // Portal opens on load in tests; close it so each test opens it from the trigger button.
   const initialPopup = await utils.findByTitle(/portal-popup/i);
   await waitFor(() => {
-    expect(initialPopup.contentDocument.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(getFrameDocument(initialPopup).querySelector('[role="dialog"]')).not.toBeNull();
   });
-  fireEvent.keyDown(initialPopup.contentDocument.body, { key: 'Escape' });
+  fireEvent.keyDown(getFrameDocument(initialPopup).body, { key: 'Escape' });
   await waitFor(() => {
     expect(utils.queryByTitle(/portal-popup/i)).not.toBeInTheDocument();
   });
@@ -37,15 +48,16 @@ const setup = async ({ site }) => {
   return { ...utils, pageContent, opener, triggerButtonFrame, cleanup };
 };
 
-const openPopup = async ({ opener, findByTitle }) => {
+type SetupResult = Awaited<ReturnType<typeof setup>>;
+
+const openPopup = async ({ opener, findByTitle }: Pick<SetupResult, 'opener' | 'findByTitle'>) => {
   opener.focus();
   fireEvent.click(opener);
   const popupFrame = await findByTitle(/portal-popup/i);
-  // The frame swaps in its srcdoc document once it loads, so read it again on every try.
   await waitFor(() => {
-    expect(popupFrame.contentDocument.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(getFrameDocument(popupFrame).querySelector('[role="dialog"]')).not.toBeNull();
   });
-  return { popupFrame, popupDocument: popupFrame.contentDocument };
+  return { popupFrame, popupDocument: getFrameDocument(popupFrame) };
 };
 
 describe('Portal popup dialog', () => {
@@ -53,14 +65,14 @@ describe('Portal popup dialog', () => {
     const utils = await setup({ site: FixtureSite.singleTier.basic });
     const { popupDocument } = await openPopup(utils);
 
-    const dialog = within(popupDocument).getByRole('dialog');
+    const dialog = within(popupDocument.body).getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
 
     const headingId = dialog.getAttribute('aria-labelledby');
     expect(headingId).toBeTruthy();
-    const heading = popupDocument.getElementById(headingId);
+    const heading = popupDocument.getElementById(headingId ?? '');
     expect(heading).not.toBeNull();
-    expect(heading.textContent).not.toBe('');
+    expect(heading?.textContent).not.toBe('');
 
     utils.cleanup();
   });
@@ -98,7 +110,7 @@ describe('Portal popup dialog', () => {
     const utils = await setup({ site: FixtureSite.singleTier.basic });
     const { popupDocument } = await openPopup(utils);
 
-    const positive = Array.from(popupDocument.querySelectorAll('[tabindex]')).filter(
+    const positive = Array.from(popupDocument.querySelectorAll<HTMLElement>('[tabindex]')).filter(
       (el) => Number(el.getAttribute('tabindex')) > 0,
     );
     expect(positive).toHaveLength(0);
