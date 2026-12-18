@@ -573,6 +573,18 @@ describe('Validated Config', function () {
       });
     });
 
+    // `--verifyRequestIntegrity=false` reaches config as a string, which its
+    // reader has always taken as on; coercing it would turn the check off
+    it('keeps a quoted boolean as given in production', function () {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const validated = validateConfig(
+        configSources({ env: 'production', verifyRequestIntegrity: 'false' }),
+      );
+
+      assert.equal(validated.verifyRequestIntegrity, 'false');
+    });
+
     it('keeps one bad key from costing the rest of the tree its transforms', function () {
       vi.spyOn(console, 'error').mockImplementation(() => {});
 

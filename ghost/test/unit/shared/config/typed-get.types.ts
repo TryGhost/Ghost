@@ -96,6 +96,9 @@ const ssoIssuer: Equal<
 > = true;
 const fixtureEngine: Equal<ConfigAt<'auth:engine', UnionFixture>, 'legacy' | 'better-auth'> = true;
 
+// privacy is false or a block, so a flag under it may be absent
+const privacyFlag: Equal<ConfigAt<'privacy:useGravatar'>, boolean | undefined> = true;
+
 // @ts-expect-error ...so it is not typed as always present
 const ssoEnabledPresent: Equal<ConfigAt<'auth:sso:enabled', UnionFixture>, boolean> = true;
 
@@ -103,6 +106,7 @@ const ssoEnabledPresent: Equal<ConfigAt<'auth:sso:enabled', UnionFixture>, boole
 const ssoTypo: Equal<ConfigAt<'auth:ssso', UnionFixture>, unknown> = true;
 
 export {
+  privacyFlag,
   authEngine,
   authSection,
   authEngineWide,
