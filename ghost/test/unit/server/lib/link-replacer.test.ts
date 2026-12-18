@@ -82,6 +82,19 @@ describe('LinkReplacementService', function () {
       assert.equal(replaced, expected);
     });
 
+    it('Preserves surrounding HTML when links grow and shrink around an invalid URL', async function () {
+      const html =
+        'Before <a href="https://a.test/">one</a> 🐈 <a href="invalid">two</a><a href="https://b.test/long">three</a> after';
+      const replaced = await linkReplacer.replace(html, (url) =>
+        url.hostname === 'a.test' ? 'https://a.test/longer' : '#end',
+      );
+
+      assert.equal(
+        replaced,
+        'Before <a href="https://a.test/longer">one</a> 🐈 <a href="invalid">two</a><a href="#end">three</a> after',
+      );
+    });
+
     it('Ignores invalid links', async function () {
       const html = '<a href="invalid">link</a>';
       const expected = '<a href="invalid">link</a>';
