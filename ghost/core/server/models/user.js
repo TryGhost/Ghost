@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const validator = require('@tryghost/validator');
 const ObjectId = require('bson-objectid').default;
 const ghostBookshelf = require('./base');
@@ -60,6 +61,7 @@ const messages = {
   cannotChangeOwnRole: 'You cannot change your own role.',
   cannotChangeOwnersRole: "Cannot change Owner's role",
   noUserWithEnteredEmailAddr: 'There is no user with that email address.',
+  incorrectCredentials: 'Your email or password is incorrect.',
   accountSuspended: 'Your account was suspended.',
   passwordRequiredForOperation: 'Password is required for this operation',
   incorrectPassword: 'Your password is incorrect.',
@@ -82,6 +84,20 @@ const messages = {
  * a suspension check: isInactive() checks only the literal `inactive` status.
  */
 const inactiveStates = ['inactive', 'locked'];
+
+/** The one sign-in failure for an unknown email or a missing or wrong password, as in Better Auth. */
+const incorrectCredentialsError = () =>
+  new errors.ValidationError({ message: tpl(messages.incorrectCredentials) });
+
+let dummyHash;
+/** A bcrypt hash of a random password, hashed once at the configured cost. */
+const getDummyHash = () => {
+  dummyHash ??= security.password.hash(randomUUID()).catch((err) => {
+    dummyHash = undefined;
+    throw err;
+  });
+  return dummyHash;
+};
 
 const User = ghostBookshelf.Model.extend(
   {
@@ -1124,53 +1140,53 @@ const User = ghostBookshelf.Model.extend(
       );
     },
 
-    // Finds the user by email, and checks the password
-    // @TODO: shorten this function and rename...
-    check: function check(object) {
-      const self = this;
+    /**
+     * Finds the user by email and checks the password. An unknown email, a
+     * missing or wrong password, and a user without a password all fail with
+     * the same error after the same bcrypt work, so sign-in can't tell
+     * whether an address belongs to a staff user. A locked or suspended
+     * status is only revealed once the password matches, as in Better Auth's
+     * sign-in.
+     */
+    check: async function check(object) {
+      const user = await this.getByEmail(object.email).catch((err) => {
+        if (err.message === 'NotFound' || err.message === 'EmptyResponse') {
+          return null;
+        }
+        throw err;
+      });
 
-      return this.getByEmail(object.email)
-        .then((user) => {
-          if (!user) {
-            throw new errors.NotFoundError({
-              message: tpl(messages.noUserWithEnteredEmailAddr),
-            });
-          }
+      const storedHash = user ? await readPasswordHash(ghostBookshelf.knex, { id: user.id }) : null;
+      // A real bcrypt hash, so an unknown user costs the same compare as a known one
+      const hash =
+        storedHash && storedHash !== PASSWORD_PLACEHOLDER ? storedHash : await getDummyHash();
 
-          if (user.isLocked()) {
-            throw new errors.PasswordResetRequiredError();
-          }
+      try {
+        await this.isPasswordCorrect({ plainPassword: object.password, hashedPassword: hash });
+      } catch (err) {
+        if (err instanceof errors.ValidationError) {
+          throw incorrectCredentialsError();
+        }
+        throw err;
+      }
 
-          if (user.isInactive()) {
-            throw new errors.NoPermissionError({
-              message: tpl(messages.accountSuspended),
-            });
-          }
+      if (!user || hash !== storedHash) {
+        throw incorrectCredentialsError();
+      }
 
-          return readPasswordHash(ghostBookshelf.knex, { id: user.id })
-            .then((hash) => {
-              return self.isPasswordCorrect({
-                plainPassword: object.password,
-                hashedPassword: hash,
-              });
-            })
-            .then(() => {
-              return user.updateLastSeen();
-            })
-            .then(() => {
-              user.set({ status: 'active' });
-              return user.save();
-            });
-        })
-        .catch((err) => {
-          if (err.message === 'NotFound' || err.message === 'EmptyResponse') {
-            throw new errors.NotFoundError({
-              message: tpl(messages.noUserWithEnteredEmailAddr),
-            });
-          }
+      if (user.isLocked()) {
+        throw new errors.PasswordResetRequiredError();
+      }
 
-          throw err;
+      if (user.isInactive()) {
+        throw new errors.NoPermissionError({
+          message: tpl(messages.accountSuspended),
         });
+      }
+
+      await user.updateLastSeen();
+      user.set({ status: 'active' });
+      return user.save();
     },
 
     isPasswordCorrect: function isPasswordCorrect(object) {

@@ -17,6 +17,7 @@ export type Limiters = Record<
   | 'globalBlock'
   | 'globalReset'
   | 'userLogin'
+  | 'userLoginEmail'
   | 'userReset'
   | 'sendVerificationCode'
   | 'userVerification'

@@ -90,11 +90,9 @@ describe('Sessions API', function () {
       configUtils.set('spam:user_login:freeRetries', 100);
       await resetRateLimits();
 
-      // Better Auth answers an unknown email like a wrong password (422), so sign-in can't enumerate staff
-      const unknownUserStatus = configUtils.config.get('auth:engine') === 'better-auth' ? 422 : 404;
-
+      // An unknown email fails like a wrong password, so sign-in can't enumerate staff
       for (const path of ['session', 'session/', 'SESSION', 'Session/']) {
-        assert.equal((await login(path)).status, unknownUserStatus);
+        assert.equal((await login(path)).status, 422);
       }
 
       assert.equal((await login('session')).status, 429);
@@ -142,6 +140,33 @@ describe('Sessions API', function () {
       configUtils.set('security:staffDeviceVerification', false);
       configUtils.set('spam:global_block:freeRetries', globalRetries);
       configUtils.set('spam:user_login:freeRetries', loginRetries);
+      await resetRateLimits();
+    }
+  });
+
+  it('Limits sign-in attempts on one email across IP addresses', async function () {
+    const emailRetries = configUtils.config.get('spam').user_login_email.freeRetries;
+    const owner = await fixtureManager.get('users', 0);
+
+    // Each attempt from a new IP, so only the per-email count can see them all
+    const login = (ip, username) =>
+      agent
+        .post('session/', { headers: { 'x-forwarded-for': ip } })
+        .body({ grant_type: 'password', username, password: '[REDACTED:password]' });
+
+    try {
+      configUtils.set('spam:user_login_email:freeRetries', 2);
+      await resetRateLimits();
+
+      for (let i = 0; i < 3; i++) {
+        await login(`192.0.2.${i + 1}`, owner.email).expectStatus(422);
+      }
+      await login('192.0.2.10', owner.email.toUpperCase()).expectStatus(429);
+
+      // Another email from the same new IP keeps its own count
+      await login('192.0.2.11', 'someone-else@example.com').expectStatus(422);
+    } finally {
+      configUtils.set('spam:user_login_email:freeRetries', emailRetries);
       await resetRateLimits();
     }
   });

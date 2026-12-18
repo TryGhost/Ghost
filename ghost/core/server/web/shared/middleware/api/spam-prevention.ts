@@ -402,6 +402,22 @@ const userLogin = () =>
       }),
   });
 
+// Stops login attempts for one email from any number of IPs, which userLogin's
+// per-IP count can't see. Waits are capped at an hour, since anyone can run up
+// a staff user's count; a password reset still signs them in. The email's count
+// is reset on successful login. Default 10 attempts per hour per email
+const userLoginEmail = () =>
+  limiter('userLoginEmail', 'user_login_email', {
+    ignoreIP: true,
+    key: (req) => emailKey(bodyField(req, 'username')),
+    onBlocked: (retryAfterMs) =>
+      new errors.TooManyRequestsError({
+        message: `Too many login attempts. Please wait ${waitText(retryAfterMs)} before trying again, or reset your password.`,
+        context: tpl(messages.tooManySigninAttempts.context),
+        help: tpl(messages.tooManySigninAttempts.context),
+      }),
+  });
+
 // Stops password reset requests when there are (freeRetries + 1) requests per lifetime per IP
 // Defaults here are 5 attempts per hour per IP
 // The endpoint is then locked for an hour
@@ -510,6 +526,7 @@ const spamPrevention = {
   globalBlock,
   globalReset,
   userLogin,
+  userLoginEmail,
   sendVerificationCode,
   verificationEmail,
   userVerification,

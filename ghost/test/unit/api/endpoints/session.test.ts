@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import { UnauthorizedError } from '@tryghost/errors';
+import { UnauthorizedError, ValidationError } from '@tryghost/errors';
 
 // @ts-expect-error This module lacks type definitions.
 import models = require('../../../../core/server/models');
@@ -12,12 +12,18 @@ import type sessionMiddlewareType from '../../../../core/server/auth/session';
 const sessionServiceMiddleware: typeof sessionMiddlewareType =
   require('../../../../core/server/auth/session').default;
 const spamPrevention = require('../../../../core/server/web/shared/middleware/api/spam-prevention');
+const api = require('../../../../core/server/api/endpoints');
 
-/** Stubs the userLogin limiter's resetRequest, resolving or rejecting with `error`. */
+/**
+ * Stubs the userLogin limiter's resetRequest, resolving or rejecting with
+ * `error`, and the userLoginEmail limiter's, which always resolves.
+ */
 const stubLoginReset = (error?: Error) => {
   const resetRequest = error ? sinon.stub().rejects(error) : sinon.stub().resolves();
   sinon.stub(spamPrevention, 'userLogin').returns({ resetRequest });
-  return resetRequest;
+  const emailResetRequest = sinon.stub().resolves();
+  sinon.stub(spamPrevention, 'userLoginEmail').returns({ resetRequest: emailResetRequest });
+  return Object.assign(resetRequest, { emailResetRequest });
 };
 
 type TestRequest = {
@@ -99,6 +105,7 @@ describe('Session controller', function () {
         })
         .then(function () {
           sinon.assert.calledOnceWithExactly(resetRequest, fakeReq);
+          sinon.assert.calledOnceWithExactly(resetRequest.emailResetRequest, fakeReq);
 
           const createSessionStubCall = createSessionStub.getCall(0);
           assert.equal(fakeReq.user, fakeUser);
@@ -106,6 +113,39 @@ describe('Session controller', function () {
           assert.equal(createSessionStubCall.args[1], fakeRes);
           assert.equal(createSessionStubCall.args[2], fakeNext);
         });
+    });
+
+    it('emails a locked user a reset link without changing the sign-in failure', async function () {
+      const lockedUser = models.User.forge({ status: 'locked', email: 'locked@example.com' });
+      sinon.stub(models.User, 'getByEmail').resolves(lockedUser);
+      const credentialsError = new ValidationError({
+        message: 'Your email or password is incorrect.',
+      });
+      sinon.stub(models.User, 'check').rejects(credentialsError);
+      // Held pending so the test fails if sign-in waits for the reset email
+      let releaseReset = () => {};
+      const resetPending = new Promise<void>((resolve) => {
+        releaseReset = resolve;
+      });
+      const generateResetToken = sinon
+        .stub(api.authentication, 'generateResetToken')
+        .returns(resetPending);
+
+      try {
+        await assert.rejects(
+          sessionController.add({
+            data: { username: 'locked@example.com', password: 'wrong password' },
+            options: { context: {} },
+          }),
+          (err: unknown) => err === credentialsError,
+        );
+
+        sinon.assert.calledOnceWithMatch(generateResetToken, {
+          password_reset: [{ email: 'locked@example.com' }],
+        });
+      } finally {
+        releaseReset();
+      }
     });
 
     it('it returns a function that resets the login limiter for the request and calls next if reset errors', function () {

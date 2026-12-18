@@ -43,6 +43,7 @@ function betterAuth() {
       globalBlock: allow,
       globalReset: allow,
       userLogin: allow,
+      userLoginEmail: allow,
       userReset: allow,
       sendVerificationCode: allow,
       userVerification: allow,

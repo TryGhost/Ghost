@@ -42,6 +42,7 @@ function betterAuthDependencies(): CreateAuthDeps {
       globalBlock: spamPrevention.globalBlock,
       globalReset: spamPrevention.globalReset,
       userLogin: spamPrevention.userLogin,
+      userLoginEmail: spamPrevention.userLoginEmail,
       userReset: spamPrevention.userReset,
       sendVerificationCode: spamPrevention.sendVerificationCode,
       userVerification: spamPrevention.userVerification,

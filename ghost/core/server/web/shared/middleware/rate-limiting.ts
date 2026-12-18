@@ -29,6 +29,14 @@ const rateLimiting = {
   globalBlock: use('globalBlock'),
   globalReset: use('globalReset'),
   userLogin: use('userLogin'),
+
+  // Without an email every request would share one key; session.add rejects those
+  userLoginEmail(req: Request, res: Response, next: NextFunction) {
+    if (!spamPrevention.emailKey(req.body?.username)) {
+      return next();
+    }
+    return use('userLoginEmail')(req, res, next);
+  },
   userReset: use('userReset'),
   sendVerificationCode: use('sendVerificationCode'),
   userVerification: use('userVerification'),
