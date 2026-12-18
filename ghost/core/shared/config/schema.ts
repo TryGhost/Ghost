@@ -3,8 +3,11 @@ import { z } from 'zod';
 import { auth } from './schema/auth';
 import { database } from './schema/database';
 import { explore } from './schema/explore';
+import { klipy } from './schema/klipy';
+import { opensea } from './schema/opensea';
 import { httpUrl } from './schema/primitives';
 import { spam } from './schema/spam';
+import { twitter } from './schema/twitter';
 import { updateCheck } from './schema/update-check';
 import { makePathsAbsolute } from './utils';
 
@@ -136,7 +139,10 @@ const configShape = z.looseObject({
   // Feature config, one file per area in ./schema. See SCHEMA.md.
   auth,
   explore,
+  klipy,
+  opensea,
   spam,
+  twitter,
   updateCheck,
 });
 

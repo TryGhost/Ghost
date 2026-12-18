@@ -159,5 +159,15 @@
         "enabled": true,
         "url": "https://updates.ghost.org",
         "forceUpdate": false
+    },
+    "klipy": {
+        "apiKey": null,
+        "contentFilter": "off"
+    },
+    "opensea": {
+        "privateReadOnlyApiKey": null
+    },
+    "twitter": {
+        "privateReadOnlyToken": null
     }
 }
