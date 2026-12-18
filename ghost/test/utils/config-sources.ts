@@ -25,6 +25,7 @@ export function configSources(extra: Record<string, unknown> = {}): Record<strin
       auth: defaults.auth,
       spam: defaults.spam,
       updateCheck: defaults.updateCheck,
+      services: defaults.services,
       database: { client: 'better-sqlite3', connection: { filename: '/tmp/ghost-test.db' } },
     },
     extra,
