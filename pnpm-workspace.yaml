@@ -135,7 +135,7 @@ catalog:
   '@types/node': 22.20.8
   '@types/picomatch': 4.0.3
   '@types/proper-lockfile': 4.1.4
-  '@types/react': 18.3.32
+  '@types/react': 18.3.33
   '@types/react-dom': 18.3.7
   '@types/sanitize-html': 2.16.2
   '@types/semver': 7.8.0
@@ -178,7 +178,7 @@ catalog:
   file-type: 21.3.4
   flexsearch: 0.7.43
   fs-extra: 11.4.1
-  glob: 15.0.3
+  glob: 15.0.5
   globals: 17.15.0
   got: 16.3.2
   highlight.js: 11.12.0
@@ -308,7 +308,7 @@ catalogs:
   react17:
     react: 17.0.2
     react-dom: 17.0.2
-    '@types/react': 17.0.94
+    '@types/react': 17.0.95
     '@types/react-dom': 17.0.26
     '@testing-library/react': 12.1.5
   tailwind3:
