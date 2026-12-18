@@ -2,20 +2,10 @@ import logging from '@tryghost/logging';
 import request from '@tryghost/request';
 import { RemoteFlagsService } from './remote-flags-service';
 import * as flagOverrides from '../../../shared/labs-flag-overrides';
+import type { ConfigInstance } from '../../../shared/config/loader';
 
 // Every site seeds a site_uuid setting, so it's a universal ramp key.
 const settingsCache = require('../../../shared/settings-cache');
-
-// Config slice this module needs; injected so init() stays testable.
-interface ConfigLike {
-  get(key: string): unknown;
-}
-
-interface RemoteFlagsConfig {
-  enabled?: boolean;
-  url?: string | null;
-  pollInterval?: unknown;
-}
 
 // Floor for the poll interval: many instances can share one manifest host, so a
 // too-small or units-confused (seconds-as-ms) value is rejected, not honored.
@@ -32,12 +22,12 @@ let instance: RemoteFlagsService | null = null;
  *
  * @returns the running service, or null when inert
  */
-export function init(config: ConfigLike): RemoteFlagsService | null {
+export function init(config: Pick<ConfigInstance, 'get'>): RemoteFlagsService | null {
   if (instance) {
     return instance;
   }
 
-  const remoteFlags = (config.get('remoteFlags') as RemoteFlagsConfig) || {};
+  const remoteFlags = config.get('remoteFlags');
 
   if (remoteFlags.enabled !== true || !remoteFlags.url) {
     return null;

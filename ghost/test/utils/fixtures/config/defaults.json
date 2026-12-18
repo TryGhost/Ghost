@@ -159,5 +159,10 @@
         "enabled": true,
         "url": "https://updates.ghost.org",
         "forceUpdate": false
+    },
+    "remoteFlags": {
+        "enabled": false,
+        "url": null,
+        "pollInterval": null
     }
 }
