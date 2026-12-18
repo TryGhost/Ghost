@@ -1,4 +1,6 @@
 import sinon from 'sinon';
+import http from 'node:http';
+import { once } from 'node:events';
 
 import assert from 'node:assert/strict';
 import nock from 'nock';
@@ -10,6 +12,8 @@ import externalRequest from '../../../../../core/server/lib/request-external.js'
 
 // @ts-expect-error This module lacks type definitions.
 import MentionDiscoveryService from '../../../../../core/server/services/mentions/mention-discovery-service';
+
+const configUtils = require('../../../../utils/config-utils');
 
 describe('MentionDiscoveryService', function () {
   let logging: ReturnType<typeof createLoggingFake>;
@@ -244,6 +248,90 @@ describe('MentionDiscoveryService', function () {
       const endpoint = await service.getEndpoint(url);
 
       assert.equal(endpoint, null);
+    });
+  });
+
+  describe('Large responses', function () {
+    const MiB = 1024 * 1024;
+    const endpointTag = '<link rel="webmention" href="http://webmentions.endpoint.io" />';
+    let server: http.Server;
+    let origin: string;
+    // A real server rather than nock, which hands over the whole body at once:
+    // this one writes only as fast as Ghost reads, so `served` shows when it stops.
+    let served: number;
+    let respond: (res: http.ServerResponse) => void;
+
+    function sendHtml(res: http.ServerResponse, size: number) {
+      const chunk = Buffer.alloc(64 * 1024, ' ');
+      const write = () => {
+        while (served < size && !res.destroyed) {
+          served += chunk.length;
+          if (!res.write(chunk)) {
+            res.once('drain', write);
+            return;
+          }
+        }
+        res.end(endpointTag);
+      };
+      write();
+    }
+
+    beforeEach(async function () {
+      configUtils.set('env', 'development');
+      nock.enableNetConnect('127.0.0.1');
+      served = 0;
+      server = http.createServer((req, res) => respond(res));
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      assert(address && typeof address === 'object');
+      origin = `http://127.0.0.1:${address.port}`;
+    });
+
+    afterEach(async function () {
+      server.closeAllConnections();
+      server.close();
+      await configUtils.restore();
+    });
+
+    it('Stops reading a response that grows past 5 MB', async function () {
+      respond = (res) => {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        sendHtml(res, 64 * MiB);
+      };
+
+      const endpoint = await service.getEndpoint(new URL(`${origin}/`));
+
+      assert.equal(endpoint, null);
+      assert(served < 16 * MiB, `read ${served} bytes`);
+      sinon.assert.notCalled(logging.warn);
+    });
+
+    it('Refuses a response that declares more than 5 MB', async function () {
+      respond = (res) => {
+        res.writeHead(200, {
+          'content-type': 'text/html',
+          'content-length': String(16 * 1024 * MiB),
+        });
+        sendHtml(res, 64 * MiB);
+      };
+
+      const endpoint = await service.getEndpoint(new URL(`${origin}/installer.pkg`));
+
+      assert.equal(endpoint, null);
+      assert(served < 16 * MiB, `read ${served} bytes`);
+    });
+
+    it('Reads a page just under 5 MB in full', async function () {
+      respond = (res) => {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        sendHtml(res, 4 * MiB);
+      };
+
+      const endpoint = await service.getEndpoint(new URL(`${origin}/`));
+
+      assert(endpoint instanceof URL);
+      assert.equal(endpoint.href, 'http://webmentions.endpoint.io/');
     });
   });
 });

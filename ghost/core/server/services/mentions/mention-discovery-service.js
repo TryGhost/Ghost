@@ -1,3 +1,8 @@
+// Discovery reads a whole response, so a link to a large file (an installer, a
+// video) would otherwise be downloaded into memory in full. Pages that announce
+// a webmention endpoint are far smaller than this.
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+
 module.exports = class MentionDiscoveryService {
   #externalRequest;
   #logging;
@@ -18,8 +23,10 @@ module.exports = class MentionDiscoveryService {
    * @returns {Promise<URL|null>}
    */
   async getEndpoint(url) {
+    const abort = new AbortController();
+    let tooLarge = false;
     try {
-      const response = await this.#externalRequest(url.href, {
+      const request = this.#externalRequest(url.href, {
         throwHttpErrors: true,
         followRedirect: true,
         maxRedirects: 10,
@@ -30,9 +37,25 @@ module.exports = class MentionDiscoveryService {
           // Only retry on network issues, or specific HTTP status codes
           limit: 3,
         },
+        signal: abort.signal,
       });
+      // `total` is the declared Content-Length, so a large file is refused before
+      // its body arrives; `transferred` covers responses that declare none.
+      request.on('downloadProgress', ({ transferred, total }) => {
+        if (transferred > MAX_RESPONSE_BYTES || (total ?? 0) > MAX_RESPONSE_BYTES) {
+          tooLarge = true;
+          abort.abort();
+        }
+      });
+      const response = await request;
       return await this.getEndpointFromResponse(response);
     } catch (error) {
+      if (tooLarge) {
+        this.#logging.info(
+          `Skipped webmention discovery for ${url.href}: the response is larger than ${MAX_RESPONSE_BYTES} bytes`,
+        );
+        return null;
+      }
       this.#logging.warn(`Error fetching ${url.href} to discover webmention endpoint`, error);
       return null;
     }
