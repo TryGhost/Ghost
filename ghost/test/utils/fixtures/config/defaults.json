@@ -155,6 +155,11 @@
         "defaultSettings": "core/server/data/schema/default-settings/default-settings",
         "assetSrc": "core/frontend/src"
     },
+    "security": {
+        "allowWebhookInternalIPs": false,
+        "staffDeviceVerification": true,
+        "embedPreviewUrl": "https://public.ghostembeds.com/"
+    },
     "updateCheck": {
         "enabled": true,
         "url": "https://updates.ghost.org",
