@@ -14,7 +14,8 @@ export const replace = async (
 ): Promise<string> => {
   try {
     const tokens = tokenize(html);
-    const replacements = [];
+    const parts: string[] = [];
+    let cursor = 0;
 
     let inAnchor = false;
     let inHref = false;
@@ -56,8 +57,9 @@ export const replace = async (
           }
           if (url) {
             const replacement = await replaceLink(url, path);
-            const str = replacement.toString();
-            replacements.push({ url: str, start: token.start + 1, end: token.end - 1 });
+            // Keep the quotes in the original HTML and only replace the value between them.
+            parts.push(html.slice(cursor, token.start + 1), replacement.toString());
+            cursor = token.end - 1;
           }
 
           inHref = false;
@@ -65,18 +67,12 @@ export const replace = async (
       }
     }
 
-    let offsetAdjustment = 0;
+    if (parts.length === 0) {
+      return html;
+    }
 
-    replacements.forEach(({ url, start, end }) => {
-      const originalLength = end - start;
-      const replacementLength = url.length;
-
-      html = html.slice(0, start + offsetAdjustment) + url + html.slice(end + offsetAdjustment);
-
-      offsetAdjustment += replacementLength - originalLength;
-    });
-
-    return html;
+    parts.push(html.slice(cursor));
+    return parts.join('');
   } catch (e) {
     // do nothing in case of error,
     // we don't want to break the content for the sake of member attribution
