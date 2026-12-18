@@ -159,5 +159,18 @@
         "enabled": true,
         "url": "https://updates.ghost.org",
         "forceUpdate": false
-    }
+    },
+    "adminFrameProtection": true,
+    "backgroundJobs": {
+        "emailAnalytics": true,
+        "clickTrackingLastSeenAtUpdater": true
+    },
+    "compress": true,
+    "privacy": false,
+    "queryParameterFiltering": {
+        "enabled": false
+    },
+    "sendWelcomeEmail": true,
+    "useMinFiles": true,
+    "verifyRequestIntegrity": true
 }

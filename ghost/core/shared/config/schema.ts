@@ -1,11 +1,19 @@
 import type { OmitIndexSignature } from 'type-fest';
 import { z } from 'zod';
+import { adminFrameProtection } from './schema/admin-frame-protection';
 import { auth } from './schema/auth';
+import { backgroundJobs } from './schema/background-jobs';
+import { compress } from './schema/compress';
 import { database } from './schema/database';
 import { explore } from './schema/explore';
 import { httpUrl } from './schema/primitives';
+import { privacy } from './schema/privacy';
+import { queryParameterFiltering } from './schema/query-parameter-filtering';
+import { sendWelcomeEmail } from './schema/send-welcome-email';
 import { spam } from './schema/spam';
 import { updateCheck } from './schema/update-check';
+import { useMinFiles } from './schema/use-min-files';
+import { verifyRequestIntegrity } from './schema/verify-request-integrity';
 import { makePathsAbsolute } from './utils';
 
 /** Better Auth needs MySQL, so SQLite stays on legacy whatever auth:engine says. */
@@ -134,10 +142,18 @@ const configShape = z.looseObject({
   database,
 
   // Feature config, one file per area in ./schema. See SCHEMA.md.
+  adminFrameProtection,
   auth,
+  backgroundJobs,
+  compress,
   explore,
+  privacy,
+  queryParameterFiltering,
+  sendWelcomeEmail,
   spam,
   updateCheck,
+  useMinFiles,
+  verifyRequestIntegrity,
 });
 
 export const configSchema = configShape.transform(legacyAuthOnSqlite);
