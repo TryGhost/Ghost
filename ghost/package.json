@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.84.2-rc.0",
+  "version": "6.84.3-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -265,7 +265,7 @@
     "@types/nconf": "catalog:",
     "@types/node": "catalog:",
     "@types/on-headers": "1.0.4",
-    "@types/papaparse": "5.5.2",
+    "@types/papaparse": "5.5.3",
     "@types/probability-distributions": "catalog:",
     "@types/sanitize-html": "catalog:",
     "@types/semver": "catalog:",
@@ -303,7 +303,7 @@
   },
   "engines": {
     "cli": "^1.29.1",
-    "node": "^22.24.0 || ^24.24.0 || ^26.15.0"
+    "node": "^22.24.0 || ^24.24.0 || ^26.15.1"
   },
   "nx": {
     "tags": [

@@ -65,7 +65,7 @@ catalog:
   '@codemirror/lang-javascript': 6.2.5
   '@codemirror/lang-json': 6.0.2
   '@codemirror/lang-markdown': 6.5.3
-  '@codemirror/lang-yaml': 6.1.3
+  '@codemirror/lang-yaml': 6.1.4
   '@codemirror/language': 6.13.1
   '@codemirror/search': 6.7.3
   '@codemirror/state': 6.7.6
@@ -111,7 +111,7 @@ catalog:
   '@tryghost/helpers': 1.1.112
   '@tryghost/http-cache-utils': 2.4.0
   '@tryghost/logging': 6.2.0
-  '@tryghost/mg-clean-html': 0.13.10
+  '@tryghost/mg-clean-html': 0.13.11
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.1
   '@tryghost/nql': 0.14.2
@@ -180,7 +180,7 @@ catalog:
   fs-extra: 11.4.1
   glob: 15.0.3
   globals: 17.15.0
-  got: 16.3.1
+  got: 16.3.2
   highlight.js: 11.12.0
   html-minifier-next: 9.1.4
   html-to-text: 10.0.1
@@ -274,7 +274,7 @@ catalog:
   '@dnd-kit/sortable': 10.0.0
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
-  '@hookform/resolvers': 7.0.16
+  '@hookform/resolvers': 7.0.18
   unidecode: 1.1.0
   mppx: 0.17.4
   '@x402/core': 2.29.0
@@ -292,7 +292,7 @@ catalog:
   remark-validate-links: 13.1.0
   markdownlint-cli2: 0.24.2
   parse-email-address: 0.0.5
-  nodemailer: 10.6.6
+  nodemailer: 10.6.7
   '@types/nodemailer': 8.0.2
   '@breejs/later': 4.2.0
   fastq: ^1.20.1
@@ -471,8 +471,8 @@ minimumReleaseAgeExclude:
   # nx pins its platform binaries to its own exact version, so the release age
   # of nx itself still gates them
   - '@nx/nx-*'
-  # devEngines runtime: Node.js December 2026 security release
-  - node@26.15.0
+  # devEngines runtime: Node.js 26.15.1 JSON.parse security fix (CVE-2026-143945)
+  - node@26.15.1
   # mysql2 security advisories fixed in 3.26.x
   - mysql2@3.26.4
 
