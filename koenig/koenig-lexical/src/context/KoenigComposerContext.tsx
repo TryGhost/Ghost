@@ -94,6 +94,12 @@ export interface LinkSearchGroup {
     items: LinkSearchItem[];
 }
 
+// A link the host offers as a suggestion in URL inputs
+export interface AutocompleteLink {
+    value: string;
+    label: string;
+}
+
 export interface CardConfig {
     createSnippet?: (snippet: Snippet) => void;
     deleteSnippet?: (snippet: {name: string}) => void;
@@ -101,7 +107,7 @@ export interface CardConfig {
     embedPreviewUrl?: string;
     fetchEmbed?: (url: string, options: FetchEmbedOptions) => Promise<EmbedResponse>;
     fetchLabels?: () => Promise<string[]>;
-    fetchAutocompleteLinks?: () => Promise<{value: string; label: string}[]>;
+    fetchAutocompleteLinks?: () => Promise<AutocompleteLink[]>;
     // resolves to undefined when the search was cancelled
     searchLinks?: (term?: string) => Promise<LinkSearchGroup[] | undefined>;
     siteUrl?: string;
