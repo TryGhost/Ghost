@@ -99,7 +99,7 @@ export function MultiSelectDropdown({placeholder = '', items = [], availableItem
     );
 
     const filteredItems = nonSelectedItems.filter(item => item.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
-    let prefixItem = '';
+    const prefixItem = '';
     const defaultSelected = filteredItems[0];
 
     if (filter && allowAdd) {

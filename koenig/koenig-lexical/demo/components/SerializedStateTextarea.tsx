@@ -7,7 +7,7 @@ import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
 hljs.registerLanguage('json', json);
 
-const SerializedStateTextarea = ({isOpen}) => {
+const SerializedStateTextarea = ({isOpen}: {isOpen: boolean}) => {
     const [editor] = useLexicalComposerContext();
 
     const renderEditorState = () => JSON.stringify(editor.getEditorState().toJSON(), null, 2);
