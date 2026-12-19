@@ -2156,7 +2156,8 @@ jobs:
 
       # pack.mts emits the same tree in two layouts. The prefix-free tarball is
       # the release asset; the -npm one carries the package/ prefix npm and
-      # today's Ghost-CLI need, and goes away with the npm publish in 7.0.
+      # today's Ghost-CLI need.
+      # @TODO: Ghost 7.0 - drop the -npm tarball upload with the npm publish
       - name: Upload release tarball
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
