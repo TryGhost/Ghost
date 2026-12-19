@@ -76,31 +76,6 @@ describe('validators/input/all', function () {
       });
     });
 
-    it('should run global validations on an type that has validation defined', function () {
-      const frame = {
-        options: {
-          slug: 'not a valid slug %%%%% http://',
-        },
-      };
-
-      const apiConfig = {
-        options: {
-          slug: {
-            required: true,
-          },
-        },
-      };
-
-      return shared.validators.input.all.all(apiConfig, frame).then(
-        () => {
-          throw new Error('Should not resolve');
-        },
-        (err) => {
-          assert.ok(err);
-        },
-      );
-    });
-
     it('allows empty values', function () {
       const frame = {
         options: {
@@ -238,115 +213,6 @@ describe('validators/input/all', function () {
         });
     });
 
-    it('invalid fields', function () {
-      const frame = {
-        options: {
-          context: {},
-          id: 'invalid',
-        },
-      };
-
-      const apiConfig = {};
-
-      return shared.validators.input.all
-        .all(apiConfig, frame)
-        .then(Promise.reject)
-        .catch((err) => {
-          assert.ok(err);
-        });
-    });
-
-    it('allows supported id values', async function () {
-      const ids = ['a'.repeat(24), 'me', 'ME'];
-
-      for (const id of ids) {
-        const frame = {
-          options: {
-            context: {},
-            id,
-          },
-        };
-
-        await shared.validators.input.all.all({}, frame);
-      }
-    });
-
-    it('rejects legacy numeric id values', async function () {
-      for (const id of ['1', 1]) {
-        const frame = {
-          options: {
-            context: {},
-            id,
-          },
-        };
-
-        await assert.rejects(shared.validators.input.all.all({}, frame), (err) => {
-          assert.ok(err instanceof Error);
-          assert.equal(err.message, 'Validation (matches) failed for id');
-          return true;
-        });
-      }
-    });
-
-    it('rejects id values that contain me as a substring', async function () {
-      const ids = [
-        "aaaaaaaaaaaaaaaaaaaaaaaa',member_id:'aaaaaaaaaaaaaaaaaaaaaaaa",
-        'member_id',
-        'not-me',
-        'me123',
-        '123me',
-      ];
-
-      for (const id of ids) {
-        const frame = {
-          options: {
-            context: {},
-            id,
-          },
-        };
-
-        await assert.rejects(shared.validators.input.all.all({}, frame), (err) => {
-          assert.ok(err instanceof Error);
-          assert.equal(err.message, 'Validation (matches) failed for id');
-          return true;
-        });
-      }
-    });
-
-    it('allows supported limit values', async function () {
-      const limits = ['10', '0', 'all'];
-
-      for (const limit of limits) {
-        const frame = {
-          options: {
-            context: {},
-            limit,
-          },
-        };
-
-        await shared.validators.input.all.all({}, frame);
-      }
-    });
-
-    it('rejects limit values that only partially match supported values', async function () {
-      const limits = ['10junk', 'junkall', '10all'];
-
-      for (const limit of limits) {
-        const frame = {
-          options: {
-            context: {},
-            limit,
-          },
-        };
-
-        await assert.rejects(shared.validators.input.all.all({}, frame), (err) => {
-          assert.ok(err instanceof Error);
-          assert.equal(err.message, 'Validation (matches) failed for limit');
-          return true;
-        });
-      }
-    });
-
     it('fails on invalid allowed values for non-include fields', function () {
       const frame = {
         options: {
@@ -395,16 +261,22 @@ describe('validators/input/all', function () {
           context: {},
         },
         data: {
-          id: 'no-id',
+          status: 'aus',
         },
       };
 
-      const apiConfig = {};
+      const apiConfig = {
+        data: {
+          status: {
+            values: ['draft'],
+          },
+        },
+      };
 
       const result = shared.validators.input.all.browse(apiConfig, frame);
       assert.ok(result);
       return result.then(Promise.reject).catch((err) => {
-        assert.ok(err);
+        assert.equal(err.message, 'Validation (AllowedValues) failed for status');
       });
     });
   });

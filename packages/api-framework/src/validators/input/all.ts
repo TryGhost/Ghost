@@ -1,7 +1,6 @@
 import createDebug from '@tryghost/debug';
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
-import validator from '@tryghost/validator';
 import _ from 'lodash';
 import { withoutPrincipal, type Dictionary } from '../../frame.ts';
 import type { ApiConfiguration } from '../../pipeline.ts';
@@ -23,27 +22,8 @@ const messages = {
   invalidIdProvided: 'Invalid id provided.',
 };
 
-const GLOBAL_VALIDATORS: Record<string, false | Dictionary> = {
-  id: { matches: /^(?:[a-f\d]{24}|me)$/i },
-  page: { matches: /^\d+$/ },
-  limit: { matches: /^(?:\d+|all)$/ },
-  from: { isDate: true },
-  to: { isDate: true },
-  columns: { matches: /^[\w, ]+$/ },
-  order: { matches: /^[a-z0-9_,. ]+$/i },
-  uuid: { isUUID: true },
-  slug: { isSlug: true },
-  name: {},
-  email: { isEmail: true },
-  context: false,
-  forUpdate: false,
-  transacting: false,
-  include: false,
-  formats: false,
-};
-
 const validate = (config: ValidationConfiguration = {}, attrs: Dictionary = {}) => {
-  let validationErrors: Error[] = [];
+  const validationErrors: Error[] = [];
 
   Object.entries(config).forEach(([key, value]) => {
     if (!Array.isArray(value) && value.required && !attrs[key]) {
@@ -61,13 +41,6 @@ const validate = (config: ValidationConfiguration = {}, attrs: Dictionary = {}) 
   const logged = withoutPrincipal(attrs);
   Object.entries(attrs).forEach(([key, value]) => {
     debug(key, logged[key]);
-
-    if (GLOBAL_VALIDATORS[key]) {
-      debug('global validation');
-      validationErrors = validationErrors.concat(
-        validator.validate(value, key, GLOBAL_VALIDATORS[key]),
-      );
-    }
 
     if (config?.[key]) {
       const rule = config[key];

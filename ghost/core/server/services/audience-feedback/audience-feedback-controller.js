@@ -126,7 +126,7 @@ class AudienceFeedbackController {
   async browse(frame) {
     const postId = frame.data.id;
     const options = {
-      limit: frame.options.limit || 10,
+      limit: frame.options.limit ?? 10,
       page: frame.options.page || 1,
       withMember: false,
     };

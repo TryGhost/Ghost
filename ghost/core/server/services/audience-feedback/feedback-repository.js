@@ -75,7 +75,7 @@ module.exports = class FeedbackRepository {
 
   async getForPost(postId, options = {}) {
     const findOptions = {
-      limit: options.limit || 10,
+      limit: options.limit ?? 10,
       page: options.page || 1,
       order: 'created_at DESC',
       filter:
