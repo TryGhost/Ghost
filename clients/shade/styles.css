@@ -33,6 +33,14 @@
   }
 }
 
+/* A detail title that can run long, such as a post or tag name. */
+.page-title-medium {
+  font-size: var(--text-3xl);
+  font-weight: var(--font-weight-title);
+  letter-spacing: var(--tracking-tighter);
+  line-height: var(--leading-tighter);
+}
+
 /* admin7Design: a heading for a section inside a page, one step below the page's
    title. Comes after the utilities at their specificity, so it beats text classes. */
 .section-heading:where([data-admin7-design='true'] *) {
@@ -46,8 +54,7 @@
   font-feature-settings: 'dlig', 'zero', 'ss01', 'ss02', 'cv10', 'cv06';
 }
 
-/* Settings headings share weight and tracking without changing headings on
-   member and tag details. Large Settings titles keep their own size. */
+/* Settings group headings have their own weight and tracking. */
 .settings-heading:where([data-admin7-design='true'] *) {
   font-weight: var(--font-weight-settings-heading);
   letter-spacing: var(--tracking-settings-heading);
@@ -214,138 +221,212 @@ html.theme-switching *::after {
   background: var(--background);
 }
 
-/* A page's large title (e.g. a list page's, ListPage with large titles on):
-   the space above it and its size grow with the window.
-   - space: 28px at 600px tall, 100px from 900px. Admin follows the space beside
-     the page's content instead (admin-layout.tsx).
-   - size: 28px at 800px wide, 44px from 1380px. Admin follows the page area's
-     width instead (admin-layout.tsx).
-   - size, a step down: 8/11 of it (32px at most, not under 20px), for titles
-     that can run long, like a post's */
+/* Admin sets the space above page titles from its content gutters. */
 :root {
   --large-title-space: clamp(28px, calc(24vh - 116px), 100px);
-  --large-title-size: clamp(28px, calc(2.76vw + 6px), 44px);
-  --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
 }
 
-/* A list page's large title handing over to its sticky header as the page
-   scrolls (ListPage, with large titles on): the title eases out over the first half of the
-   handover, the header's solid background eases in over the second, and once
-   the header has stuck (data-condensed), its small title fades in in its own
-   time, however fast the page is scrolling. Tied to scrolling by the browser where it can, so in step with it;
-   elsewhere by --large-title-condense (useLargeTitleCondense). */
-@keyframes large-title-out {
-  from {
-    opacity: 1;
-    animation-timing-function: ease-in;
+/* List and detail pages share one type style. PageHeader.Title picks it up
+   automatically in a host with large titles, including outside ListPage. */
+.large-page-titles :is(.page-title, [data-page-header='title']),
+[data-large-title].page-title {
+  font-size: var(--large-title-size);
+  font-weight: var(--font-weight-title);
+  letter-spacing: var(--page-title-tracking);
+  line-height: var(--page-title-leading);
+}
+
+.page-title-compact {
+  font-size: var(--page-title-compact-size);
+  font-weight: var(--font-weight-title);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+/* Align the sticky row with the floating sidebar's icon and site title.
+   The sidebar adds a 1px border and 20px padding inside its inset.
+   The remaining space above the expanded title scrolls away. */
+[data-large-title-host] {
+  --list-page-header-padding: max(24px, calc(var(--floating-sidebar-inset, 0px) + 1px + 20px));
+  --list-page-title-space: var(--list-title-space, var(--large-title-space));
+  --list-page-title-room: calc(var(--list-page-title-space) - var(--page-gutter));
+  /* Let the spacer reach zero when the minimum gutter is a little larger
+     than the sticky row's padding. */
+  --list-page-title-offset: clamp(
+    0px,
+    calc(var(--list-page-title-space) - var(--list-page-header-padding)),
+    calc(2 * var(--list-page-title-room, 60px))
+  );
+}
+
+/* Reserve room for the expanded title and count. The actions can wrap
+   on narrow screens without changing rows as the title shrinks. */
+[data-large-title-header] [data-page-header='main'] {
+  flex-wrap: wrap;
+}
+
+[data-large-title-header] [data-page-header='left'] {
+  flex: 1 1 22rem;
+  min-width: min-content;
+  height: auto;
+}
+
+/* Animate the scroll state independently so resizing tracks the gutter
+   immediately. The count inherits the title's progress. */
+@property --list-title-expansion {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+[data-large-title-header][data-condensed] [data-large-title] {
+  --list-title-expansion: 0;
+}
+
+/* The 60px above the minimum gutter adds 18px to the title and 3px to
+   the count. Hosts without a page gutter keep their full sizes. */
+[data-large-title].page-title {
+  --list-title-expansion: 1;
+  --title-growth: clamp(
+    0px,
+    calc(var(--list-page-title-room, 60px) * 0.3),
+    calc(var(--large-title-size) - var(--page-title-compact-size))
+  );
+  font-size: calc(
+    var(--page-title-compact-size) + var(--title-growth) * var(--list-title-expansion)
+  );
+
+  /* At 36px the two tracking values differ by 0.72px and the line heights
+     by 7.2px. Spread those changes over the same 60px as the font size. */
+  --expanded-room: calc(var(--list-page-title-room, 60px) * var(--list-title-expansion));
+  letter-spacing: max(
+    var(--page-title-tracking),
+    calc(var(--tracking-tight) - var(--expanded-room) * 0.72 / 60)
+  );
+  line-height: max(
+    calc(var(--page-title-leading) * 1em),
+    calc(var(--leading-tight) - var(--expanded-room) * 7.2 / 60)
+  );
+}
+
+.page-title [data-page-header='count'] {
+  --count-growth: clamp(
+    0px,
+    calc(var(--list-page-title-room, 60px) * 0.05),
+    calc(var(--text-xl) - var(--text-md))
+  );
+  font-size: calc(var(--text-md) + var(--count-growth) * var(--list-title-expansion, 1));
+  font-weight: var(--font-weight-medium);
+  letter-spacing: normal;
+}
+
+/* A breadcrumb header sticks with the trail 24px from the top. Keep table
+   labels below the sticky band, including a segment's filters. */
+[data-large-title-host]:has([data-breadcrumb-header]) {
+  --list-page-header-top: calc(24px - var(--large-title-space));
+}
+
+[data-breadcrumb-header] {
+  position: sticky;
+  top: var(--list-page-header-top, calc(24px - var(--large-title-space)));
+  z-index: 40;
+  flex-shrink: 0;
+  margin-inline: calc(-1 * var(--page-gutter, 0px));
+  padding-inline: var(--page-gutter, 0px);
+  /* Admin also supplies default top padding for list and detail bands. */
+  padding-top: var(--large-title-space) !important;
+  padding-bottom: calc(6 * var(--spacing));
+  background: var(--background);
+  backdrop-filter: none;
+}
+
+[data-breadcrumb-header]:has([data-slot='filter-bar']) {
+  padding-bottom: 0;
+}
+
+/* A collapsing detail header scrolls with the page, so the body must not
+   capture scrolling in its own container. */
+[data-detail-page='detail-page']:has(> [data-breadcrumb-header]) {
+  height: auto;
+}
+
+[data-breadcrumb-header] ~ [data-detail-page='body'] {
+  min-height: auto;
+  overflow: visible;
+}
+
+/* Keep the browser from scrolling back across the threshold as the title
+   collapses. A short page still needs 12px of scroll range afterwards. */
+:is([data-list-page='list-page'], [data-detail-page='detail-page']):has(
+  > [data-breadcrumb-header]
+) {
+  overflow-anchor: none;
+}
+
+:is([data-list-page='list-page'], [data-detail-page='detail-page']):has(
+  > [data-breadcrumb-header][data-condensed]
+) {
+  min-height: calc(100% + 12px);
+}
+
+/* The actions span both rows. Their top margin skips the breadcrumb when
+   expanded and shrinks with the title so the same controls stay mounted. */
+[data-breadcrumb-header] [data-page-header='main'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: var(--control-height) 1fr;
+  row-gap: calc(4 * var(--spacing));
+  align-items: center;
+}
+
+[data-breadcrumb-header] [data-page-header='left'] {
+  display: contents;
+}
+
+[data-breadcrumb-header] [data-page-header='expanded-title'] {
+  grid-area: 2 / 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+[data-breadcrumb-header] [data-page-header='actions'] {
+  grid-area: 1 / 2 / 3;
+  margin-top: calc(var(--control-height) + 4 * var(--spacing));
+}
+
+[data-breadcrumb-header][data-condensed] [data-page-header='main'] {
+  grid-template-rows: var(--control-height) 0fr;
+  row-gap: 0;
+}
+
+[data-breadcrumb-header][data-condensed] [data-page-header='expanded-title'] {
+  visibility: hidden;
+}
+
+[data-breadcrumb-header][data-condensed] [data-page-header='actions'] {
+  margin-top: 0;
+}
+
+/* Once triggered, finish the change even if the user stops scrolling. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-breadcrumb-header][data-title-ready] [data-page-header='main'] {
+    transition:
+      grid-template-rows 120ms var(--ease-emphasized),
+      row-gap 120ms var(--ease-emphasized);
   }
-  50%,
-  to {
-    opacity: 0;
+
+  [data-breadcrumb-header][data-title-ready] [data-page-header='actions'] {
+    transition: margin-top 120ms var(--ease-emphasized);
+  }
+
+  [data-title-ready] [data-large-title] {
+    transition-property: --list-title-expansion;
+    transition-duration: 120ms;
+    transition-timing-function: var(--ease-emphasized);
   }
 }
 
-@keyframes large-title-row-settle {
-  from {
-    translate: 0 0;
-    animation-timing-function: ease-out;
-  }
-  50%,
-  to {
-    translate: 0 8px;
-  }
-}
-
-@keyframes large-title-in {
-  from,
-  50% {
-    opacity: 0;
-    animation-timing-function: ease-out;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* Out quickly as the large title comes back; in slowly once it has gone */
-.large-title-header-title {
-  opacity: 0;
-  transition: opacity 150ms ease-out;
-}
-
-[data-large-title-header][data-condensed] .large-title-header-title {
-  opacity: 1;
-  transition-duration: 450ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .large-title-header-title {
-    transition: none;
-  }
-}
-
-@supports (animation-timeline: view()) {
-  [data-large-title-host] {
-    timeline-scope: --large-title-handover;
-  }
-
-  [data-large-title-marker] {
-    view-timeline: --large-title-handover block;
-  }
-
-  [data-large-title],
-  [data-large-title-header]::before,
-  [data-large-title-header] [data-page-header='main'] {
-    animation-duration: auto;
-    animation-fill-mode: both;
-    animation-timing-function: linear;
-    animation-timeline: --large-title-handover;
-    animation-range: exit;
-  }
-
-  [data-large-title] {
-    animation-name: large-title-out;
-  }
-
-  [data-large-title-header]::before {
-    animation-name: large-title-in;
-  }
-
-  /* The header's first row settles into place as it sticks, padding moving
-     from below it to above it */
-  [data-large-title-header] [data-page-header='main'] {
-    animation-name: large-title-row-settle;
-  }
-}
-
-@supports not (animation-timeline: view()) {
-  [data-large-title] {
-    opacity: clamp(0, calc(1 - var(--large-title-condense, 0) * 2), 1);
-  }
-
-  [data-large-title-header]::before {
-    opacity: clamp(0, calc(var(--large-title-condense, 0) * 2 - 1), 1);
-  }
-
-  [data-large-title-header] [data-page-header='main'] {
-    translate: 0 calc(min(var(--large-title-condense, 0) * 2, 1) * 8px);
-  }
-}
-
-/* With reduced motion, the header's first row doesn't move with the scroll:
-   it takes its settled place as the header sticks */
-@media (prefers-reduced-motion: reduce) {
-  [data-large-title-header] [data-page-header='main'] {
-    animation: none;
-    translate: none;
-  }
-
-  [data-large-title-header][data-condensed] [data-page-header='main'] {
-    translate: 0 8px;
-  }
-}
-
-/* Under a large title, the header's first row (its PageHeader) sits 32px
+/* Under a large title, the header's first row (its PageHeader) sits 24px
    above a separator; a FilterBar following it takes the separator's place,
    and anything else follows 24px below. The header's own row gaps give way to
    these, wherever the page groups its rows. */
@@ -355,18 +436,12 @@ html.theme-switching *::after {
 }
 
 [data-large-title-header] [data-page-header='page-header'] {
-  padding-bottom: 32px;
+  padding-bottom: 24px;
   border-bottom: 1px solid var(--border);
 }
 
 [data-large-title-header] [data-page-header='page-header']:has(~ [data-slot='filter-bar']) {
   border-bottom-width: 0;
-}
-
-/* Once the header has stuck, its solid background is the edge on its own.
-   Transparent rather than gone, so the header doesn't shift as it sticks. */
-[data-large-title-header][data-condensed] [data-page-header='page-header'] {
-  border-bottom-color: transparent;
 }
 
 [data-large-title-header] [data-page-header='page-header'] ~ * {
@@ -407,6 +482,8 @@ html.theme-switching *::after {
   table:not([data-table-labels='pinned'] table)
   > thead
   tr {
+  /* Undo .shade-row's isolation so sticky cells can stack above body rows. */
+  isolation: auto;
   border-bottom-width: 0;
 }
 

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { z } from 'zod';
 
 import {
   fakeAdminEndpoint,
   fakeAdminStats,
+  fakeAutomations,
   fakeMembers,
   fakeSegmentWrites,
   holdSegmentsList,
@@ -90,6 +91,44 @@ describe('Sidebar member views', () => {
     fakeMembers([]);
     fakeAdminStats.memberCount();
     fakeAdminStats.mrr();
+  });
+
+  it('keeps the Admin 7 frame and sidebar live when Back returns to Members', async () => {
+    // A previous trip from Members to Settings on mobile makes React Router
+    // replay a view transition on any Back to Members in the same tab.
+    sessionStorage.setItem(
+      'remix-router-transitions',
+      JSON.stringify({ '/members': ['/settings'] }),
+    );
+    fakeAutomations([]);
+    await renderWithViews('/members', memberViews(2), {
+      labs: { admin7Design: true, automations: true },
+    });
+    await expectMemberViews([1, 2], []);
+    await sidebarScreen.navLink('Automations').click();
+    await expectMemberViews([], [1, 2]);
+
+    // The harness runs the DOM update without taking snapshots. Check what
+    // Chromium would capture on both sides of the replayed transition.
+    function snapshotNames() {
+      const capsule = sidebarScreen
+        .shellNav()
+        .element()
+        .querySelector('[data-slot=floating-sidebar]')!;
+      return [document.documentElement, capsule].map(
+        (element) => getComputedStyle(element).viewTransitionName,
+      );
+    }
+
+    const transition = vi.spyOn(document, 'startViewTransition');
+    onTestFinished(() => transition.mockRestore());
+    const before = snapshotNames();
+
+    window.history.back();
+    await expectMemberViews([1, 2], []);
+    expect(transition).toHaveBeenCalledOnce();
+    expect(before).toEqual(['none', 'none']);
+    expect(snapshotNames()).toEqual(['none', 'none']);
   });
 
   it.each(DESIGNS)(

@@ -1,20 +1,21 @@
 import React from 'react';
 import { Stack } from '@/components/primitives/stack';
 import { cn } from '@/lib/utils';
+import { PageHeaderBand } from './page-header-band';
 
 type DetailPageProps = React.ComponentPropsWithoutRef<'div'>;
 
 /**
- * Non-sticky page-level header band. Place `PageHeader` (usually with
+ * Page-level header band, non-sticky unless the title collapses on scroll. Place `PageHeader` (usually with
  * `sticky={false} blurredBackground={false}`) directly inside — vertical padding
  * matches the list-page rhythm (`py-5`) so a detail page's breadcrumb sits at
  * the same visual height as the tags/members list title.
  */
 function DetailPageHeader({ className, children, ...rest }: DetailPageProps) {
   return (
-    <Stack className={cn('py-5', className)} data-detail-page="header" gap="lg" {...rest}>
+    <PageHeaderBand className={cn('py-5', className)} data-detail-page="header" gap="lg" {...rest}>
       {children}
-    </Stack>
+    </PageHeaderBand>
   );
 }
 
@@ -50,9 +51,9 @@ type DetailPageComponent = React.FC<DetailPageProps> & {
  *  - Outer container is a vertical Stack with the same horizontal padding as
  *    `ListPage` (`px-4 lg:px-6`) so a detail screen visually aligns with the
  *    list it was navigated in from.
- *  - `<DetailPage.Header>` — non-sticky header band. Use `PageHeader` with
+ *  - `<DetailPage.Header>` — sticks for collapsing breadcrumb headers. Use `PageHeader` with
  *    `sticky={false} blurredBackground={false}` for the breadcrumb + actions.
- *  - `<DetailPage.Body>` — scroll container that grows to fill.
+ *  - `<DetailPage.Body>` — scrolls independently unless the title collapses.
  *
  * Composition example:
  * ```tsx

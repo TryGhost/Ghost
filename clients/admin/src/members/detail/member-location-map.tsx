@@ -5,7 +5,6 @@ import { useRevealOnMount } from '@/shared/use-reveal-on-mount';
 import { Box } from '@tryghost/shade/primitives';
 import { cn, LucideIcon } from '@tryghost/shade/utils';
 import { parseMemberGeolocation } from './member-detail-format';
-import { MemberMapContext } from './member-map-context';
 import { getLoadedMapAtlas, loadMapAtlas, type MapAtlas } from './map-atlas';
 type MapLocation = MapAtlas['countries'][number];
 
@@ -202,7 +201,7 @@ export default function MemberLocationMap({
           <LocationMap atlas={atlas} country={country} region={geo?.region} />
         </Box>
       )}
-      <MemberMapContext.Provider value={showsMap}>{children}</MemberMapContext.Provider>
+      {children}
     </Box>
   );
 }

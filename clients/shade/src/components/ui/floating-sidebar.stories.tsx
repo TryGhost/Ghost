@@ -117,11 +117,13 @@ export const Pinned: Story = {
 };
 
 export const HeaderHidden: Story = {
-  render: () => <Example defaultPinned headerHidden />,
+  args: { headerHidden: true },
+  render: ({ headerHidden }) => <Example headerHidden={headerHidden} defaultPinned />,
   parameters: {
     docs: {
       description: {
-        story: 'Without the header row, for a screen whose navigation has its own top row.',
+        story:
+          'For navigation with its own top row. Toggle headerHidden to see the header glide away while the body takes its space immediately.',
       },
     },
   },

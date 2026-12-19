@@ -8,7 +8,6 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectTrigger,
   SelectValue,
 } from '@tryghost/shade/components';
 import { Inline } from '@tryghost/shade/primitives';
@@ -96,12 +95,9 @@ const ThemePreview: React.FC<{
           <Field className="w-auto">
             <FieldLabel className="sr-only">Theme variant</FieldLabel>
             <Select value={selectedVariant} onValueChange={setSelectedVariant}>
-              <SelectTrigger
-                aria-label="Theme variant"
-                className="w-auto border-0 bg-transparent shadow-none"
-              >
+              <PageHeader.SelectTrigger label="Theme variant" tooltip={false}>
                 <SelectValue />
-              </SelectTrigger>
+              </PageHeader.SelectTrigger>
               <SelectContent className="min-w-max">
                 {variantOptions.map((option) => (
                   <SelectItem key={option.value} value={option.value}>

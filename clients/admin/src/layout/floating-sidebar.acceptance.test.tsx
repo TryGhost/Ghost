@@ -14,6 +14,7 @@ import {
   fakeEndpoint,
   fakeNewsletters,
   fakePosts,
+  fakeSettingsScreens,
   fakeSnippets,
   fakeTags,
   renderAdminApp,
@@ -475,6 +476,69 @@ describe('Floating sidebar (admin7Design)', () => {
     await sidebarScreen.userMenuTrigger().click();
     await expect.element(sidebarScreen.profileMenuItem()).toBeVisible();
     await expect.element(sidebarScreen.helpMenuItem()).not.toBeInTheDocument();
+  });
+
+  it('keeps rows level and avoids flashing them when Forward interrupts Back from Settings', async () => {
+    fakeSettingsScreens();
+    fakeTags([]);
+    await renderAdminApp('/tags', floatingSidebar());
+    await expect.poll(sidebarScreen.floatingState).toBe('pinned');
+    const sidebar = sidebarScreen.shellNav().element();
+    const link = sidebarScreen.navLink('Tags').element();
+    const row = link.closest('[data-sidebar=menu-item]')!;
+    const top = row.getBoundingClientRect().top;
+    await sidebarScreen.navLink('Settings').click();
+    const backToApp = sidebarScreen.shellNav().getByRole('button', { name: 'Back to app' });
+    await expect.element(backToApp).toBeVisible();
+    await expect.poll(() => sidebar.querySelector('[data-sidebar-body-ghost]')).toBeNull();
+
+    window.history.back();
+    await expect.poll(() => row.getAnimations().length).toBeGreaterThan(0);
+    // Hold the row in its stagger delay so it is still hidden when Forward lands.
+    const [entrance] = row.getAnimations();
+    entrance.pause();
+    entrance.currentTime = 0;
+    expect(row.getBoundingClientRect().top).toBeCloseTo(top);
+    expect(getComputedStyle(row).opacity).toBe('0');
+
+    window.history.forward();
+    const copy = () =>
+      sidebar
+        .querySelector(`[data-sidebar-body-ghost] a[href="${link.getAttribute('href')}"]`)
+        ?.closest('[data-sidebar=menu-item]');
+    await expect.poll(copy).toBeTruthy();
+    expect(copy()!.getBoundingClientRect().top).toBeCloseTo(top);
+    expect(getComputedStyle(copy()!).opacity).toBe('0');
+    await expect.element(backToApp).toBeVisible();
+  });
+
+  it('keeps the outgoing Settings header visible as Back returns to the compact circle', async () => {
+    fakeSettingsScreens();
+    fakeTags([]);
+    await renderAdminApp('/tags', floatingSidebar({ mode: 'compact' }));
+    await expect.poll(sidebarScreen.floatingState).toBe('closed');
+    await userEvent.hover(sidebarScreen.shellMain());
+    await sidebarScreen.floatingTrigger(SITE_TITLE).click();
+    await sidebarScreen.navLink('Settings').click();
+    await userEvent.hover(sidebarScreen.shellMain());
+    const sidebar = sidebarScreen.shellNav().element();
+    const capsule = sidebar.querySelector('[data-slot=floating-sidebar]')!;
+    const backToApp = sidebarScreen.shellNav().getByRole('button', { name: 'Back to app' });
+    await expect.element(backToApp).toBeVisible();
+    await expect.poll(() => getComputedStyle(capsule).overflow).toBe('visible');
+
+    window.history.back();
+    const header = () => sidebar.querySelector('[data-sidebar-body-ghost] [data-nav-row]');
+    await expect.poll(header).toBeTruthy();
+    const visible = await new Promise<boolean>((resolve) => {
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect();
+        resolve(entry.isIntersecting);
+      });
+      observer.observe(header()!);
+    });
+    expect(visible).toBe(true);
+    await expect.poll(sidebarScreen.floatingState).toBe('closed');
   });
 
   it('shows Settings navigation in the same sidebar, pinned without saving the mode', async () => {

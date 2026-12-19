@@ -89,6 +89,8 @@ const pageChromeClassName = [
  */
 const compactPageChromeClassName = [
   '[--compact-page-padding:max(0px,calc(var(--floating-sidebar-footprint)_-_var(--page-gutter)))]',
+  // The unpinned list title is already full size when the content column widens.
+  'min-[1380px]:[--list-title-space:100px]',
   'px-(--compact-page-padding)',
   '[&_[data-app-footer]]:mr-0',
   '[--page-bleed-start:var(--compact-page-padding)]',
@@ -109,19 +111,13 @@ const compactPageChromeClassName = [
 const pinnedPageChromeClassName = '[--page-bleed-start:var(--floating-sidebar-gap)]';
 
 /*
- * Large titles follow the width of the page area, so they settle together as
- * the window narrows. It's worked out from the viewport because making the page
- * a size container would trap its fixed descendants.
- * - space above: the space beside the page's content, up to 100px, matching the
- *   gutter once the column can't reach its full width
- * - size: 44px from a 1400px page area, already smaller by the time the space
- *   has settled, and 28px from 1000px
+ * Give Shade the width beside the sidebar and the space around the content.
+ * A size container here would trap the page's fixed descendants.
  */
 const largeTitleClassName = [
+  'large-page-titles',
   '[--page-area-width:calc(100vw_-_2_*_var(--admin-frame-side)_-_var(--floating-sidebar-gap))]',
   '[--large-title-space:clamp(var(--page-gutter),calc((var(--page-area-width)_-_var(--content-width))_/_2_+_var(--page-gutter)),100px)]',
-  '[--large-title-size:clamp(28px,calc(0.04_*_var(--page-area-width)_-_12px),44px)]',
-  '[--large-title-size-sm:max(20px,calc(var(--large-title-size)_*_8_/_11))]',
 ].join(' ');
 // The inset is the scrollport: its padding box is what clips. It stays put
 // while the page inside it slides, so a backdrop never shows an edge.
@@ -141,11 +137,6 @@ const SIDEBAR_PANEL_CLASS_NAME = '[&>[data-sidebar=sidebar]]:relative';
 // Lands on the desktop panel only; the mobile sidebar is a sheet that ignores it.
 const SIDEBAR_SCREEN_TRANSITION_CLASS_NAME =
   'screen-exit-sidebar [view-transition-name:admin-sidebar]';
-// The floating sidebar names its capsule rather than the wrapper around it: a
-// view transition name makes an element a backdrop root, so on the wrapper the
-// capsule's backdrop blur would see nothing behind it.
-const FLOATING_SIDEBAR_SCREEN_TRANSITION_CLASS_NAME =
-  'screen-exit-sidebar [&>[data-slot=floating-sidebar]]:[view-transition-name:admin-sidebar]';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -191,8 +182,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     dunningLocked && 'opacity-40',
   );
   const floatingSidebarClassName = cn(
-    FLOATING_SIDEBAR_SCREEN_TRANSITION_CLASS_NAME,
-    // On the capsule for the same reason (opacity makes a backdrop root too)
+    // The floating sidebar stays live with the frame, including on Back and Forward.
+    'screen-exit-sidebar',
+    // Applying opacity to the wrapper would block the capsule's backdrop blur.
     dunningLocked && '[&>[data-slot=floating-sidebar]]:opacity-40',
   );
 
