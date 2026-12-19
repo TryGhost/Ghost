@@ -95,7 +95,7 @@ describe('The Admin API’s gate for app requests', function () {
     for (const [method, path] of [
       ['POST', '/session/'],
       ['GET', '/posts/export/'],
-      ['PUT', '/posts/bulk/'],
+      ['PUT', `/emails/${POST_ID}/retry/`],
       ['POST', `/posts/${POST_ID}/copy/`],
       ['GET', '/no-such-route/'],
     ]) {

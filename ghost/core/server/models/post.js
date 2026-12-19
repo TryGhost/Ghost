@@ -20,8 +20,8 @@ const { Newsletter } = require('./newsletter');
 const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
-const { postWriteLimits } = require('../auth/policy/post-writes');
-const { describePostWrite } = require('./post-write');
+const { postWriteLimits, bulkPostEditRefusal } = require('../auth/policy/post-writes');
+const { describePostWrite, describeBulkPostEdit } = require('./post-write');
 const { filterNamesSegment } = require('../services/segments/models');
 const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
@@ -1569,7 +1569,7 @@ Post = ghostBookshelf.Model.extend(
       const isDestroy = action === 'destroy';
 
       const excludedAttrs = [];
-      if (isEdit || isAdd) {
+      if ((isEdit && postModel) || isAdd) {
         const limits = await postWriteLimits(context.principal, () =>
           describePostWrite(unsafeAttrs, isEdit ? postModel : undefined, context),
         );
@@ -1577,6 +1577,14 @@ Post = ghostBookshelf.Model.extend(
           throw limits.refusal;
         }
         excludedAttrs.push(...limits.excludedAttrs);
+      } else if (isEdit) {
+        // An edit of no one post is a bulk edit
+        const refusal = await bulkPostEditRefusal(context.principal, () =>
+          describeBulkPostEdit(unsafeAttrs.bulk),
+        );
+        if (refusal) {
+          throw refusal;
+        }
       }
 
       if (getLimitService().isLimited('members')) {

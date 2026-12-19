@@ -282,6 +282,8 @@ const controller = {
     },
     permissions: {
       method: 'edit',
+      // A bulk edit changes no one post, so the check reads its action
+      unsafeAttrsObject: (frame) => ({ bulk: frame.data.bulk }),
     },
     async query(frame) {
       return await postsService.bulkEdit(
