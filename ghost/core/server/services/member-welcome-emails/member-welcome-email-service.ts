@@ -568,14 +568,13 @@ export class MemberWelcomeEmailService {
       });
     }
 
-    const name = member?.name ? `${member.name} at ` : '';
     this.#logging.info(
       {
         system: {
           event: 'member_welcome_email.sending',
         },
       },
-      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending welcome email to ${name}${member.email}`,
+      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending welcome email to member ${member.uuid}`,
     );
 
     const rendered = await this.#renderer.render({
