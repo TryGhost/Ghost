@@ -37,7 +37,7 @@ import {
 } from './filter-actions-placement';
 
 interface MembersFiltersProps {
-  mobileBarContainer?: HTMLElement | null;
+  barContainer?: HTMLElement | null;
   filters: Filter[];
   multipleActiveSubscriptionsCount: number;
   onFiltersChange: (filters: Filter[]) => void;
@@ -88,7 +88,7 @@ function mapOfferRedemptionFilters(filters: Filter[], mapValues: (values: string
 
 const MembersFilters: React.FC<MembersFiltersProps> = ({
   filters,
-  mobileBarContainer,
+  barContainer,
   multipleActiveSubscriptionsCount,
   onFiltersChange,
   sheetClear,
@@ -201,7 +201,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
     <>
       <Filters
         addButton={<Filters.Trigger />}
-        barContainer={mobileBarContainer}
+        barContainer={barContainer}
         className={
           mobile ? undefined : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
         }
