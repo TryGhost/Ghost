@@ -11,7 +11,6 @@ import {
   OverlayOptionsSchema,
   type PathMove,
   PathMoveSchema,
-  type Place,
   PlaceSchema,
   type StartContext,
   type Theme,
@@ -20,6 +19,7 @@ import {
 } from '@tryghost/app-contracts/bridge';
 import { BridgeError, parseFromFrame, sessionEnded } from './bridge-error';
 import type { AdminApiFetch } from './bridge-fetch';
+import { type RoutedPlace, isRoutedPlace } from './bridge-places';
 
 /** How Admin handles requests from an app's page, after validating each request. */
 export interface AppFrameHandlers {
@@ -31,7 +31,7 @@ export interface AppFrameHandlers {
    */
   pathChanged(path: string, move: PathMove): string;
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
-  open(place: Place): boolean;
+  open(place: RoutedPlace): boolean;
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
   /** Hides the overlay frame and Admin's tint. */
@@ -190,7 +190,12 @@ export function bindAppFrame({
         ),
       ),
       open: guarded((place: unknown) => {
-        if (!handlers.open(parseFromFrame(PlaceSchema, place))) {
+        const parsed = parseFromFrame(PlaceSchema, place);
+        // Not listed in the connect message, so only a page that ignores the SDK sends one.
+        if (!isRoutedPlace(parsed)) {
+          throw new BridgeError('rejected', 'Admin doesn’t open installs for apps yet');
+        }
+        if (!handlers.open(parsed)) {
           throw new BridgeError('rejected', 'The publisher is on their way elsewhere in Admin');
         }
       }),
