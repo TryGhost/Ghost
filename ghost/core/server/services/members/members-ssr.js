@@ -155,16 +155,16 @@ class MembersSSR {
   }
 
   /**
-   * @method _getMemberDataFromToken
+   * @method _exchangeToken
    *
    * @param {JWT} token
    * @param {string} [otcVerification]
    *
-   * @returns {Promise<Member>} member
+   * @returns {Promise<{member: Member, portalJourney?: string}>}
    */
-  async _getMemberDataFromToken(token, otcVerification) {
+  async _exchangeToken(token, otcVerification) {
     const api = await this._getMembersApi();
-    return api.getMemberDataFromMagicLinkToken(token, otcVerification);
+    return api.exchangeMagicLinkToken(token, otcVerification);
   }
 
   /**
@@ -225,7 +225,8 @@ class MembersSSR {
    * @param {Request} req
    * @param {Response} res
    *
-   * @returns {Promise<Member>} The member the session was created for
+   * @returns {Promise<{member: Member, portalJourney?: string}>} The member the session was created
+   * for, and the journey to name in the redirect when the token came from one
    */
   async exchangeTokenForSession(req, res) {
     if (!req.url) {
@@ -249,7 +250,7 @@ class MembersSSR {
     const otcVerification = Array.isArray(query.otc_verification)
       ? query.otc_verification[0]
       : query.otc_verification;
-    const member = await this._getMemberDataFromToken(token, otcVerification);
+    const { member, portalJourney } = await this._exchangeToken(token, otcVerification);
 
     if (!member) {
       // The member doesn't exist any longer (could be a sign in token for a member that was deleted)
@@ -273,7 +274,7 @@ class MembersSSR {
 
     this._setSessionCookie(req, res, member.transient_id);
 
-    return member;
+    return { member, portalJourney };
   }
 
   async _cycleTransientId(memberId) {
