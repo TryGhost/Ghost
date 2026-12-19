@@ -41,6 +41,12 @@ The Webhook Controller listens for the following events:
 - `customer.subscription.created`
 - `invoice.payment_succeeded`
 - `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `checkout.session.expired`
+- `charge.refunded`
+
+Ghost changes nothing when a Checkout session expires. It counts the expired checkouts this site created as `stripe_checkout.expire`, so checkouts started can be set against those completed and those abandoned. Stripe expires a session 24 hours after it was created, so the count arrives a day after the checkout started.
 
 ### Pending checkouts
 

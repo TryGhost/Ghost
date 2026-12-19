@@ -993,13 +993,14 @@ class StripeMocker {
   }
 
   /** Creates or updates a webhook endpoint. As at Stripe, only a create answers with the secret. */
-  #postWebhookEndpoint(id, { url, api_version: apiVersion }) {
+  #postWebhookEndpoint(id, { url, api_version: apiVersion, enabled_events: enabledEvents }) {
     if (!id) {
       const endpoint = {
         id: `we_${this.#generateRandomId()}`,
         object: 'webhook_endpoint',
         url,
         api_version: apiVersion,
+        enabled_events: enabledEvents,
         secret: `whsec_${this.#generateRandomId()}`,
       };
       this.webhookEndpoints.push(endpoint);
@@ -1010,6 +1011,7 @@ class StripeMocker {
       return resourceMissing('webhook_endpoint', id);
     }
     endpoint.url = url ?? endpoint.url;
+    endpoint.enabled_events = enabledEvents ?? endpoint.enabled_events;
     return [200, { ...endpoint, secret: undefined }];
   }
 
