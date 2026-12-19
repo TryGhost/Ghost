@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ListFilter } from 'lucide-react';
-import { PageHeaderLargeTitleContext } from './page-header-large-title';
+import { PageHeaderLargeTitleContext, useListTitleFit } from './page-header-large-title';
 
 type PropsWithChildrenAndClassName = React.PropsWithChildren & {
   className?: string;
@@ -228,6 +228,9 @@ function PageHeaderMeta({ className, children }: PropsWithChildrenAndClassName) 
  */
 function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName) {
   const largeTitle = React.useContext(PageHeaderLargeTitleContext);
+  const [largeHeading, setLargeHeading] = React.useState<HTMLHeadingElement | null>(null);
+  const [compact, setCompact] = React.useState<HTMLHeadingElement | null>(null);
+  useListTitleFit(largeHeading, compact);
   const registerLargeTitle = largeTitle?.registerTitle;
   React.useLayoutEffect(() => registerLargeTitle?.(), [registerLargeTitle]);
 
@@ -260,35 +263,53 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
   collect(children);
 
   // Shown large above the page's header, the title is that heading; the one
-  // in the header is a stand-in, fading in as the header takes over
+  // in the header is a stand-in, shown when the list hands over.
   if (largeTitle) {
+    const { slot, titleStartRef } = largeTitle;
+    const compactHeading = (
+      <H1
+        ref={setCompact}
+        aria-hidden="true"
+        className={cn(
+          'large-title-header-title text-lg font-semibold tracking-[0.1px] whitespace-nowrap',
+          className,
+        )}
+        data-page-header="title"
+      >
+        {headingChildren}
+      </H1>
+    );
     return (
       <>
-        <H1
-          aria-hidden="true"
-          className={cn(
-            'large-title-header-title text-lg font-semibold tracking-[0.1px] whitespace-nowrap',
-            className,
-          )}
-          data-page-header="title"
-        >
-          {headingChildren}
-        </H1>
-        {largeTitle.slot &&
+        {subTextChildren.length ? (
+          <Stack data-page-header="title-with-subtext" gap="none">
+            {compactHeading}
+            {subTextChildren}
+          </Stack>
+        ) : (
+          compactHeading
+        )}
+        {slot &&
           createPortal(
             <Stack data-page-header="large-title" gap="none">
               {aboveChildren}
               <H1
-                className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
+                ref={setLargeHeading}
+                className="relative flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
+                data-fit-title=""
                 data-large-title=""
                 // Inline, over Text's own line height
                 style={{ fontSize: 'var(--large-title-size)', lineHeight: 1.15 }}
               >
+                <span
+                  ref={titleStartRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-full h-px"
+                />
                 {headingChildren}
               </H1>
-              {subTextChildren}
             </Stack>,
-            largeTitle.slot,
+            slot,
           )}
       </>
     );

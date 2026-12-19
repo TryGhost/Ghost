@@ -217,32 +217,176 @@ html.theme-switching *::after {
 /* A page's large title (e.g. a list page's, ListPage with large titles on):
    the space above it and its size grow with the window.
    - space: 28px at 600px tall, 100px from 900px. Admin follows the space beside
-     the page's content instead (admin-layout.tsx).
+     the page's content instead (responsive page below).
    - size: 28px at 800px wide, 44px from 1380px. Admin follows the page area's
-     width instead (admin-layout.tsx).
+     width instead (responsive page below).
    - size, a step down: 8/11 of it (32px at most, not under 20px), for titles
      that can run long, like a post's */
 :root {
+  --page-grid-gutter: 40px;
+  --page-grid-gutter-small: 20px;
+  --page-grid-gutter-mobile: 16px;
+  --page-grid-column: 1080px;
+  --page-grid-column-wide: 1280px;
   --large-title-space: clamp(28px, calc(24vh - 116px), 100px);
   --large-title-size: clamp(28px, calc(2.76vw + 6px), 44px);
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
 }
 
-/* A list page's large title handing over to its sticky header as the page
-   scrolls (ListPage, with large titles on): the title eases out over the first half of the
-   handover, the header's solid background eases in over the second, and once
-   the header has stuck (data-condensed), its small title fades in in its own
-   time, however fast the page is scrolling. Tied to scrolling by the browser where it can, so in step with it;
-   elsewhere by --large-title-condense (useLargeTitleCondense). */
-@keyframes large-title-out {
-  from {
-    opacity: 1;
-    animation-timing-function: ease-in;
+.admin-page-grid {
+  --content-width: var(--page-grid-column);
+  --page-gutter: var(--page-grid-gutter-small);
+
+  @variant sidebar {
+    --page-gutter: var(--page-grid-gutter);
   }
-  50%,
-  to {
-    opacity: 0;
+  @variant page-wide {
+    --content-width: var(--page-grid-column-wide);
   }
+}
+
+/* Posts, Members and the other mobile-spacing routes keep a smaller gutter up to lg,
+   including the first desktop widths where Admin already shows its sidebar. */
+.mobile-page-spacing {
+  @variant max-lg {
+    --page-gutter: var(--page-grid-gutter-mobile);
+  }
+}
+
+[data-responsive-page] {
+  --list-gutter: var(--page-grid-gutter);
+  --list-content-width: var(--page-grid-column);
+}
+
+[data-list-mobile-gutter] {
+  --list-gutter: var(--page-grid-gutter-mobile);
+}
+
+[data-list-wide-column] {
+  --list-content-width: var(--page-grid-column-wide);
+}
+
+[data-responsive-page='admin']:not(.mobile-page-spacing) {
+  --list-gutter: var(--page-gutter);
+}
+
+[data-responsive-page='admin']:has([data-list-page='list-page']) {
+  padding-inline: var(--page-safe-end, 0px);
+  --list-safe-end: var(--page-safe-end, 0px);
+  --list-nav-width: var(--floating-sidebar-gap, 0px);
+}
+
+[data-responsive-page='app'] {
+  --list-safe-end: var(--ghost-safe-area-inset-right, 0px);
+  --list-nav-width: max(0px, calc(var(--ghost-safe-area-inset-left, 0px) - var(--list-safe-end)));
+}
+
+/* The safe area already supplies part of the list gutter when navigation is unpinned. */
+[data-responsive-page] .max-w-page:has([data-list-page='list-page']) {
+  max-width: calc(
+    var(--list-content-width) - 2 * min(var(--list-gutter), var(--list-safe-end, 0px))
+  );
+}
+
+[data-responsive-page] [data-list-page='list-page'] {
+  --list-page-gutter: max(0px, calc(var(--list-gutter) - var(--list-safe-end, 0px)));
+}
+
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='list-page'],
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
+  padding-inline: var(--list-page-gutter, var(--page-gutter));
+}
+
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
+  margin-inline: calc(-1 * var(--list-page-gutter, var(--page-gutter)));
+  padding-top: 28px;
+}
+
+/* Admin's title scale and top spacing both follow the page area beside navigation. */
+.large-page-titles {
+  --title-page-area: var(--page-area-width);
+  --title-column: var(--content-width);
+  --title-gutter: var(--page-gutter);
+}
+
+[data-responsive-page] [data-list-page='list-page'] {
+  --title-page-area: calc(var(--list-viewport-width, 100vw) - var(--list-nav-width, 0px));
+  --title-column: var(--list-content-width);
+  --title-gutter: var(--list-gutter);
+}
+
+.large-page-titles,
+[data-responsive-page] [data-list-page='list-page'] {
+  --large-title-size: clamp(28px, calc(0.04 * var(--title-page-area) - 12px), 44px);
+  --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
+  --large-title-space: clamp(
+    var(--title-gutter),
+    calc((var(--title-page-area) - var(--title-column)) / 2 + var(--title-gutter)),
+    100px
+  );
+}
+
+/* Leave a readable title column beside the actions. */
+[data-large-title-header] [data-page-header='main']:has(.large-title-header-title) {
+  flex-wrap: wrap;
+}
+[data-large-title-header] [data-page-header='left']:has(.large-title-header-title) {
+  flex: 1 1 0%;
+  min-inline-size: min(100%, 12ch, var(--compact-title-width, 0px));
+  max-inline-size: 100%;
+}
+.large-title-header-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Descriptions belong below the visible heading, even when its large line
+   extends past the action row. Keep the compact heading centred in that row. */
+[data-page-header='title-with-subtext'] > .large-title-header-title {
+  align-content: center;
+  min-block-size: var(--control-height);
+  margin-block-end: max(0px, calc((var(--large-title-size) * 1.15 - var(--control-height)) / 2));
+}
+[data-fit-title] {
+  inline-size: max-content;
+  max-inline-size: var(--title-wrap-width, none);
+  zoom: var(--title-scale, 1);
+  /* Keep the last line centred beside the controls. Zoom also scales these margins. */
+  margin-block: calc(0.575em * (1 / var(--title-scale, 1) - 1));
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Align the centre of the title's last line (line-height 1.15) with the header controls. */
+[data-list-page='large-title'],
+[data-large-title-header] {
+  --large-title-header-overlap: calc(
+    var(--large-title-size) * 1.15 / 2 + 16px + var(--control-height) / 2
+  );
+}
+
+[data-large-title-header] {
+  margin-top: calc(-1 * var(--large-title-header-overlap));
+}
+
+/* Centre the row and background animation around the point where the header
+   sticks. A short title slot leaves less room for the animation. */
+[data-large-title-marker] {
+  --sticky-start: calc(100% - var(--large-title-header-overlap));
+  --handover-distance: 80px;
+  top: max(0px, calc(var(--sticky-start) - var(--handover-distance) / 2));
+  height: clamp(1px, calc(2 * var(--sticky-start)), var(--handover-distance));
+}
+
+/* A tall heading hands over before its first line clips. The sticky header
+   keeps its own timing for the background, separator and actions. */
+[data-list-page='large-title'][data-compact-title] [data-large-title],
+.large-title-header-title {
+  opacity: 0;
+}
+
+[data-large-title-header][data-compact-title] .large-title-header-title {
+  opacity: 1;
 }
 
 @keyframes large-title-row-settle {
@@ -256,7 +400,7 @@ html.theme-switching *::after {
   }
 }
 
-@keyframes large-title-in {
+@keyframes large-title-background-in {
   from,
   50% {
     opacity: 0;
@@ -264,23 +408,6 @@ html.theme-switching *::after {
   }
   to {
     opacity: 1;
-  }
-}
-
-/* Out quickly as the large title comes back; in slowly once it has gone */
-.large-title-header-title {
-  opacity: 0;
-  transition: opacity 150ms ease-out;
-}
-
-[data-large-title-header][data-condensed] .large-title-header-title {
-  opacity: 1;
-  transition-duration: 450ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .large-title-header-title {
-    transition: none;
   }
 }
 
@@ -293,7 +420,6 @@ html.theme-switching *::after {
     view-timeline: --large-title-handover block;
   }
 
-  [data-large-title],
   [data-large-title-header]::before,
   [data-large-title-header] [data-page-header='main'] {
     animation-duration: auto;
@@ -303,12 +429,8 @@ html.theme-switching *::after {
     animation-range: exit;
   }
 
-  [data-large-title] {
-    animation-name: large-title-out;
-  }
-
   [data-large-title-header]::before {
-    animation-name: large-title-in;
+    animation-name: large-title-background-in;
   }
 
   /* The header's first row settles into place as it sticks, padding moving
@@ -319,10 +441,6 @@ html.theme-switching *::after {
 }
 
 @supports not (animation-timeline: view()) {
-  [data-large-title] {
-    opacity: clamp(0, calc(1 - var(--large-title-condense, 0) * 2), 1);
-  }
-
   [data-large-title-header]::before {
     opacity: clamp(0, calc(var(--large-title-condense, 0) * 2 - 1), 1);
   }
