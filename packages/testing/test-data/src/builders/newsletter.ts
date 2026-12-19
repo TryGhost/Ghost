@@ -20,12 +20,12 @@ export interface Newsletter {
   header_image: string | null;
   show_header_icon: boolean;
   show_header_title: boolean;
-  title_font_category: 'serif' | 'sans_serif';
+  title_font_category: 'serif' | 'sans_serif' | 'mono';
   title_font_weight: 'normal' | 'medium' | 'semibold' | 'bold';
   title_alignment: 'left' | 'center';
   show_excerpt: boolean;
   show_feature_image: boolean;
-  body_font_category: 'serif' | 'sans_serif';
+  body_font_category: 'serif' | 'sans_serif' | 'mono';
   footer_content: string | null;
   show_badge: boolean;
   show_header_name: boolean;
@@ -45,7 +45,6 @@ export interface Newsletter {
   button_style: string | null;
   image_corners: string | null;
   link_style: string | null;
-  divider_style: string | null;
   created_at: string;
   updated_at: string;
   count: {
@@ -100,7 +99,6 @@ export const newsletter = createBuilder<Newsletter>(() => {
     button_style: 'fill',
     image_corners: null,
     link_style: null,
-    divider_style: null,
     created_at: now,
     updated_at: now,
     count: {

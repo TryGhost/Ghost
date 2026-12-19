@@ -546,6 +546,12 @@ img.kg-cta-image {
     font-family: Georgia, serif;
 }
 
+{{#if hasMonoBodyFont}}
+.post-content-mono .kg-cta-text {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+}
+{{/if}}
+
 .kg-cta-text a:not(.kg-cta-link-accent .kg-cta-text a) {
     color: #15212A;
     text-decoration: underline;
