@@ -7,6 +7,8 @@ const logging = require('@tryghost/logging');
 const crypto = require('crypto');
 const { timingSafeStringEqual } = require('#support/crypto');
 
+const QUERY_PARAMS = ['uuid', 'key', 'newsletter', 'comments', 'updatesandannouncements'];
+
 module.exports = async function unsubscribeController(req, res) {
   debug('unsubscribeController');
 
@@ -19,6 +21,16 @@ module.exports = async function unsubscribeController(req, res) {
   if (!query || !query.uuid) {
     res.writeHead(400);
     return res.end('Email address not found.');
+  }
+
+  // A parameter repeated in the URL arrives as an array, which would otherwise unsubscribe
+  // nobody or redirect with a joined value
+  if (
+    QUERY_PARAMS.some((param) => query[param] !== undefined && typeof query[param] !== 'string')
+  ) {
+    logging.warn('[List-Unsubscribe] Unsubscribe rejected due to a repeated query parameter');
+    res.writeHead(400);
+    return res.end('Invalid unsubscribe link.');
   }
 
   if (req.method === 'POST') {
@@ -95,7 +107,10 @@ module.exports = async function unsubscribeController(req, res) {
         err: e,
         message: '[List-Unsubscribe] Failed POST unsubscribe for ' + query.uuid,
       });
-      return res.status(400).end();
+      // This is a transient error (a member update failed), so we return a 5xx to indicate
+      // to the caller that the request can be retried. A 4xx generally means the request
+      // itself was wrong, and retrying isn't going to help.
+      return res.status(500).end();
     }
 
     return res.status(201).end();
