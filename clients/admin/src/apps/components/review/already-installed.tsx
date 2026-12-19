@@ -1,12 +1,7 @@
 import React from 'react';
-import {
-  Button,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@tryghost/shade/components';
-import { Inline } from '@tryghost/shade/primitives';
+import { Button } from '@tryghost/shade/components';
+import { Inline, Stack, Text } from '@tryghost/shade/primitives';
+import { ConsentMessage } from '@/shared/consent-screen';
 import type { PreviewedInstallation } from '@tryghost/admin-x-framework/api/app-installations';
 import { AppIcon } from '@/apps/components/app-icon';
 
@@ -19,19 +14,23 @@ export const AlreadyInstalled: React.FC<{
   onClose: () => void;
   onOpen: () => void;
 }> = ({ installation, onClose, onOpen }) => (
-  <>
-    <DialogHeader className="gap-3">
+  <ConsentMessage>
+    <Stack gap="sm">
       <Inline gap="md">
         <AppIcon app={installation} size="lg" />
-        <DialogTitle>{installation.manifest.name} is already installed</DialogTitle>
+        <Text as="h1" size="xl" weight="semibold">
+          {installation.manifest.name} is already installed
+        </Text>
       </Inline>
-      <DialogDescription>There’s nothing to install. You can open it from here.</DialogDescription>
-    </DialogHeader>
-    <DialogFooter>
+      <Text as="p" tone="secondary">
+        There’s nothing to install. You can open it from here.
+      </Text>
+    </Stack>
+    <Inline gap="sm" justify="end">
       <Button variant="outline" onClick={onClose}>
         Cancel
       </Button>
       <Button onClick={onOpen}>Open</Button>
-    </DialogFooter>
-  </>
+    </Inline>
+  </ConsentMessage>
 );

@@ -1,7 +1,9 @@
+import { useContext } from 'react';
 import { type AdminRouteHandle, useMatches } from '@tryghost/admin-x-framework';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { canAccessSettings, isEditorUser } from '@tryghost/admin-x-framework/api/users';
 import { useIsMobile } from '@tryghost/shade/utils';
+import { StandaloneScreenContext } from '@/shared/standalone-screen';
 
 function hidesAdminSidebar(handle: unknown): handle is AdminRouteHandle {
   return (
@@ -44,5 +46,6 @@ export function useRouteHidesAdminSidebar(): boolean {
 }
 
 export function useAdminSidebarVisibility(): boolean {
-  return !useRouteHidesAdminSidebar();
+  const [standalone] = useContext(StandaloneScreenContext);
+  return !useRouteHidesAdminSidebar() && !standalone;
 }
