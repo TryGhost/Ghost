@@ -169,6 +169,8 @@ services:
     container_name: ghost-dev-gateway
     environment:
       ANALYTICS_PROXY_TARGET: ${ANALYTICS_PROXY_TARGET:-analytics:3000}
+      # Unset, the gateway has no telemetry route
+      TELEMETRY_PROXY_TARGET: ${TELEMETRY_PROXY_TARGET:-}
     ports:
       - '2368:80'
       - '80:80'
