@@ -102,6 +102,15 @@ export class UpgradeService {
     }
   }
 
+  /** Starts a check on the host, which answers before the check finishes. */
+  async checkForUpdates() {
+    try {
+      return upgradeStatusSchema.parse(await this.#getAdapter().checkForUpdates());
+    } catch (error) {
+      return this.#fail(error, 'checkForUpdates');
+    }
+  }
+
   async createRequest(input: UpgradeRequestInput, userId: string) {
     // Two staff users must never share, or be able to guess, each other's intents.
     const idempotencyKey = createHash('sha256')

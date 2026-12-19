@@ -1,3 +1,4 @@
+import moment from 'moment-timezone';
 import { useEffect, useState } from 'react';
 import { APIError, JSONError } from '@tryghost/admin-x-framework/errors';
 import { Banner, Button, Link, LoadingIndicator } from '@tryghost/shade/components';
@@ -5,6 +6,7 @@ import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import {
   upgradeDiagnosticsSchema,
   useBrowseUpgradeStatus,
+  useCheckForUpgrades,
   useRequestUpgrade,
 } from '@tryghost/admin-x-framework/api/upgrades';
 import { z } from 'zod';
@@ -15,7 +17,7 @@ import type {
   UpgradeDiagnostic,
 } from '@tryghost/admin-x-framework/api/upgrades';
 import { STALLED_VIEW, jobView } from './job-view';
-import { retryAfterMs, useUpgradeJob } from './use-upgrade-job';
+import { DEFAULT_POLL_MS, retryAfterMs, useUpgradeJob } from './use-upgrade-job';
 
 const availabilityNotices: Record<Exclude<UpgradeAvailability, 'ready'>, string> = {
   busy: 'The update service is busy with another update. Try again when it has finished.',
@@ -174,6 +176,13 @@ function GhostUpdates() {
     defaultErrorHandler: false,
     retry: false,
     refetchOnWindowFocus: true,
+    // Follow a check the host is running until it reports the result.
+    refetchInterval: (query) => {
+      const current = query.state.data?.upgrades[0];
+      return current?.supported && current.checking
+        ? (current.poll_after_ms ?? DEFAULT_POLL_MS)
+        : false;
+    },
   });
   const status = statusQuery.data?.upgrades[0];
   const supported = status?.supported ? status : undefined;
@@ -183,6 +192,7 @@ function GhostUpdates() {
     pollAfterMs: supported?.poll_after_ms,
   });
   const { mutateAsync: requestUpgrade, isPending: isSubmitting } = useRequestUpgrade();
+  const { mutateAsync: checkForUpgrades, isPending: isStartingCheck } = useCheckForUpgrades();
 
   // Kept until the host's outcome is known, so a retry after a lost response or 429
   // reuses the same intent rather than requesting a second update.
@@ -227,6 +237,32 @@ function GhostUpdates() {
     return null;
   }
 
+  // Shared by requests and checks: a 429 waits out Retry-After, anything else is shown.
+  const handleFailure = (error: unknown, fallback: string) => {
+    const waitMs = retryAfterMs(error);
+    if (waitMs !== null) {
+      setRetryAt(Date.now() + waitMs);
+      setNow(Date.now());
+      return;
+    }
+    const known =
+      error instanceof JSONError ? UpgradeError.safeParse(error.data?.errors?.[0]).data : undefined;
+    setRequestError({
+      message: known?.message ?? fallback,
+      diagnostics: known?.details?.diagnostics,
+    });
+    void refetchStatus();
+  };
+
+  const check = async () => {
+    setRequestError(null);
+    try {
+      await checkForUpgrades();
+    } catch (error) {
+      handleFailure(error, 'Ghost could not check for updates. Try again later.');
+    }
+  };
+
   const submit = async (update: OneClickUpdate) => {
     const current =
       intent && updateKey(intent.update) === updateKey(update)
@@ -244,32 +280,24 @@ function GhostUpdates() {
       setIntent(null);
       setConfirming(null);
     } catch (error) {
-      const waitMs = retryAfterMs(error);
-      if (waitMs !== null) {
-        setRetryAt(Date.now() + waitMs);
-        setNow(Date.now());
-        return;
+      if (retryAfterMs(error) === null) {
+        // A 4xx is the host's definite answer; after a 5xx or no response, the request may
+        // still have been accepted, so a retry must reuse its key.
+        const httpStatus = error instanceof APIError ? error.response?.status : undefined;
+        if (httpStatus !== undefined && httpStatus < 500) {
+          setIntent(null);
+        }
       }
-      const known =
-        error instanceof JSONError
-          ? UpgradeError.safeParse(error.data?.errors?.[0]).data
-          : undefined;
-      setRequestError({
-        message: known?.message ?? 'The update could not be requested. Try again later.',
-        diagnostics: known?.details?.diagnostics,
-      });
-      // A 4xx is the host's definite answer; after a 5xx or no response, the request may
-      // still have been accepted, so a retry must reuse its key.
-      const httpStatus = error instanceof APIError ? error.response?.status : undefined;
-      if (httpStatus !== undefined && httpStatus < 500) {
-        setIntent(null);
-      }
-      void refetchStatus();
+      handleFailure(error, 'The update could not be requested. Try again later.');
     }
   };
 
   const retrySeconds = retryAt ? Math.max(1, Math.ceil((retryAt - now) / 1000)) : 0;
   const canRequest = supported?.availability === 'ready' && jobFinished && !retryAt;
+  // Hosts that check on demand always report `checking`; older ones leave it out.
+  const canCheck = supported?.checking !== undefined;
+  const checking = supported?.checking === true || isStartingCheck;
+  const upToDate = !supported?.one_click.length && !supported?.manual.length;
 
   return (
     <Stack data-testid="ghost-updates" gap="sm">
@@ -365,6 +393,29 @@ function GhostUpdates() {
         )}
 
       {supported && <ManualUpdates updates={supported.manual} />}
+
+      {canCheck && (
+        <Inline data-testid="update-check" gap="sm" justify="between">
+          <Text role="status" size="sm" tone="secondary">
+            {checking
+              ? 'Checking for updates…'
+              : [
+                  jobFinished && upToDate && 'No updates available.',
+                  supported.checked_at && `Last checked ${moment(supported.checked_at).fromNow()}.`,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+          </Text>
+          <Button
+            disabled={!canRequest || checking}
+            size="sm"
+            variant="outline"
+            onClick={() => void check()}
+          >
+            {checking ? 'Checking…' : 'Check for updates'}
+          </Button>
+        </Inline>
+      )}
     </Stack>
   );
 }

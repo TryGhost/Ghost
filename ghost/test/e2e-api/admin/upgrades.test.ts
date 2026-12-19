@@ -74,6 +74,7 @@ type Method = 'get' | 'post';
 const routes: Array<[Method, string]> = [
   ['get', 'upgrades/'],
   ['post', 'upgrades/'],
+  ['post', 'upgrades/checks/'],
   ['get', `upgrades/${id}/`],
 ];
 
@@ -85,6 +86,7 @@ describe('Upgrades API', function () {
   let agent: any;
 
   const post = (body: unknown) => agent.post('upgrades/').body(body);
+  const check = () => agent.post('upgrades/checks/');
 
   beforeAll(async function () {
     agent = await agentProvider.getAdminAPIAgent();
@@ -110,6 +112,9 @@ describe('Upgrades API', function () {
 
     const rejection = await post({ upgrades: [input] }).expectStatus(409);
     assert.equal(rejection.body.errors[0].code, 'UPGRADE_UNSUPPORTED');
+
+    const checking = await check().expectStatus(409);
+    assert.equal(checking.body.errors[0].code, 'UPGRADE_UNSUPPORTED');
 
     const lookup = await agent.get(`upgrades/${id}/`).expectStatus(200);
     assert.deepEqual(lookup.body, { upgrades: [{ id, state: 'unknown' }] });
@@ -150,6 +155,30 @@ describe('Upgrades API', function () {
       const result = await agent.get(`upgrades/${id}/`).expectStatus(200);
       assert.deepEqual(result.body, { upgrades: [{ id, state }] });
     }
+  });
+
+  it('starts a check on the host and answers its status', async function () {
+    const checkedAt = '2026-10-14T11:00:00.000Z';
+    const checkForUpdates = sinon
+      .stub()
+      .resolves({ ...status, checking: true, checkedAt, image: 'ghost@sha256:abc' });
+    useAdapter({ checkForUpdates });
+
+    const { body } = await check().expectStatus(202);
+    assert.deepEqual(body, {
+      upgrades: [{ ...apiStatus, checking: true, checked_at: checkedAt }],
+    });
+    sinon.assert.calledOnceWithExactly(checkForUpdates);
+
+    await db.knex('rate_limits').delete();
+    checkForUpdates.rejects(new UpgradeAdapterError({ code: 'busy' }));
+    const busy = await check().expectStatus(409);
+    assert.equal(busy.body.errors[0].code, 'UPGRADE_BUSY');
+
+    await db.knex('rate_limits').delete();
+    checkForUpdates.rejects(new Error('ECONNREFUSED'));
+    const failed = await check().expectStatus(502);
+    assert.equal(failed.body.errors[0].code, 'UPGRADE_UNAVAILABLE');
   });
 
   it('passes prerelease and nightly versions through unchanged', async function () {
@@ -307,12 +336,14 @@ describe('Upgrades API', function () {
       getStatus: async () => status,
       getJob: async () => ({ id, state: 'unknown' }),
       createRequest: async () => job,
+      checkForUpdates: async () => status,
     });
 
     await agent.loginAsAdmin();
     await agent.get('upgrades/').expectStatus(200);
     await agent.get(`upgrades/${id}/`).expectStatus(200);
     await post({ upgrades: [input] }).expectStatus(202);
+    await check().expectStatus(202);
 
     await agent.useStaffTokenForOwner();
     await agent.get('upgrades/').expectStatus(200);
@@ -330,6 +361,7 @@ describe('Upgrades API', function () {
       await agent.get('upgrades/').expectStatus(403);
       await agent.get(`upgrades/${id}/`).expectStatus(403);
       await post({ upgrades: [input] }).expectStatus(403);
+      await check().expectStatus(403);
     });
   }
 
@@ -339,6 +371,7 @@ describe('Upgrades API', function () {
     await agent.get('upgrades/').expectStatus(403);
     await agent.get(`upgrades/${id}/`).expectStatus(403);
     await post({ upgrades: [input] }).expectStatus(403);
+    await check().expectStatus(403);
   });
 
   // Last: a new agent resets the fixtures the shared agent logs in with.
@@ -351,5 +384,6 @@ describe('Upgrades API', function () {
       .post('upgrades/')
       .body({ upgrades: [input] })
       .expectStatus(403);
+    await anonymous.post('upgrades/checks/').expectStatus(403);
   });
 });

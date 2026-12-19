@@ -55,6 +55,26 @@ test.describe('Ghost Admin - Ghost updates', () => {
       await expect(aboutPage.oneClickUpdates).toHaveCount(0);
     });
 
+    test('checks for updates on demand and shows what the check found', async ({
+      page,
+      upgradeHost,
+    }) => {
+      const host = upgradeHost!;
+      // Up to date until the check runs.
+      host.configure({ targetVersion: '6.71.0', manual: [], checkMs: 1500 });
+      const aboutPage = new AboutPage(page);
+      await aboutPage.goto();
+
+      await expect(aboutPage.updateCheck).toContainText('No updates available.');
+      host.configure({ targetVersion: '6.72.0' });
+      await aboutPage.checkForUpdatesButton.click();
+
+      await expect(aboutPage.updateCheck).toContainText('Checking for updates');
+      await expect(aboutPage.oneClickUpdate('ghost 6.71.0 → 6.72.0')).toBeVisible();
+      await expect(aboutPage.updateCheck).toContainText('Last checked a few seconds ago.');
+      expect(host.checks).toBe(1);
+    });
+
     test('reports an update that needs attention', async ({ page, upgradeHost }) => {
       const host = upgradeHost!;
       host.configure({ outcome: 'needs-operator' });

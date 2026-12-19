@@ -594,6 +594,13 @@ module.exports = function apiRoutes() {
     shared.middleware.rateLimiting.upgradeLimiter,
     http(api.upgrades.add),
   );
+  router.post(
+    '/upgrades/checks/',
+    shared.middleware.rateLimiting.upgradeApiLimiter,
+    mw.authAdminApi,
+    shared.middleware.rateLimiting.upgradeLimiter,
+    http(api.upgrades.check),
+  );
   router.get(
     '/upgrades/:id/',
     shared.middleware.rateLimiting.upgradeApiLimiter,
