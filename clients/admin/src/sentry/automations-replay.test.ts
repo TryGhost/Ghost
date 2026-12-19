@@ -3,6 +3,7 @@ import { setTag } from '@sentry/react';
 import {
   createAutomationsReplay,
   isAutomationsPath,
+  isMembersPath,
   type AutomationsReplay,
 } from './automations-replay';
 
@@ -32,6 +33,25 @@ describe('isAutomationsPath', () => {
       expect(isAutomationsPath(path)).toBe(false);
     },
   );
+});
+
+describe('isMembersPath', () => {
+  it.each([
+    '/members',
+    '/members/',
+    '/members/import',
+    '/members/abc123',
+    '/members-activity',
+    '/Members',
+    '/MEMBERS/abc123',
+    '/Members-Activity',
+  ])('matches %s', (path) => {
+    expect(isMembersPath(path)).toBe(true);
+  });
+
+  it.each(['/', '/posts', '/membersx', '/settings/members'])('does not match %s', (path) => {
+    expect(isMembersPath(path)).toBe(false);
+  });
 });
 
 describe('createAutomationsReplay', () => {
@@ -94,6 +114,21 @@ describe('createAutomationsReplay', () => {
   it('masks only while an Automations route shows', async () => {
     automationsReplay = createAutomationsReplay(fakeReplay(), true, '/automations');
     await vi.runAllTimersAsync();
+    expect(document.body.getAttribute(MASK)).toBe('true');
+
+    automationsReplay.update('/posts');
+    expect(document.body.hasAttribute(MASK)).toBe(false);
+  });
+
+  it('masks member routes without starting a recording', async () => {
+    const replay = fakeReplay();
+    automationsReplay = createAutomationsReplay(replay, true, '/members/abc123');
+    await vi.runAllTimersAsync();
+
+    expect(document.body.getAttribute(MASK)).toBe('true');
+    expect(replay.stop).not.toHaveBeenCalled();
+
+    automationsReplay.update('/members-activity');
     expect(document.body.getAttribute(MASK)).toBe('true');
 
     automationsReplay.update('/posts');
@@ -170,5 +205,60 @@ describe('createAutomationsReplay', () => {
 
     expect(replay.start).toHaveBeenCalledTimes(1);
     expect(maskWhenRecordingStarted).toBe('true');
+  });
+
+  it('masks and starts recording when the body returns after the deferred check', async () => {
+    const replay = fakeReplay();
+    const body = document.body;
+    body.remove();
+
+    try {
+      automationsReplay = createAutomationsReplay(replay, true, '/automations');
+      await vi.runAllTimersAsync();
+      expect(replay.stop).not.toHaveBeenCalled();
+    } finally {
+      document.documentElement.append(body);
+    }
+    await vi.runAllTimersAsync();
+
+    expect(document.body.getAttribute(MASK)).toBe('true');
+    expect(replay.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops watching for the body on dispose', async () => {
+    const replay = fakeReplay();
+    const body = document.body;
+    body.remove();
+
+    try {
+      automationsReplay = createAutomationsReplay(replay, true, '/automations');
+      await vi.runAllTimersAsync();
+      automationsReplay.dispose();
+    } finally {
+      document.documentElement.append(body);
+    }
+    await vi.runAllTimersAsync();
+
+    expect(document.body.hasAttribute(MASK)).toBe(false);
+    expect(replay.stop).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a member route', true, '/members/abc123'],
+    ['an unsampled Automations route', false, '/automations'],
+  ])('masks %s whose body appears before the deferred check', async (_, sampled, path) => {
+    const body = document.body;
+    body.remove();
+
+    try {
+      automationsReplay = createAutomationsReplay(fakeReplay(), sampled, path);
+    } finally {
+      document.documentElement.append(body);
+    }
+    expect(document.body.hasAttribute(MASK)).toBe(false);
+
+    await vi.runAllTimersAsync();
+
+    expect(document.body.getAttribute(MASK)).toBe('true');
   });
 });
