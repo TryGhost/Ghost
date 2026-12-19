@@ -2654,8 +2654,8 @@ importers:
         specifier: 0.7.3
         version: 0.7.3
       image-size:
-        specifier: 2.3.0
-        version: 2.3.0
+        specifier: 2.4.0
+        version: 2.4.0
       intl-messageformat:
         specifier: 5.4.3
         version: 5.4.3
@@ -12132,8 +12132,8 @@ packages:
     resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
 
-  image-size@2.3.0:
-    resolution: {integrity: sha512-OirTT5/ya5cES3zMK1MHMIZMI+ibRSbLLoggn6dKJxdGI257GjXjmTz2+a5DzCSXrItGJuJb9H4pWYVMtUQ5JQ==}
+  image-size@2.4.0:
+    resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -23920,7 +23920,7 @@ snapshots:
 
   ignore@7.0.17: {}
 
-  image-size@2.3.0: {}
+  image-size@2.4.0: {}
 
   immediate@3.0.6: {}
 
@@ -24703,7 +24703,7 @@ snapshots:
 
   markdown-it-image-lazy-loading@2.1.0:
     dependencies:
-      image-size: 2.3.0
+      image-size: 2.4.0
 
   markdown-it-lazy-headers@0.1.3: {}
 
