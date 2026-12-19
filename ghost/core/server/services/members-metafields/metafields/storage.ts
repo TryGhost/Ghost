@@ -1,3 +1,4 @@
+import { AutoFillingMap } from '#support/collections';
 import { createHash } from 'node:crypto';
 import errors from '@tryghost/errors';
 import {
@@ -304,17 +305,17 @@ export function valuesFromRows<Row extends StoredValueRow>(
   valueOf: (row: Row, rows: readonly ValueRow[]) => unknown,
 ): Map<string, Record<string, Record<string, unknown>>> {
   type FieldRows = { row: Row; rows: ValueRow[] };
-  const byResource = new Map<string, Map<string, Map<string, FieldRows>>>();
+  const byResource = new AutoFillingMap<string, AutoFillingMap<string, Map<string, FieldRows>>>(
+    () => new AutoFillingMap(() => new Map()),
+  );
 
   for (const row of rows) {
     const { resource_id: resourceId, namespace, key } = row;
-    const namespaces = byResource.get(resourceId) ?? new Map<string, Map<string, FieldRows>>();
-    const fields = namespaces.get(namespace) ?? new Map<string, FieldRows>();
+    const namespaces = byResource.get(resourceId);
+    const fields = namespaces.get(namespace);
     const forField: FieldRows = fields.get(key) ?? { row, rows: [] };
     forField.rows.push(row);
     fields.set(key, forField);
-    namespaces.set(namespace, fields);
-    byResource.set(resourceId, namespaces);
   }
 
   const values = new Map<string, Record<string, Record<string, unknown>>>();

@@ -2,12 +2,17 @@ import type DomainEvents from '@tryghost/domain-events';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
+import { randomUUID } from 'node:crypto';
 import type { ReadonlyDeep } from 'type-fest';
+import type UrlUtils from '@tryghost/url-utils';
 import { AutoFillingMap } from '#support/collections';
+import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
+import type { AutomationStepToRun } from './automations-repository';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
+  ClaimedStep,
   EmailRecipientToInsert,
   LockedRunStep,
   RecordEmailSentOptions,
@@ -17,6 +22,9 @@ import type {
 } from './automations-repository-2';
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
+import { getStaleLockCutoff } from './stale-lock-cutoff';
+import { fetchAutomationPerformanceStats, type TinybirdClient } from './tinybird-automation-stats';
+import type { AutomationTriggerRule } from './trigger-rules';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
 type Labs = {
@@ -24,6 +32,13 @@ type Labs = {
 };
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
+
+const messages = {
+  automationActionNotFound: 'Automation action not found.',
+  automationNotFound: 'Automation not found.',
+  tinybirdEntriesOutsideRange: 'Tinybird returned entries outside the requested range.',
+  tinybirdPerformanceStatsFailed: 'Could not load Tinybird automation performance stats.',
+};
 
 const hashEnrollment = (
   enrollment: Readonly<Pick<RunToInsert, 'automation_id' | 'member_id'>>,
@@ -39,14 +54,39 @@ const hashEnrollment = (
 export const createAutomationsApi2 = <RepositoryTransaction>({
   domainEvents,
   fakeWaitHoursMultiplier,
+  getTinybirdClient,
   labs,
   repository,
+  urlUtils,
 }: Readonly<{
   domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   fakeWaitHoursMultiplier: null | number;
+  getTinybirdClient: () => TinybirdClient | null;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
+  urlUtils: Pick<UrlUtils, 'transformReadyToAbsolute'>;
 }>) => {
+  const assertAutomationExists = async (automationId: string): Promise<void> => {
+    const exists = await repository.withConnection((connection) =>
+      repository.automationExists(connection, automationId),
+    );
+    if (!exists) {
+      throw new errors.NotFoundError({ message: messages.automationNotFound });
+    }
+  };
+
+  const getRulesByAutomation = async (
+    trx: RepositoryTransaction,
+    steps: ReadonlyArray<ClaimedStep>,
+  ) => {
+    const automationIds = [...new Set(steps.map((step) => step.automation_id))];
+    const result = new AutoFillingMap<string, AutomationTriggerRule[]>(() => []);
+    for (const rule of await repository.getTriggerRulesForAutomations(trx, automationIds)) {
+      result.get(rule.automation_id).push(rule);
+    }
+    return result;
+  };
+
   const requestPoll = (): void => {
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
@@ -77,12 +117,78 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
+    assertAutomationExists,
+
+    browseActionLinks: async (automationId: string, actionId: string) => {
+      const links = await repository.withConnection(async (connection) => {
+        if (!(await repository.automationHasAction(connection, automationId, actionId))) {
+          return null;
+        }
+        return await repository.getActionLinks(connection, actionId);
+      });
+      if (!links) {
+        throw new errors.NotFoundError({ message: messages.automationActionNotFound });
+      }
+      return links.map((link) => ({
+        ...link,
+        url: urlUtils.transformReadyToAbsolute(link.url),
+      }));
+    },
+
     deferStep: async (
       step: LockedRunStep & { step_attempts: number },
       readyAt: Readonly<Date>,
     ): Promise<void> => {
       await rescheduleStep(step, readyAt, step.step_attempts - 1);
     },
+
+    fetchAndLockSteps: async (
+      limit: number,
+    ): Promise<{ steps: AutomationStepToRun[]; nextStepReadyAt: Date | null }> =>
+      await repository.withTransaction(async (trx) => {
+        // Two things make this tricky:
+        //
+        // - We want to do row-level locking, so multiple calls don't step on each other.
+        // - We can't `UPDATE` a fixed number of rows.
+        //
+        // To get around these problems, here's what we do:
+        //
+        // 1. Select up to `limit` candidate rows.
+        // 2. Try to lock those rows.
+        // 3. Select any rows we successfully locked.
+
+        const now = new Date();
+        const staleLockCutoff = getStaleLockCutoff(now);
+
+        // 1. Select up to `limit` candidate rows.
+        const candidateIds = await repository.findReadyStepIds(trx, {
+          limit,
+          now,
+          staleLockCutoff,
+        });
+        if (!candidateIds.length) {
+          return {
+            steps: [],
+            nextStepReadyAt: await repository.findNextPendingReadyAt(trx, staleLockCutoff),
+          };
+        }
+
+        // 2. Try to lock those rows.
+        // Another runner can claim or reschedule candidates before the guarded update.
+        const lockId = randomUUID();
+        await repository.lockReadySteps(trx, { candidateIds, lockId, now, staleLockCutoff });
+
+        // 3. Select any rows we successfully locked.
+        const steps = await repository.loadLockedSteps(trx, candidateIds, lockId);
+        const rulesByAutomation = await getRulesByAutomation(trx, steps);
+        return {
+          steps: steps.map((step) => ({
+            ...step,
+            automation_trigger_rules: rulesByAutomation.get(step.automation_id),
+          })),
+          nextStepReadyAt: await repository.findNextPendingReadyAt(trx, staleLockCutoff),
+        };
+      }),
 
     finishStepAndEnqueueNext: async (
       step: LockedRunStep &
@@ -125,6 +231,12 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
         return nextReadyAt;
       }),
+
+    getAutomatedEmailRecipientsByMailgunIds: (mailgunMessageIds: ReadonlyArray<string>) =>
+      repository.withConnection(
+        async (connection) =>
+          await repository.findAutomatedEmailRecipientsByMailgunIds(connection, mailgunMessageIds),
+      ),
 
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
@@ -329,6 +441,46 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       if (didEnroll) {
         requestPoll();
       }
+    },
+
+    readPerformanceStats: async (automationId: string, options: unknown = {}) => {
+      await assertAutomationExists(automationId);
+
+      const client = getTinybirdClient();
+      if (!client) {
+        throw new errors.InternalServerError({
+          message: messages.tinybirdPerformanceStatsFailed,
+        });
+      }
+      const { timezone, window: requestedWindow } = parseEntryStatsOptions(options);
+      const stats = await fetchAutomationPerformanceStats(client, automationId, {
+        timezone,
+        ...(requestedWindow
+          ? { dateFrom: requestedWindow.date_from, dateTo: requestedWindow.date_to }
+          : {}),
+      });
+      if (stats === null) {
+        throw new errors.InternalServerError({
+          message: messages.tinybirdPerformanceStatsFailed,
+        });
+      }
+      const returnedWindow = getEntryStatsWindow(stats.entries, timezone);
+      const entryWindow = requestedWindow
+        ? { ...requestedWindow, bucket: returnedWindow.bucket }
+        : returnedWindow;
+      if (
+        stats.entries.some(({ date }) => {
+          const day = entryDate(date, timezone);
+          return day < entryWindow.date_from || day >= entryWindow.date_to;
+        })
+      ) {
+        throw new errors.InternalServerError({ message: messages.tinybirdEntriesOutsideRange });
+      }
+      return {
+        automation_id: automationId,
+        ...stats,
+        entry_window: entryWindow,
+      };
     },
 
     recordEmailSent: async ({

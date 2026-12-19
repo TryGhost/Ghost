@@ -89,7 +89,7 @@ const MEMBER_STATUSES = ['free', 'paid', 'comped', 'gift'];
  * @internal
  * @typedef {object} MemberModel
  * @prop {string} id
- * @prop {(get: 'email') => string} get
+ * @prop {((get: 'email') => string) & ((get: 'status') => 'free' | 'paid' | 'gift' | 'comped')} get
  * @prop {(related: 'products') => {fetch: (options: {transacting: unknown}) => Promise<null | {models: {id: string}[]}>}} related
  */
 
@@ -291,9 +291,9 @@ module.exports = class MemberRepository {
   /**
    * @param {object} options
    * @param {MemberModel} options.member
-   * @param {'free' | 'paid' | 'comped' | 'gift'} options.previousStatus
-   * @param {ReadonlyArray<string>} options.previousTierIds
-   * @param {ReadonlyArray<string>} options.tierIds
+   * @param {'free' | 'paid' | 'comped' | 'gift'} options.previousMemberStatus
+   * @param {ReadonlyArray<string>} options.previousMemberTierIds
+   * @param {ReadonlyArray<string>} options.memberTierIds
    * @param {object} options.options
    * @param {object} [options.options.context]
    * @param {Knex.Transaction} [options.options.transacting]
@@ -301,9 +301,9 @@ module.exports = class MemberRepository {
    */
   async notifyPaidSubscriptionChangedAutomation({
     member,
-    previousStatus,
-    previousTierIds,
-    tierIds,
+    previousMemberStatus,
+    previousMemberTierIds,
+    memberTierIds,
     options,
   }) {
     const payload = {
@@ -311,9 +311,9 @@ module.exports = class MemberRepository {
       source: this._resolveContextSource(options.context || {}),
       memberId: member.id,
       memberStatus: member.get('status'),
-      previousMemberStatus: previousStatus,
-      memberTierIds: tierIds,
-      previousMemberTierIds: previousTierIds,
+      previousMemberStatus,
+      memberTierIds,
+      previousMemberTierIds,
     };
     await this.#notifyAutomations(payload, options);
   }
@@ -1145,9 +1145,9 @@ module.exports = class MemberRepository {
     if (shouldUpdateProducts) {
       await this.notifyPaidSubscriptionChangedAutomation({
         member,
-        previousStatus: previousMemberStatus,
-        previousTierIds: previousMemberTierIds,
-        tierIds: data.products.map((product) => product.id),
+        previousMemberStatus: previousMemberStatus,
+        previousMemberTierIds: previousMemberTierIds,
+        memberTierIds: data.products.map((product) => product.id),
         options,
       });
     }
@@ -2134,9 +2134,9 @@ module.exports = class MemberRepository {
 
     await this.notifyPaidSubscriptionChangedAutomation({
       member: updatedMember,
-      previousStatus: updatedMember._previousAttributes.status,
-      previousTierIds: oldMemberProductIds,
-      tierIds: newMemberProductIds,
+      previousMemberStatus: updatedMember._previousAttributes.status,
+      previousMemberTierIds: oldMemberProductIds,
+      memberTierIds: newMemberProductIds,
       options,
     });
 

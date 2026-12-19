@@ -11,11 +11,11 @@ import labs from '../../../../../core/shared/labs';
 import urlUtils from '../../../../../core/shared/url-utils';
 // @ts-expect-error This module currently lacks type definitions.
 import { registerHelpers } from '../../../../../core/server/services/email-service/helpers/register-helpers';
-import { MemberWelcomeEmailRenderer } from '../../../../../core/server/services/member-welcome-emails/member-welcome-email-renderer';
+import { AutomatedEmailRenderer } from '../../../../../core/server/lib/email-rendering/automated-email-renderer';
 import { readTemplate } from '../../../../utils/member-welcome-email-templates';
 import { malformedCssCases } from '../../../../utils/fixtures/email-service/malformed-css';
 
-describe('MemberWelcomeEmailRenderer', function () {
+describe('AutomatedEmailRenderer', function () {
   let lexicalRenderStub: sinon.SinonStub;
 
   const defaultSiteSettings = {
@@ -42,9 +42,9 @@ describe('MemberWelcomeEmailRenderer', function () {
   });
 
   function createRenderer(
-    options: Partial<ConstructorParameters<typeof MemberWelcomeEmailRenderer>[0]> = {},
+    options: Partial<ConstructorParameters<typeof AutomatedEmailRenderer>[0]> = {},
   ) {
-    return new MemberWelcomeEmailRenderer({
+    return new AutomatedEmailRenderer({
       t: (key) => key,
       labs,
       urlUtils,
@@ -59,10 +59,10 @@ describe('MemberWelcomeEmailRenderer', function () {
   }
 
   // Renders the template and personalizes it for one recipient, as every send does.
-  type Recipient = Parameters<MemberWelcomeEmailRenderer['personalize']>[1];
-  type RenderOptions = Parameters<MemberWelcomeEmailRenderer['render']>[0];
+  type Recipient = Parameters<AutomatedEmailRenderer['personalize']>[1];
+  type RenderOptions = Parameters<AutomatedEmailRenderer['render']>[0];
   async function renderFor(
-    renderer: MemberWelcomeEmailRenderer,
+    renderer: AutomatedEmailRenderer,
     { member, automationRunStepId, ...options }: RenderOptions & Recipient,
   ) {
     const rendered = await renderer.render(options);

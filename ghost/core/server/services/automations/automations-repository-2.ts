@@ -1,10 +1,16 @@
+import type { AutomationStepToRun } from './automations-repository';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule } from './trigger-rules';
-import type { Promisable, ReadonlyDeep } from 'type-fest';
+import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
 import { addAutomationDataSchema } from './automations-schemas';
 
 export type AddAutomationData = z.infer<typeof addAutomationDataSchema>;
+
+export type ActionLink = {
+  url: string;
+  clicked_count: number;
+};
 
 export type ActionToInsert = {
   id: string;
@@ -13,6 +19,8 @@ export type ActionToInsert = {
   automation_id: string;
   type: 'wait' | 'send_email';
 };
+
+export type ClaimedStep = DistributedOmit<AutomationStepToRun, 'automation_trigger_rules'>;
 
 export type EdgeRow = {
   source_action_id: string;
@@ -42,6 +50,12 @@ export type AutomatedEmailRecipientTrackingData = {
   deliveredAt?: Date;
   openedAt?: Date;
   automationActionRevisionId: string;
+};
+
+export type AutomatedEmailRecipientWithMailgunId = {
+  id: string;
+  mailgun_message_id: string;
+  automation_action_revision_id: string;
 };
 
 export type RecordEmailSentOptions = Readonly<{
@@ -118,6 +132,14 @@ type NextActionRevisionRow = {
  * NOTE: `AutomationsRepository2` will soon subsume `AutomationsRepository`. See NY-1704.
  */
 export type AutomationsRepository2<Connection> = {
+  automationExists: (connection: Connection, automationId: string) => Promisable<boolean>;
+
+  automationHasAction: (
+    connection: Connection,
+    automationId: string,
+    actionId: string,
+  ) => Promisable<boolean>;
+
   /** Clear deleted label references without losing the trigger type. */
   clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
 
@@ -129,6 +151,12 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     memberIds: Iterable<string>,
   ) => Promisable<Array<{ id: string; email: string }>>;
+
+  /** Find sent automation email recipients by their Mailgun message IDs. */
+  findAutomatedEmailRecipientsByMailgunIds: (
+    connection: Connection,
+    mailgunMessageIds: ReadonlyArray<string>,
+  ) => Promisable<AutomatedEmailRecipientWithMailgunId[]>;
 
   /** Find enrollments for some members in some automations. */
   findAutomationMemberEnrollments: (
@@ -175,6 +203,24 @@ export type AutomationsRepository2<Connection> = {
     sourceActionId: string,
     automationRunId: string,
   ) => Promisable<NextActionRevisionRow | null>;
+
+  /** Return the earliest ready time among ready steps, or null. */
+  findNextPendingReadyAt: (
+    connection: Connection,
+    staleLockCutoff: Date,
+  ) => Promisable<Date | null>;
+
+  /** Return ready step IDs. */
+  findReadyStepIds: (
+    connection: Connection,
+    options: {
+      limit: number;
+      now: Date;
+      staleLockCutoff: Date;
+    },
+  ) => Promisable<string[]>;
+
+  getActionLinks: (connection: Connection, actionId: string) => Promisable<ActionLink[]>;
 
   /** Find every automation a member has entered, regardless of run progress. */
   getMemberEnrollments: (connection: Connection, memberId: string) => Promisable<string[]>;
@@ -234,6 +280,19 @@ export type AutomationsRepository2<Connection> = {
   /** Load the edges connecting (non-deleted) actions. */
   loadEdgeRows: (connection: Connection, automationId: string) => Promisable<EdgeRow[]>;
 
+  /** Load steps owned by this lock. */
+  loadLockedSteps: (
+    connection: Connection,
+    candidateIds: string[],
+    lockId: string,
+  ) => Promisable<ClaimedStep[]>;
+
+  /** Load this automation's trigger rules. */
+  getTriggerRulesForAutomations: (
+    connection: Connection,
+    automationIds: string[],
+  ) => Promisable<AutomationTriggerRule[]>;
+
   /**
    * Lock revisions for the lifetime of this transaction. Useful to avoid
    * foreign-key lock deadlocks.
@@ -248,6 +307,17 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     automatedEmailRecipientIds: readonly string[],
   ) => Promisable<Set<string>>;
+
+  /** Lock any steps that are ready. */
+  lockReadySteps: (
+    connection: Connection,
+    options: {
+      candidateIds: string[];
+      lockId: string;
+      now: Date;
+      staleLockCutoff: Date;
+    },
+  ) => Promisable<void>;
 
   /**
    * Set the email's "clicked" timestamp. Returns whether a recipient was
