@@ -87,7 +87,8 @@ describe('Email suppression list service root', function () {
       const findOne = sandbox
         .stub(models.Suppression, 'findOne')
         .resolves({ get: (key: string) => ({ reason: 'spam', created_at: created })[key] });
-      const destroy = sandbox.stub(models.Suppression, 'destroy').resolves();
+      const destroy = sinon.stub().resolves();
+      sandbox.stub(models.Suppression, 'where').returns({ destroy });
       const removals = (['removeBounce', 'removeComplaint', 'removeUnsubscribe'] as const).map(
         (method) => sandbox.stub(root.apiClient, method).resolves(true),
       );
