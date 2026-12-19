@@ -508,9 +508,9 @@ describe('Posts Service', function () {
     let flags;
     let clock;
 
-    /** The metric is recorded a second after the save is refused. */
+    /** The metric runs on the next turn of the event loop. */
     const recorded = async () => {
-      await clock.tickAsync(1000);
+      await clock.tickAsync(0);
       return metrics.metric.getCalls().map(({ args }) => args[1]);
     };
 
@@ -551,7 +551,7 @@ describe('Posts Service', function () {
 
     beforeEach(function () {
       // Refused 5 seconds after the save that won.
-      clock = sinon.useFakeTimers({ now: SAVED + 5_000, toFake: ['setTimeout', 'Date'] });
+      clock = sinon.useFakeTimers({ now: SAVED + 5_000, toFake: ['setImmediate', 'Date'] });
       metrics = { metric: sinon.stub() };
       newestAction = sinon.stub().resolves({ actor_id: '2', actor_type: 'user' });
       flags = new Set();

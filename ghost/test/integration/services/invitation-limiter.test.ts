@@ -260,9 +260,10 @@ describe('Trial invitation admission', function () {
     );
     config.set('hostSettings:limits', undefined);
     await reloadHostLimits();
-    await limiter.run('paid@example.com', async (transaction) =>
-      assert.equal(transaction, undefined),
+    const paidInvite = await limiter.run('paid@example.com', (transaction) =>
+      prepare('paid@example.com', transaction),
     );
+    assert.equal(paidInvite.get('email'), 'paid@example.com');
     assert.equal((await savedCounter()).count, 1);
     config.set('hostSettings:limits', {
       ...limits,
