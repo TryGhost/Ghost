@@ -30,7 +30,7 @@ In light mode the three surface tokens (`background` / `surface-elevated` / `sur
 | Background | `bg-surface-elevated-2`                                                                                                                                                      |
 | Border     | `border border-border/60 dark:border-border/30`                                                                                                                              |
 | Shadow     | `shadow-md` baseline. **`DropdownMenuSubContent` is the exception — it uses `shadow-lg`.** `DropdownMenuContent`, `SelectContent`, and `PopoverContent` all use `shadow-md`. |
-| Radius     | `rounded-md` (component default)                                                                                                                                             |
+| Radius     | `rounded-menu`                                                                                                                                                               |
 | Animation  | Standard Radix `data-[state=open]:` enter/exit set                                                                                                                           |
 
 The shadow split is intentional: `DropdownMenuSubContent` opens on top of the menu it belongs to and overlaps it, so it uses the stronger `shadow-lg` to stand apart from that menu. `DropdownMenuContent`, `Select` and `Popover` open from triggers on the page and sit on the canvas, so `shadow-md` is enough.
