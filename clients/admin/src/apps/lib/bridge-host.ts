@@ -1,6 +1,7 @@
 import { ThreadMessagePort } from '@quilted/threads';
 import {
   type AppExports,
+  AppPlaceSchema,
   CONNECT_MESSAGE_TYPE,
   type ConnectMessage,
   FetchRequestSchema,
@@ -9,6 +10,7 @@ import {
   type Layout,
   type OverlayOptions,
   OverlayOptionsSchema,
+  PLACE_FEATURE_NAMES,
   type PathMove,
   PathMoveSchema,
   type Place,
@@ -18,6 +20,8 @@ import {
   AppPathSchema,
   TitleSchema,
 } from '@tryghost/app-contracts/bridge';
+import { AppManifestSchema } from '@tryghost/app-contracts/manifest';
+import { type CheckedSession, discover } from './session-apps';
 import { BridgeError, parseFromFrame, sessionEnded } from './bridge-error';
 import type { AdminApiFetch } from './bridge-fetch';
 
@@ -32,6 +36,8 @@ export interface AppFrameHandlers {
   pathChanged(path: string, move: PathMove): string;
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
   open(place: Place): boolean;
+  /** Rechecks the caller's grant before a lookup or install review. */
+  checkSession(signal: AbortSignal, purpose?: 'install'): Promise<CheckedSession>;
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
   /** Hides the overlay frame and Admin's tint. */
@@ -151,7 +157,7 @@ export function bindAppFrame({
   ready.catch(() => {});
 
   /** The calls Admin offers one channel's page. Each call is refused once the channel ends. */
-  const exportsFor = (ended: AbortSignal): HostExports => {
+  const exportsFor = (ended: AbortSignal, scopes: StartContext['scopes']): HostExports => {
     const refused = new Promise<never>((_, reject) => {
       ended.addEventListener('abort', () => reject(sessionEnded()), { once: true });
     });
@@ -189,10 +195,54 @@ export function bindAppFrame({
           parseFromFrame(PathMoveSchema, move),
         ),
       ),
-      open: guarded((place: unknown) => {
-        if (!handlers.open(parseFromFrame(PlaceSchema, place))) {
+      open: guarded(async (place: unknown) => {
+        const destination = parseFromFrame(PlaceSchema, place);
+        if ('install' in destination) {
+          if (!scopes.includes('app:request_install')) {
+            throw new BridgeError('blocked', 'Install review requires app:request_install');
+          }
+          await handlers.checkSession(ended, 'install');
+          if (ended.aborted) {
+            throw sessionEnded();
+          }
+        }
+        if (!handlers.open(destination)) {
           throw new BridgeError('rejected', 'The publisher is on their way elsewhere in Admin');
         }
+      }),
+      canOpen: guarded(async (place: unknown) => {
+        const { app } = parseFromFrame(AppPlaceSchema, place);
+        const { caller, installations } = await handlers.checkSession(ended);
+        const target = installations.find((item) => item.app_id === app.id);
+        if (scopes.includes('app:read')) {
+          return !!target;
+        }
+        // Only a positive match on the pinned key is public to a sibling. A missing
+        // app and an app from a different signer must give the same answer.
+        return target &&
+          target.id !== caller.id &&
+          target.manifest.identity_key.x === caller.manifest.identity_key.x
+          ? true
+          : null;
+      }),
+      browseApps: guarded(async () => {
+        if (!scopes.includes('app:browse')) {
+          throw new BridgeError('blocked', 'Listing apps requires app:browse');
+        }
+        const { installations } = await handlers.checkSession(ended);
+        return installations.map(discover);
+      }),
+      readApp: guarded(async (id: unknown) => {
+        const appId = parseFromFrame(AppManifestSchema.shape.id, id);
+        const { caller, installations } = await handlers.checkSession(ended);
+        if (caller.app_id === appId) {
+          return discover(caller);
+        }
+        if (!scopes.includes('app:read')) {
+          throw new BridgeError('blocked', 'Reading another app requires app:read');
+        }
+        const target = installations.find((item) => item.app_id === appId);
+        return target ? discover(target) : null;
       }),
       overlayShown: guarded((options: unknown) => {
         if (!handlers.overlayShown(parseFromFrame(OverlayOptionsSchema, options))) {
@@ -262,7 +312,8 @@ export function bindAppFrame({
 
     const channel = new MessageChannel();
     const ended = new AbortController();
-    const exports = exportsFor(ended.signal);
+    const start = context();
+    const exports = exportsFor(ended.signal, start.scopes);
     const connection: Connection = {
       thread: new ThreadMessagePort<AppExports, HostExports>(channel.port1, { exports }),
       port: channel.port1,
@@ -273,10 +324,13 @@ export function bindAppFrame({
     current = connection;
     // A port listened to with addEventListener receives nothing until it is started.
     connection.port.start();
-    const connect: ConnectMessage = { type: CONNECT_MESSAGE_TYPE, exports: Object.keys(exports) };
+    const connect: ConnectMessage = {
+      type: CONNECT_MESSAGE_TYPE,
+      exports: [...Object.keys(exports), ...Object.values(PLACE_FEATURE_NAMES)],
+    };
     frame.contentWindow.postMessage(connect, surfaceOrigin, [channel.port2]);
 
-    connection.thread.imports.start(context()).then(
+    connection.thread.imports.start(start).then(
       () => {
         if (disposed || reloaded || connection !== current) {
           return;

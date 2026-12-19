@@ -13,7 +13,9 @@ export { connect } from './connect.ts';
 export { GhostAppError, type GhostAppErrorCode } from './errors.ts';
 export type {
   AppPermissionKey,
+  AppPlace,
   ConnectOptions,
+  DiscoveredApp,
   Ghost,
   GhostFetchInit,
   GhostOverlay,

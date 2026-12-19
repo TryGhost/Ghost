@@ -29,6 +29,7 @@ export const APP_RESOURCES = {
   newsletter: { title: 'Newsletters' },
   slug: { title: 'URL slugs' },
   user: { title: 'Staff' },
+  app: { title: 'Apps' },
 } as const satisfies Record<string, AppResource>;
 
 export type AppResourceName = keyof typeof APP_RESOURCES;
@@ -80,6 +81,19 @@ export const APP_SCOPES = {
   'slug:generate': { resource: 'slug', wording: 'Ask Ghost for an unused URL slug.' },
   'user:browse': { resource: 'user', wording: 'List staff users and their public profiles.' },
   'user:read': { resource: 'user', wording: "Read any staff user's public profile." },
+  'app:request_install': {
+    resource: 'app',
+    wording:
+      'Ask you to review another app for installation, with your approval required to install it.',
+  },
+  'app:read': {
+    resource: 'app',
+    wording: 'Check an app by ID and read its name, icon and status.',
+  },
+  'app:browse': {
+    resource: 'app',
+    wording: 'List installed apps, including private apps, with their names, icons and status.',
+  },
 } as const satisfies Record<string, AppScope>;
 
 export type AppPermissionKey = keyof typeof APP_SCOPES;

@@ -19,6 +19,7 @@ import {
   useNavigate,
   useParams,
   useRouterDestination,
+  useRouterEntry,
 } from '@tryghost/admin-x-framework';
 import {
   type ActiveAppSession,
@@ -57,7 +58,9 @@ import {
   isAppLocation,
 } from './lib/app-path';
 import { createAdminApiFetch } from './lib/bridge-fetch';
+import { useAppReturn } from './lib/use-app-return';
 import { useAppTokenRenewal } from './lib/use-app-token-renewal';
+import { BridgeError, sessionEnded } from './lib/bridge-error';
 import { placeRoute } from './lib/bridge-places';
 import { supportLink } from './lib/developer';
 import { APP_FRAME_ALLOW, APP_FRAME_SANDBOX, isGhostHost } from './lib/frame';
@@ -72,6 +75,7 @@ import {
 } from './lib/app-failure';
 import { isInstallationNotFound } from './lib/not-found';
 import { reportAppsError } from './lib/report-error';
+import { SessionAppsSchema, isDiscoverable } from './lib/session-apps';
 import { appPageUrl, servedFrom } from './lib/served-from';
 
 const Centered: React.FC<{ children: React.ReactNode; testId?: string }> = ({
@@ -276,6 +280,7 @@ const AppFrame: React.FC<{
   const { installation } = session;
   // What the page shows around the app. The frame stays pinned to the session's installation.
   const shown = useSessionEnd(session, onEnded);
+  const fetchApi = useFetchApi();
   // Owned by this session, like the frame's session below, and renewed in place, so a new token
   // never reloads the frame.
   const [tokenHolder] = useState(() =>
@@ -326,6 +331,7 @@ const AppFrame: React.FC<{
   // the router when the app asks, because React may not have rendered a navigation that has started
   // or finished. The router stays the same for the whole session.
   const routerDestination = useRouterDestination();
+  const routerEntry = useRouterEntry();
   const navigateForApp = (to: string, options?: { replace?: boolean; state?: unknown }) => {
     const destination = routerDestination();
     if (destination !== undefined && !isAppLocation(id, { pathname: destination })) {
@@ -351,12 +357,51 @@ const AppFrame: React.FC<{
         ghostVersion,
         token: tokenHolder,
       }),
+      checkSession: async (signal, purpose) => {
+        // Back within the same app preserves the frame but changes the return page.
+        const callerEntry = routerEntry();
+        // A grant can change in another tab. A cached or already pending sidebar request
+        // can predate the change, so start a fresh read for this call.
+        let result;
+        try {
+          const data = await fetchApi<unknown>(apiUrl('/apps/installations/'), { signal });
+          result = SessionAppsSchema.parse(data);
+        } catch (error) {
+          if (!signal.aborted) {
+            reportAppsError(error);
+          }
+          throw new BridgeError('network_error', 'Couldn’t check the app’s current permissions');
+        }
+        if (signal.aborted) {
+          throw sessionEnded();
+        }
+        const installations = result.app_installations;
+        const caller = installations.find((item) => item.id === id);
+        if (
+          caller?.status !== 'active' ||
+          caller.session_revision !== installation.session_revision ||
+          caller.manifest.identity_key.x !== manifest.identity_key.x
+        ) {
+          onEnded();
+          throw sessionEnded();
+        }
+        if (purpose === 'install' && (!callerEntry || callerEntry !== routerEntry())) {
+          throw new BridgeError('rejected', 'The publisher left the page requesting installation');
+        }
+        return {
+          caller: { ...caller, status: caller.status },
+          installations: installations.filter(isDiscoverable),
+        };
+      },
       navigate: (next, { replace, move: appMove }) =>
         navigateForApp(appPathRoute(id, next, entryPath), { replace, state: { appMove } }),
       // Wherever the app opens, Admin records the way back to it. The app can't set this.
       open: (place, appPath) =>
         navigateForApp(placeRoute(place), {
-          state: editorReturnState(appPathRoute(id, appPath, entryPath)),
+          state:
+            'app' in place || 'install' in place
+              ? { fromApp: true }
+              : editorReturnState(appPathRoute(id, appPath, entryPath)),
         }),
     }),
   );
@@ -659,21 +704,29 @@ const NoAppsAccess: React.FC = () => (
   </Centered>
 );
 
-const NotInstalled: React.FC = () => (
-  <Centered testId="app-not-installed">
-    <EmptyIndicator
-      actions={
-        <Button asChild>
-          <Link to="/apps">Go to Apps</Link>
-        </Button>
-      }
-      description="It may have been uninstalled."
-      title="This app isn’t installed"
-    >
-      <LucideIcon.LayoutGrid />
-    </EmptyIndicator>
-  </Centered>
-);
+const NotInstalled: React.FC = () => {
+  const { fromApp, close } = useAppReturn();
+  // A linked app can disappear between resolving its ID and starting the session.
+  return (
+    <Centered testId="app-not-installed">
+      <EmptyIndicator
+        actions={
+          fromApp ? (
+            <Button onClick={close}>Ignore</Button>
+          ) : (
+            <Button asChild>
+              <Link to="/apps">Go to Apps</Link>
+            </Button>
+          )
+        }
+        description={fromApp ? undefined : 'It may have been uninstalled.'}
+        title="This app isn’t installed"
+      >
+        <LucideIcon.LayoutGrid />
+      </EmptyIndicator>
+    </Centered>
+  );
+};
 
 /** Why a session replaced the one before it, when the page has something to say about it. */
 type RestartReason = 'outdated-review';

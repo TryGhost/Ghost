@@ -17,7 +17,7 @@ import {
   DbAppInstallation,
   DbAppInstallationManifest,
   StoredChanges,
-  type AppInstallationManifestSource,
+  AppInstallationManifestSource,
 } from './schema';
 
 const INSTALLATIONS = 'app_installations';
@@ -606,10 +606,12 @@ export class AppInstallationsRepository {
   }
 
   private withApprovedManifest(executor: Knex = this.knex) {
-    return executor(`${INSTALLATIONS} as installation`).join(
-      `${MANIFESTS} as approved`,
-      'approved.id',
-      'installation.manifest_id',
+    return (
+      executor(`${INSTALLATIONS} as installation`)
+        .join(`${MANIFESTS} as approved`, 'approved.id', 'installation.manifest_id')
+        // Older replicas cannot grant access to, list or modify an installation
+        // whose approval source they do not understand. Its ID stays reserved.
+        .whereIn('approved.source', AppInstallationManifestSource.options)
     );
   }
 }

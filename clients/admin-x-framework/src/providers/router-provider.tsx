@@ -232,6 +232,44 @@ export function useRouterDestination(): () => string | undefined {
 }
 
 /**
+ * Read the current history entry when a message arrives, even if React has
+ * not rendered it yet. An in-progress navigation invalidates the entry.
+ */
+export function useRouterEntry() {
+  const frameworkRouter = useContext(RouterContext);
+  return useCallback(() => {
+    if (!frameworkRouter || frameworkRouter.held.pathname !== undefined) {
+      return undefined;
+    }
+    const { navigation, location } = frameworkRouter.router.state;
+    return navigation.state === 'idle' ? location : undefined;
+  }, [frameworkRouter]);
+}
+
+/**
+ * An async action can finish after the publisher has already left the screen.
+ * Check the original entry, including hash links that share the default key.
+ */
+export function useIsCurrentLocation() {
+  const frameworkRouter = useContext(RouterContext);
+  const { key, pathname, search, hash } = useLocation();
+  return useCallback(() => {
+    if (!frameworkRouter || frameworkRouter.held.pathname !== undefined) {
+      return false;
+    }
+    const { router } = frameworkRouter;
+    const { navigation, location } = router.state;
+    return (
+      navigation.state === 'idle' &&
+      location.key === key &&
+      withinBasename(location.pathname, router.basename) === pathname &&
+      location.search === search &&
+      location.hash === hash
+    );
+  }, [frameworkRouter, key, pathname, search, hash]);
+}
+
+/**
  * Decides whether an in-router navigation to `pathname` (absolute, without the
  * router's basename) runs as a view transition. Apps provide one with
  * ViewTransitionControllerProvider; without one, navigations never transition.

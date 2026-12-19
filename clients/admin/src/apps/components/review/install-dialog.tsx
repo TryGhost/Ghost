@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { isOutdatedReviewCode } from '@tryghost/app-contracts';
-import { useNavigate } from '@tryghost/admin-x-framework';
+import { useIsCurrentLocation, useNavigate } from '@tryghost/admin-x-framework';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
 import { AlreadyInstalled } from './already-installed';
 import { Failed } from './failed';
@@ -11,6 +11,7 @@ import { ReviewDialog } from './review-dialog';
 import { REVIEW_CHANGED } from './review-header';
 import { type InstallFailure, apiErrorOf, installFailureOf } from '@/apps/lib/install-failure';
 import { appRoute } from '@/apps/lib/routes';
+import { useAppReturn } from '@/apps/lib/use-app-return';
 import { useInstallFlow } from '@/apps/lib/use-install-flow';
 
 /** Ghost puts the review it fetched instead in a 409's `details`, which is typed `unknown`. */
@@ -31,18 +32,23 @@ function isPreview(value: unknown): value is AppInstallationPreview {
  */
 export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manifestUrl }) => {
   const navigate = useNavigate();
+  const isCurrentReview = useIsCurrentLocation();
   const { preview, reload, replace, confirm, isConfirming } = useInstallFlow(manifestUrl);
   const [notice, setNotice] = useState<string>();
   // Kept while shown, so Try again confirms the same review.
   const [confirmFailure, setConfirmFailure] = useState<InstallFailure>();
 
-  const close = () => navigate('/apps', { replace: true });
+  const { close } = useAppReturn();
   const open = (installationId: string) => navigate(appRoute(installationId), { replace: true });
 
   const confirmReviewed = async (reviewed: AppInstallationPreview) => {
     setConfirmFailure(undefined);
     try {
       const installed = await confirm(reviewed);
+      // Another install link has the same pathname but owns a different review.
+      if (!isCurrentReview()) {
+        return;
+      }
       const { name } = reviewed.manifest;
       toast.success(reviewed.installation ? `Changes to ${name} approved` : `${name} installed`);
       if (installed) {
@@ -51,6 +57,9 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
         close();
       }
     } catch (error) {
+      if (!isCurrentReview()) {
+        return;
+      }
       const apiError = apiErrorOf(error);
       const code = apiError?.code;
       if (isOutdatedReviewCode(code)) {
@@ -75,7 +84,7 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
   const current = reviewed?.installation;
   if (!manifestUrl) {
     content = <Failed attempted="check" failure={{ kind: 'incomplete-link' }} onClose={close} />;
-  } else if (preview.isFetching || !reviewed) {
+  } else if (preview.isFetching || preview.error || !reviewed) {
     content = preview.error ? (
       <Failed
         attempted="check"

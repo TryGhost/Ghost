@@ -216,6 +216,39 @@ describe('Installing an app', () => {
     await expect.poll(currentRoute).toBe('/apps/installation-1');
   });
 
+  it('keeps a second review open when the first install finishes late', async () => {
+    fakeInstallations();
+    const otherUrl = 'https://notes.example.com/ghost-app.json';
+    const other = manifest({ id: 'com.example.notes', name: 'Notes' });
+    fakePreview(({ body }) => {
+      const [asked] = (body as { app_installation_previews: { manifest_url: string }[] })
+        .app_installation_previews;
+      const reviewed =
+        asked.manifest_url === otherUrl
+          ? preview({ manifest_url: otherUrl, manifest: other })
+          : preview();
+      return previewResponse(reviewed);
+    });
+    let finish!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const installApi = fakeAdminEndpoint('POST', '/apps/installations/', async () => {
+      await answered;
+      return { app_installations: [installation()] };
+    });
+    const { queryClient } = await renderAdminApp(INSTALL_ROUTE, { labs });
+    await appsScreen.installButton().click();
+    await expect.poll(() => installApi.requests.length).toBe(1);
+    window.location.hash = `#/apps/install?manifest=${encodeURIComponent(otherUrl)}`;
+
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Notes');
+    finish();
+    await expect.poll(() => queryClient.isMutating()).toBe(0);
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Notes');
+    await expect.element(page.getByText('Podcast installed')).not.toBeInTheDocument();
+  });
+
   it('says when an app asks for no access', async () => {
     fakeInstallations();
     fakePreview(previewResponse(preview()));
