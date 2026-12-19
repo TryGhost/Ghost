@@ -9,6 +9,7 @@ import {
   fakeAdminEndpoint,
   fakeFrameOrigin,
   fakeNewsletters,
+  fakeSiteWithLinks,
   fakeTiers,
   newsletter,
   renderInApp,
@@ -326,6 +327,17 @@ describe('Post preview modal', () => {
     await previewScreen.emailTab().click();
 
     await expect.element(previewScreen.emailFrame()).toBeVisible();
+  });
+
+  it('keeps Admin where it is when a link in the post targets the window above it', async () => {
+    fakePreviewWorld();
+    const site = await fakeSiteWithLinks('http://site.test');
+    await renderPreviewModal({ previewUrl: 'http://site.test/p/post-uuid/' });
+
+    await site.followLinks(previewScreen.browserFrame());
+
+    await expect.poll(site.lastPage).toBe('http://site.test/next/');
+    expect(site.topStayed()).toBe(true);
   });
 
   it('previews as a public visitor', async () => {

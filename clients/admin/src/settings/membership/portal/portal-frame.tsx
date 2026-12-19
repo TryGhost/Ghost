@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Inline } from '@tryghost/shade/primitives';
 import { LoadingIndicator } from '@tryghost/shade/components';
+import { SITE_FRAME_SANDBOX } from '@/shared/site-frame';
 
 type PortalFrameProps = {
   href: string;
@@ -79,6 +80,7 @@ const PortalFrame: React.FC<PortalFrameProps> = ({
         className={!isInvisible && hasLoaded ? '' : loaderVisibility}
         data-testid="portal-preview"
         height="100%"
+        sandbox={SITE_FRAME_SANDBOX}
         src={href}
         title="Portal Preview"
         width="100%"

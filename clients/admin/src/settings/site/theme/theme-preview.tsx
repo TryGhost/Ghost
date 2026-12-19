@@ -15,6 +15,7 @@ import { Inline } from '@tryghost/shade/primitives';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { type OfficialTheme, type ThemeVariant } from '@/settings/providers/settings-app-context';
 import { PageHeader } from '@tryghost/shade/patterns';
+import { SITE_FRAME_SANDBOX } from '@/shared/site-frame';
 import { type Theme, isDefaultOrLegacyTheme } from '@tryghost/admin-x-framework/api/themes';
 
 const hasVariants = (theme: OfficialTheme) => theme.variants && theme.variants.length > 0;
@@ -161,11 +162,21 @@ const ThemePreview: React.FC<{
       <div className="flex h-[calc(100%-92px)] grow flex-col items-center justify-center bg-background">
         {previewMode === 'desktop' ? (
           <PreviewChrome device="desktop">
-            <iframe className="size-full" src={previewUrl} title="Theme preview" />
+            <iframe
+              className="size-full"
+              sandbox={SITE_FRAME_SANDBOX}
+              src={previewUrl}
+              title="Theme preview"
+            />
           </PreviewChrome>
         ) : (
           <PreviewChrome device="mobile">
-            <iframe className="size-full" src={previewUrl} title="Theme preview" />
+            <iframe
+              className="size-full"
+              sandbox={SITE_FRAME_SANDBOX}
+              src={previewUrl}
+              title="Theme preview"
+            />
           </PreviewChrome>
         )}
       </div>
