@@ -5,6 +5,7 @@ import AppContext from '../app-context';
 import { getFrameStyles } from './frame.styles';
 import { getActivePage, getPages } from '../pages';
 import { signupAccessAllowsGifts } from '../utils/gift-subscriptions';
+import { makeOutsideInert, rememberFocus } from '../utils/modal';
 import PopupNotification from './common/popup-notification';
 import PoweredBy from './common/powered-by';
 import {
@@ -73,7 +74,26 @@ export class PopupContent extends React.Component {
       this.node.ownerDocument.removeEventListener('keydown', this.keyDownHandler);
       this.node.ownerDocument.addEventListener('keydown', this.keyDownHandler);
     }
+    this.labelDialog();
     this.sendContainerHeightChangeEvent();
+  }
+
+  // Names the dialog after the heading of the page it shows, so screen readers announce
+  // "Sign up to …, dialog" rather than an unnamed region. Pages change inside the same
+  // dialog, so this runs again on every update.
+  labelDialog() {
+    if (!this.node) {
+      return;
+    }
+    const heading = this.node.querySelector('h1, h2');
+    if (!heading) {
+      this.node.removeAttribute('aria-labelledby');
+      return;
+    }
+    if (!heading.id) {
+      heading.id = 'gh-portal-dialog-title';
+    }
+    this.node.setAttribute('aria-labelledby', heading.id);
   }
 
   dismissPopup(event) {
@@ -106,6 +126,7 @@ export class PopupContent extends React.Component {
   }
 
   componentDidUpdate() {
+    this.labelDialog();
     this.sendContainerHeightChangeEvent();
   }
 
@@ -269,6 +290,8 @@ export class PopupContent extends React.Component {
             style={pageStyle}
             ref={(node) => (this.node = node)}
             tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
           >
             <CookieDisabledBanner message={cookieBannerText} />
             {this.renderActivePage()}
@@ -307,6 +330,38 @@ export default class PopupModal extends React.Component {
     this.state = {
       height: null,
     };
+  }
+
+  componentDidMount() {
+    this.syncModalState();
+  }
+
+  componentDidUpdate() {
+    this.syncModalState();
+  }
+
+  componentWillUnmount() {
+    this.releaseInert?.();
+    this.releaseInert = null;
+  }
+
+  // While the popup is open, the page behind it is inert. Once it closes, focus goes back to
+  // the element that opened it instead of being lost on the page body.
+  syncModalState() {
+    const isOpen = !!this.context.showPopup && !!this.container && !hasMode(['preview']);
+    if (isOpen === !!this.isOpen) {
+      return;
+    }
+    this.isOpen = isOpen;
+    if (isOpen) {
+      this.restoreFocus = rememberFocus(this.container.ownerDocument);
+      this.releaseInert = makeOutsideInert(this.container);
+    } else {
+      this.releaseInert?.();
+      this.releaseInert = null;
+      this.restoreFocus?.();
+      this.restoreFocus = null;
+    }
   }
 
   renderCurrentPage(page) {
@@ -370,7 +425,7 @@ export default class PopupModal extends React.Component {
     }
 
     return (
-      <div style={Styles.modalContainer}>
+      <div style={Styles.modalContainer} ref={(node) => (this.container = node)}>
         <Frame
           style={frameStyle}
           title="portal-popup"

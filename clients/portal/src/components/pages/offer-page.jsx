@@ -198,7 +198,6 @@ export default class OfferPage extends React.Component {
         name: 'email',
         disabled: !!member,
         required: true,
-        tabIndex: 2,
         errorMessage: errors.email || '',
       },
     ];
@@ -220,7 +219,6 @@ export default class OfferPage extends React.Component {
         name: 'name',
         disabled: !!member,
         required: true,
-        tabIndex: 1,
         errorMessage: errors.name || '',
       });
     }
@@ -419,7 +417,6 @@ export default class OfferPage extends React.Component {
         brandColor={brandColor}
         label={label}
         isRunning={isRunning}
-        tabIndex={3}
         classes={'sticky bottom'}
       />
     );

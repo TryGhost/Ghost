@@ -101,7 +101,6 @@ const GiftRedemptionPage = () => {
       name: 'name',
       required: false,
       errorMessage: errors.name || '',
-      tabIndex: 1,
       // If the buyer already supplied the recipient's name, land the cursor
       // on the email — the one field they still need to fill.
       autoFocus: !name && !email,
@@ -114,7 +113,6 @@ const GiftRedemptionPage = () => {
       name: 'email',
       required: true,
       errorMessage: errors.email || '',
-      tabIndex: 2,
       autoFocus: !!email || (!!name && !email),
     },
   ];
