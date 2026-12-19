@@ -48,6 +48,16 @@ function resultElementId(id: string) {
   return `sodo-search-result-${id}`;
 }
 
+// A link in the search frame can't navigate the site page when the site sits in a
+// sandboxed frame, so a plain click navigates from the site page itself, as Enter does
+function openResult(e: JSX.TargetedMouseEvent<HTMLAnchorElement>) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+    return;
+  }
+  e.preventDefault();
+  window.location.href = e.currentTarget.href;
+}
+
 type SearchResult = SearchAuthor | SearchTag | SearchPost;
 
 type SelectionProps = {
@@ -196,7 +206,8 @@ function TagListItem({
       id={resultElementId(id)}
       role="option"
       tabIndex={-1}
-      target="_top"
+      target="_parent"
+      onClick={openResult}
       onMouseEnter={() => {
         setSelectedResult(id);
       }}
@@ -262,7 +273,8 @@ function PostListItem({
       id={resultElementId(id)}
       role="option"
       tabIndex={-1}
-      target="_top"
+      target="_parent"
+      onClick={openResult}
       onMouseEnter={() => {
         setSelectedResult(id);
       }}
@@ -449,7 +461,8 @@ function AuthorListItem({
       id={resultElementId(id)}
       role="option"
       tabIndex={-1}
-      target="_top"
+      target="_parent"
+      onClick={openResult}
       onMouseEnter={() => {
         setSelectedResult(id);
       }}
