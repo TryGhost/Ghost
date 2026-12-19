@@ -7,6 +7,7 @@ import {
   fakeSitePreview,
   post,
   renderAdminApp,
+  servePreviewRenderer,
   siteResponse,
 } from '@test-utils/acceptance';
 import { settingsScreen } from '@/settings/settings.screen';
@@ -22,6 +23,12 @@ function latestPost(): string {
   return latest.url;
 }
 
+// The pages of the renderer's frames on screen
+const visiblePages = () =>
+  [...document.querySelectorAll('iframe[data-renderer][data-visible="true"]')].map((frame) =>
+    frame.getAttribute('data-page-url'),
+  );
+
 function siteUrl(): string {
   const url = siteResponse().site.url;
   if (typeof url !== 'string') {
@@ -31,7 +38,7 @@ function siteUrl(): string {
 }
 
 describe('Announcement bar', () => {
-  it('requests homepage and post previews and switches device size', async () => {
+  it('requests homepage and post previews and switches device size with no flags', async () => {
     fakeSettingsScreens();
     const latestUrl = latestPost();
     const homepagePreview = fakeSitePreview(siteUrl(), previewHtml);
@@ -48,11 +55,44 @@ describe('Announcement bar', () => {
     await settingsScreen.designToolbar().getByRole('tab', { name: 'Post' }).click();
     await expect(postPreview).toHaveRequestedPreview({ announcement_bg: 'dark', announcement: '' });
     expect(homepagePreview.requests[0]?.accept).toContain('text/html');
+    // The existing frames, not the renderer's
+    expect(
+      document.querySelector('[data-testid="announcement-bar-preview-iframe"] iframe'),
+    ).not.toBeNull();
+    expect(document.querySelector('iframe[data-renderer]')).toBeNull();
 
     await modal.getByRole('radio', { name: 'Mobile' }).click();
     await expect.element(settingsScreen.previewMobile()).toBeVisible();
     await modal.getByRole('radio', { name: 'Desktop' }).click();
     await expect(settingsScreen.previewMobile()).toHaveCount(0);
+  });
+
+  // With the `isolatedPreviews` flag, the preview renders through the preview renderer
+  it("with isolated previews, requests and renders homepage and post previews in the renderer's frame", async () => {
+    fakeSettingsScreens();
+    const latestUrl = latestPost();
+    const homepagePreview = fakeSitePreview(siteUrl(), previewHtml);
+    const postPreview = fakeSitePreview(latestUrl, previewHtml);
+    await renderAdminApp('/settings/announcement-bar/edit', {
+      labs: { isolatedPreviews: true },
+      config: await servePreviewRenderer(),
+    });
+
+    await expect.element(settingsScreen.announcementBarPreviewIframe()).toBeVisible();
+    await expect(homepagePreview).toHaveRequestedPreview({
+      announcement_bg: 'dark',
+      announcement: '',
+    });
+    // It rendered in the renderer's frame
+    await expect.poll(visiblePages).toEqual([siteUrl()]);
+
+    await settingsScreen.designToolbar().getByRole('tab', { name: 'Post' }).click();
+    await expect(postPreview).toHaveRequestedPreview({
+      announcement_bg: 'dark',
+      announcement: '',
+    });
+    expect(homepagePreview.requests[0]?.accept).toContain('text/html');
+    await expect.poll(visiblePages).toEqual([latestUrl]);
   });
 
   it('saves the selected background colour', async () => {

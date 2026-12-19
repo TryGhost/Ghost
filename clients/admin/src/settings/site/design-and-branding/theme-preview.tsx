@@ -1,91 +1,12 @@
 import IframeBuffering from '@/settings/utils/iframe-buffering';
 import React, { useCallback, useRef } from 'react';
 import { cn } from '@tryghost/shade/utils';
-import {
-  type CustomThemeSetting,
-  hiddenCustomThemeSettingValue,
-} from '@tryghost/admin-x-framework/api/custom-theme-settings';
+import { type ThemePreviewProps, getPreviewData } from './preview-data';
 import { followPreviewLinks } from './preview-navigation';
-import { isCustomThemeSettingVisible } from '@/settings/utils/is-custom-theme-settings-visible';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import IsolatedThemePreview from './isolated-theme-preview';
 
-type GlobalSettings = {
-  description: string;
-  accentColor: string;
-  icon: string;
-  logo: string;
-  coverImage: string;
-  themeSettings?: Array<CustomThemeSetting & { dirty?: boolean }>;
-  bodyFont: string;
-  headingFont: string;
-};
-
-interface ThemePreviewProps {
-  settings: GlobalSettings;
-  url: string;
-  // Hidden previews stay mounted and laid out, so revealing one needs no reflow.
-  isVisible?: boolean;
-  /**
-   * Shrinks the page to fit more of it in (the Design modal's preview pane).
-   * Off, it renders at the size it would on the site, e.g. in place of it.
-   */
-  scaled?: boolean;
-  /**
-   * Makes the preview browsable: clicking one of the site's links asks for
-   * that page (to preview in turn). Without it, the preview ignores the pointer.
-   */
-  onNavigate?: (url: string) => void;
-}
-
-function getPreviewData({
-  description,
-  accentColor,
-  icon,
-  logo,
-  coverImage,
-  themeSettings,
-  bodyFont,
-  headingFont,
-}: {
-  description: string;
-  accentColor: string;
-  icon: string;
-  logo: string;
-  coverImage: string;
-  themeSettings?: Array<CustomThemeSetting & { dirty?: boolean }>;
-  bodyFont: string;
-  headingFont: string;
-}) {
-  // Don't render twice while theme settings are loading
-  if (!themeSettings) {
-    return;
-  }
-  const themeSettingsKeyValueObj = themeSettings.reduce(
-    (obj, { key, value }) => ({ ...obj, [key]: value }),
-    {},
-  );
-
-  const params = new URLSearchParams();
-  params.append('c', accentColor);
-  params.append('d', description);
-  params.append('icon', icon);
-  params.append('logo', logo);
-  params.append('cover', coverImage);
-  params.append('bf', bodyFont);
-  params.append('hf', headingFont);
-  const custom: {
-    [key: string]: string | typeof hiddenCustomThemeSettingValue;
-  } = {};
-  themeSettings.forEach((setting) => {
-    custom[setting.key] = isCustomThemeSettingVisible(setting, themeSettingsKeyValueObj)
-      ? (setting.value as string)
-      : hiddenCustomThemeSettingValue;
-  });
-  params.append('custom', JSON.stringify(custom));
-
-  return params.toString();
-}
-
-const ThemePreview: React.FC<ThemePreviewProps> = ({
+const LegacyThemePreview: React.FC<ThemePreviewProps> = ({
   settings,
   url,
   isVisible = true,
@@ -190,5 +111,16 @@ const ThemePreview: React.FC<ThemePreviewProps> = ({
     />
   );
 };
+
+/**
+ * With the `isolatedPreviews` flag, the preview renders the theme through the preview renderer, in
+ * a sandboxed frame. The implementation above is the one it replaces, until the flag is removed.
+ */
+const ThemePreview: React.FC<ThemePreviewProps> = (props) =>
+  useFeatureFlag('isolatedPreviews') ? (
+    <IsolatedThemePreview {...props} />
+  ) : (
+    <LegacyThemePreview {...props} />
+  );
 
 export default ThemePreview;

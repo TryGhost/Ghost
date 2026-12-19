@@ -7,6 +7,7 @@ import { DirtyConfirmDialog, PageHeader, useDirtyConfirmation } from '@tryghost/
 import { cn } from '@tryghost/shade/utils';
 import { useDesignForm } from './design-and-branding/use-design-form';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 
 export interface DesignPanelProps {
   /** The site page to preview the design on, over whatever the panel floats above. */
@@ -42,6 +43,7 @@ function DesignPanelContent({
     handleSave,
   } = useDesignForm();
   const { confirm, dialogProps } = useDirtyConfirmation();
+  const isolatedPreviews = useFeatureFlag('isolatedPreviews');
 
   // The preview takes over from the first change until the panel closes (a
   // save keeps it, as it now shows the saved design), on the page the site
@@ -111,6 +113,9 @@ function DesignPanelContent({
         data-testid="design-panel-preview"
       >
         <ThemePreview
+          // Out of sight, the sandboxed preview can't take focus. The older preview isn't told, as
+          // its wrapper would change.
+          isVisible={isolatedPreviews ? previewing : undefined}
           scaled={false}
           settings={previewSettings}
           url={pageUrl}
