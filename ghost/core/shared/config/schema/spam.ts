@@ -59,6 +59,9 @@ export const spam = knownKeys('spam', {
   user_login: limiter(
     'Staff sign-in attempts per IP, and member sign-in requests per email and IP.',
   ),
+  user_login_email: limiter(
+    'Staff sign-in attempts per email, across IPs, so rotating IPs cannot keep guessing one password.',
+  ),
   user_reset: limiter('Staff password reset requests per email and IP.'),
   send_verification_code_user: limiter(
     'Staff verification emails per user, across IPs and sessions.',

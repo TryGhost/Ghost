@@ -6,6 +6,8 @@ import config from '../../../core/shared/config';
 import urlUtils from '../../../core/shared/url-utils';
 import { createAuth } from '../../../shared/better-auth/create-auth';
 import legacySession from '../../../core/server/auth/session';
+import type { SpamPrevention } from '../../../core/server/web/shared/middleware/api/spam-prevention';
+import type { Limiter } from '../../../shared/better-auth/rate-limit';
 
 // Never blocks; the rate limits have their own tests
 const allow = () => ({ consume: async () => ({ allowed: true as const }), reset: async () => {} });
@@ -13,6 +15,7 @@ const limiters = {
   globalBlock: allow,
   globalReset: allow,
   userLogin: allow,
+  userLoginEmail: allow,
   userReset: allow,
   sendVerificationCode: allow,
   userVerification: allow,
@@ -22,6 +25,8 @@ const limiters = {
 // @ts-expect-error Test utilities do not have type definitions.
 import testUtils from '../../utils';
 import { coreAuthDeps } from '../../utils/better-auth-deps';
+
+const spamPrevention: SpamPrevention = require('../../../core/server/web/shared/middleware/api/spam-prevention');
 
 const isSQLite = ['sqlite3', 'better-sqlite3'].includes(knex.client.config.client);
 
@@ -35,7 +40,7 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
     sinon.restore();
   });
 
-  function build({ deviceVerification = false } = {}) {
+  function build({ deviceVerification = false, userLoginEmail = allow as () => Limiter } = {}) {
     return createAuth({
       db: knex,
       secret: 'a'.repeat(64),
@@ -43,7 +48,7 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
       urlUtils,
       password: security.password,
       logger: { debug() {}, info() {}, warn() {}, error() {} },
-      limiters,
+      limiters: { ...limiters, userLoginEmail },
       sendPasswordResetEmail: async () => {},
       isStaffDeviceVerificationEnabled: () => deviceVerification,
       isEmailMfaRequired: () => false,
@@ -109,6 +114,66 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
       assert.equal(Object.hasOwn(body, 'token'), false);
       assert.equal(body.user.id, owner.id);
       assert.match(cookie, /ghost-admin-api-session=/);
+    });
+
+    // Records each email key; blocks every attempt when `blocked`
+    function emailLimiter({ blocked = false } = {}) {
+      const consumed: (string | undefined)[] = [];
+      const reset: (string | undefined)[] = [];
+      const limiter = {
+        consume: async ({ key }: { key?: string }) => {
+          consumed.push(key);
+          return blocked
+            ? { allowed: false as const, retryAfterMs: 60000 }
+            : { allowed: true as const };
+        },
+        reset: async ({ key }: { key?: string }) => {
+          reset.push(key);
+        },
+      };
+      return { consumed, reset, userLoginEmail: () => limiter };
+    }
+
+    it('refuses /sign-in/email once its email is over the per-email limit, even with the right password', async function () {
+      const { consumed, userLoginEmail } = emailLimiter({ blocked: true });
+      const auth = build({ userLoginEmail });
+      const sessions = () => knex('user_sessions').where({ user_id: owner.id }).count({ n: '*' });
+      const [before] = await sessions();
+
+      const response = await auth.handler(
+        new Request(url('/sign-in/email'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin },
+          body: JSON.stringify({
+            email: ` ${owner.email.toUpperCase()} `,
+            password: owner.password,
+          }),
+        }),
+      );
+
+      assert.equal(response.status, 429);
+      assert.equal(response.headers.getSetCookie().length, 0);
+      // The same key POST /session's limiter uses, so both routes share one count
+      assert.deepEqual(consumed, [spamPrevention.emailKey(` ${owner.email.toUpperCase()} `)]);
+      assert.deepEqual(await sessions(), [before]);
+    });
+
+    it('clears the email count after a native sign-in', async function () {
+      const { consumed, reset, userLoginEmail } = emailLimiter();
+      await signIn(build({ userLoginEmail }));
+
+      assert.deepEqual(consumed, [owner.email.toLowerCase()]);
+      assert.deepEqual(reset, [owner.email.toLowerCase()]);
+    });
+
+    it('leaves server-side sign-ins to POST /session, which counts the email itself', async function () {
+      const { consumed, userLoginEmail } = emailLimiter({ blocked: true });
+
+      await build({ userLoginEmail }).api.signInEmail({
+        body: { email: owner.email, password: owner.password },
+      });
+
+      assert.deepEqual(consumed, []);
     });
 
     it('omits session.token from /get-session', async function () {

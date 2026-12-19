@@ -580,6 +580,10 @@
   intents:
     - khaki-fireants-peel
     - shaggy-shirts-end
+"@tryghost/kg-markdown-html-renderer@7.2.16":
+  dir: koenig/kg-markdown-html-renderer
+  intents:
+    - wet-bats-tell
 "@tryghost/kg-markdown-html-renderer@7.2.4":
   dir: koenig/kg-markdown-html-renderer
   intents:
@@ -651,6 +655,11 @@
   dir: koenig/kg-unsplash-selector
   intents:
     - cool-spoons-tan
+"@tryghost/kg-unsplash-selector@0.4.18":
+  dir: koenig/kg-unsplash-selector
+  intents:
+    - fast-eels-kick
+    - smart-seas-hug
 "@tryghost/kg-unsplash-selector@0.4.4":
   dir: koenig/kg-unsplash-selector
   intents:
@@ -900,6 +909,11 @@
   dir: koenig/koenig-lexical
   intents:
     - cool-spoons-tan
+"@tryghost/koenig-lexical@2.5.5":
+  dir: koenig/koenig-lexical
+  intents:
+    - fast-eels-kick
+    - smart-seas-hug
 "@tryghost/metafield-types@0.1.1":
   dir: packages/metafield-types
   intents:

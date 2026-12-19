@@ -1,6 +1,7 @@
 import type { Frame } from '@tryghost/api-framework';
 import type { NextFunction, Request, Response } from 'express';
 import * as errors from '@tryghost/errors';
+import logging from '@tryghost/logging';
 import tpl from '@tryghost/tpl';
 import type { SpamPrevention } from '../../web/shared/middleware/api/spam-prevention';
 import urlUtils from '../../../shared/url-utils';
@@ -18,6 +19,13 @@ type BetterAuthSession = ReturnType<
   typeof import('../../auth/better-auth/session-controller').createSessionController
 >;
 
+/** Clears this request's IP count and its email's count, as a successful sign-in does. */
+const resetLoginLimits = (req: Request) =>
+  Promise.all([
+    spamPrevention.userLogin().resetRequest(req),
+    spamPrevention.userLoginEmail().resetRequest(req),
+  ]);
+
 // Better Auth loads only under its engine
 let betterAuthSession: BetterAuthSession | undefined;
 function getBetterAuthSession(): BetterAuthSession {
@@ -28,7 +36,7 @@ function getBetterAuthSession(): BetterAuthSession {
       getAuth: () => getBetterAuth().api,
       getOriginOfRequest: auth.session.getOriginOfRequest,
       getAdminOrigin: () => urlUtils.getAdminOrigin(),
-      resetUserLogin: (req: Request) => spamPrevention.userLogin().resetRequest(req),
+      resetUserLogin: resetLoginLimits,
     }) as BetterAuthSession;
   }
   return betterAuthSession;
@@ -78,9 +86,21 @@ const controller = {
     let skipVerification = false;
 
     return models.User.getByEmail(object.username)
-      .then((user: { hasLoggedIn(): boolean } | null) => {
+      .then((user: { hasLoggedIn(): boolean; isLocked(): boolean } | null) => {
         if (user && !user.hasLoggedIn()) {
           skipVerification = true;
+        }
+
+        // A locked user's password was replaced, so any attempt emails a reset
+        // link, as in Better Auth's sign-in. Not awaited, and check() fails with
+        // the same error as for anyone else, so neither reveals the status
+        if (user?.isLocked()) {
+          api.authentication
+            .generateResetToken(
+              { password_reset: [{ email: object.username }] },
+              frame.options.context,
+            )
+            .catch((err: unknown) => logging.error(err));
         }
 
         return models.User.check({
@@ -94,36 +114,20 @@ const controller = {
           res: Response,
           next: NextFunction,
         ) {
-          return spamPrevention
-            .userLogin()
-            .resetRequest(req)
-            .then(() => {
-              req.user = user;
-              req.skipVerification = skipVerification;
+          return resetLoginLimits(req).then(() => {
+            req.user = user;
+            req.skipVerification = skipVerification;
 
-              auth.session.createSession(req, res, next);
-            }, next);
+            auth.session.createSession(req, res, next);
+          }, next);
         });
       })
-      .catch(async (err: Error & { errorType?: string }) => {
+      .catch((err: Error) => {
         if (!errors.utils.isGhostError(err)) {
           throw new errors.UnauthorizedError({
             message: tpl(messages.accessDenied),
             err,
           });
-        }
-
-        if (err.errorType === 'PasswordResetRequiredError') {
-          await api.authentication.generateResetToken(
-            {
-              password_reset: [
-                {
-                  email: object.username,
-                },
-              ],
-            },
-            frame.options.context,
-          );
         }
 
         throw err;

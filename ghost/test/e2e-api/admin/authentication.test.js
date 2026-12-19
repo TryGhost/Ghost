@@ -296,6 +296,55 @@ describe('Authentication API', function () {
       }
     });
 
+    it("clears the email's sign-in block, run up from other IPs", async function () {
+      const emailRetries = configUtils.config.get('spam').user_login_email.freeRetries;
+      configUtils.set('spam:user_login_email:freeRetries', 2);
+      await resetRateLimits();
+      try {
+        const ownerUser = fixtureManager.get('users', 0);
+        const newPassword = 'Quilted-Harbour-Lantern-58';
+        // Each from a new IP, so only the per-email count blocks
+        const signIn = (ip, password) =>
+          agent
+            .post('session/', { headers: { 'x-forwarded-for': ip } })
+            .body({ grant_type: 'password', username: ownerUser.email, password });
+
+        agent.clearCookies();
+        for (let i = 0; i < 3; i++) {
+          await signIn(`192.0.2.${i + 1}`, 'wrong-password').expectStatus(422);
+        }
+        await signIn('192.0.2.10', newPassword).expectStatus(429);
+
+        const user = await models.User.getByEmail(ownerUser.email, { context: { internal: true } });
+        const resetToken = security.tokens.resetToken.generateHash({
+          expires: moment().add(1, 'days').valueOf(),
+          email: ownerUser.email,
+          dbHash: settingsCache.get('db_hash'),
+          passwordHash: await passwordHashOf(user),
+        });
+
+        await agent
+          .put('authentication/password_reset')
+          .body({
+            password_reset: [
+              {
+                token: security.url.encodeBase64(resetToken),
+                newPassword,
+                ne2Password: newPassword,
+              },
+            ],
+          })
+          .expectStatus(200);
+
+        // Straight after the reset responds, from yet another IP
+        agent.clearCookies();
+        await signIn('192.0.2.20', newPassword).expectStatus(201);
+      } finally {
+        configUtils.set('spam:user_login_email:freeRetries', emailRetries);
+        await resetRateLimits();
+      }
+    });
+
     describe('staff account status', function () {
       let user;
 

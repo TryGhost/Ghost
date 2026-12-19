@@ -263,7 +263,7 @@ catalog:
   typescript-eslint: 8.75.0
   undici: 8.14.1
   validator: 13.15.35
-  vite: 8.4.2
+  vite: 8.4.4
   vite-plugin-svgr: 5.2.0
   vitest: 5.1.2
   vitest-browser-react: 2.3.0
@@ -274,7 +274,7 @@ catalog:
   '@dnd-kit/sortable': 10.0.0
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
-  '@hookform/resolvers': 7.0.19
+  '@hookform/resolvers': 7.0.20
   unidecode: 1.1.0
   mppx: 0.17.4
   '@x402/core': 2.29.0

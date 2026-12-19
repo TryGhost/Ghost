@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.84.3-rc.0",
+  "version": "6.85.1-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -82,7 +82,7 @@
     "lint": "pnpm run '/^lint:(server|shared|frontend|test)$/'"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1189.0",
+    "@aws-sdk/client-s3": "3.1191.0",
     "@better-auth/core": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@breejs/later": "catalog:",
@@ -216,13 +216,13 @@
     "moment-timezone": "catalog:",
     "mppx": "catalog:",
     "multer": "2.5.0",
-    "mysql2": "3.26.6",
+    "mysql2": "3.26.7",
     "nconf": "0.13.0",
     "node-html-markdown": "catalog:",
     "nodemailer": "catalog:",
     "on-headers": "1.1.0",
     "otplib": "12.0.1",
-    "papaparse": "5.7.1",
+    "papaparse": "5.7.2",
     "path-match": "1.2.4",
     "probability-distributions": "0.9.1",
     "probe-image-size": "7.5.0",

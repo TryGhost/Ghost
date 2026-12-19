@@ -20,6 +20,7 @@ type FactoryName =
   | 'globalBlock'
   | 'globalReset'
   | 'userLogin'
+  | 'userLoginEmail'
   | 'verificationEmail'
   | 'sendVerificationCode'
   | 'userVerification'
@@ -56,6 +57,7 @@ const factories: Array<{
   { name: 'globalBlock', configKey: 'global_block' },
   { name: 'globalReset', configKey: 'global_reset' },
   { name: 'userLogin', configKey: 'user_login' },
+  { name: 'userLoginEmail', configKey: 'user_login_email', ignoreIP: true },
   { name: 'verificationEmail', configKey: 'send_verification_code_user', ignoreIP: true },
   { name: 'sendVerificationCode', configKey: 'send_verification_code' },
   { name: 'userVerification', configKey: 'user_verification' },
@@ -191,9 +193,10 @@ describe('Spam Prevention', function () {
     assert.equal(build('userReset').options.key, undefined);
   });
 
-  it('keys member sign-ins and checkouts on a normalized email', function () {
+  it('keys member sign-ins, checkouts and staff sign-ins per email on a normalized email', function () {
     const fields = [
       ['membersAuth', 'email'],
+      ['userLoginEmail', 'username'],
       ['checkoutSessionEmail', 'customerEmail'],
     ] as const;
 

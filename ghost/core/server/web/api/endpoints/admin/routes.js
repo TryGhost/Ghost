@@ -467,6 +467,7 @@ module.exports = function apiRoutes() {
     mw.parseAnonymousBody,
     shared.middleware.rateLimiting.globalBlock,
     shared.middleware.rateLimiting.userLogin,
+    shared.middleware.rateLimiting.userLoginEmail,
     http(api.session.add),
   );
   if (isBetterAuth) {

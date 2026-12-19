@@ -414,39 +414,83 @@ describe('Unit: models/user', function () {
       return models.User.check({ email: user.get('email'), password: 'test' });
     });
 
-    it('password is incorrect', function () {
-      const user = models.User.forge(
-        testUtils.DataGenerator.forKnex.createUser({
-          status: 'active',
-          email: 'test@ghost.de',
-        }),
+    const forgeUser = (status) =>
+      models.User.forge(
+        testUtils.DataGenerator.forKnex.createUser({ status, email: 'test@ghost.de' }),
       );
 
-      sinon.stub(models.User, 'getByEmail').resolves(user);
-      sinon.stub(models.User, 'isPasswordCorrect').rejects(new errors.ValidationError());
+    const credentialsFailure = {
+      errorType: 'ValidationError',
+      message: 'Your email or password is incorrect.',
+    };
 
-      return models.User.check({ email: user.get('email'), password: 'test' }).catch(
-        function (err) {
-          assert.equal(err instanceof errors.ValidationError, true);
-        },
+    it('fails a wrong password with the generic credentials error', async function () {
+      sinon.stub(models.User, 'getByEmail').resolves(forgeUser('active'));
+      sinon.stub(security.password, 'compare').resolves(false);
+
+      await assert.rejects(
+        models.User.check({ email: 'test@ghost.de', password: 'test' }),
+        credentialsFailure,
       );
     });
 
-    it('status is locked', function () {
-      const user = models.User.forge(
-        testUtils.DataGenerator.forKnex.createUser({
-          status: 'locked',
-          email: 'test@ghost.de',
-        }),
-      );
+    it('fails an unknown email with the same error, after the same bcrypt compare', async function () {
+      sinon.stub(models.User, 'getByEmail').resolves(null);
+      const compare = sinon.stub(security.password, 'compare').resolves(false);
 
-      sinon.stub(models.User, 'getByEmail').resolves(user);
-
-      return models.User.check({ email: user.get('email'), password: 'test' }).catch(
-        function (err) {
-          assert.equal(err instanceof errors.PasswordResetRequiredError, true);
-        },
+      await assert.rejects(
+        models.User.check({ email: 'nobody@ghost.de', password: 'test' }),
+        credentialsFailure,
       );
+      sinon.assert.calledOnce(compare);
+      assert.match(compare.firstCall.args[1], /^\$2[aby]\$/, 'compares against a bcrypt hash');
+    });
+
+    it('fails a missing password with the same error for a known and an unknown email', async function () {
+      for (const user of [forgeUser('active'), null]) {
+        const getByEmail = sinon.stub(models.User, 'getByEmail').resolves(user);
+
+        await assert.rejects(
+          models.User.check({ email: 'test@ghost.de', password: '' }),
+          credentialsFailure,
+        );
+        getByEmail.restore();
+      }
+    });
+
+    it('fails a locked or suspended user with a wrong password like anyone else', async function () {
+      for (const status of ['locked', 'inactive']) {
+        const getByEmail = sinon.stub(models.User, 'getByEmail').resolves(forgeUser(status));
+        const compare = sinon.stub(security.password, 'compare').resolves(false);
+
+        await assert.rejects(
+          models.User.check({ email: 'test@ghost.de', password: 'test' }),
+          credentialsFailure,
+          status,
+        );
+        getByEmail.restore();
+        compare.restore();
+      }
+    });
+
+    it('reveals a locked status only after a matching password', async function () {
+      sinon.stub(models.User, 'getByEmail').resolves(forgeUser('locked'));
+      sinon.stub(security.password, 'compare').resolves(true);
+
+      await assert.rejects(
+        models.User.check({ email: 'test@ghost.de', password: 'test' }),
+        (err) => err instanceof errors.PasswordResetRequiredError,
+      );
+    });
+
+    it('reveals a suspended status only after a matching password', async function () {
+      sinon.stub(models.User, 'getByEmail').resolves(forgeUser('inactive'));
+      sinon.stub(security.password, 'compare').resolves(true);
+
+      await assert.rejects(models.User.check({ email: 'test@ghost.de', password: 'test' }), {
+        errorType: 'NoPermissionError',
+        message: 'Your account was suspended.',
+      });
     });
   });
 
