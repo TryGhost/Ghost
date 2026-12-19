@@ -59,12 +59,23 @@ const paidRow = productRow({
 });
 
 function fakeProductModel() {
+  // The products table: what add and edit write, which findAll and findOne read.
+  const rows = new Map<string, ReturnType<typeof productRow>>([
+    [FREE_ID, freeRow],
+    [PAID_ID, paidRow],
+  ]);
+  const write = async (data: Record<string, unknown>) => {
+    rows.set(data.id as string, productRow(data));
+  };
   // A function, like the Bookshelf model it replaces.
   return Object.assign(function Product() {}, {
-    findAll: sinon.stub().resolves([freeRow, paidRow]),
+    findAll: sinon.stub().callsFake(async () => [...rows.values()]),
+    findOne: sinon.stub().callsFake(async ({ id }: { id: string }) => rows.get(id)),
     generateSlug: sinon.stub().resolves('generated-slug'),
-    add: sinon.stub().resolves(),
-    edit: sinon.stub().resolves(),
+    add: sinon.stub().callsFake(write),
+    edit: sinon.stub().callsFake(write),
+    // Writes a row as add and edit do, for a test that holds a write open.
+    write,
   });
 }
 
@@ -220,6 +231,53 @@ describe('Tiers root', function () {
       page.data.map((item: { name: string }) => item.name),
       ['Gold'],
     );
+  });
+
+  it('reads the tiers again after a save whose read-back fails', async function () {
+    const root = loadRoot();
+    await root.init({ logging });
+    await root.service.api.browse();
+    const failure = new Error('Read-back failed');
+    Product.findOne.onFirstCall().rejects(failure);
+
+    await assert.rejects(
+      root.service.api.edit(PAID_ID, { name: 'Platinum' }),
+      (error) => error === failure,
+    );
+    sinon.assert.calledOnce(Product.edit);
+    // The rename committed, so its event still goes out, for Stripe's product name.
+    sinon.assert.calledOnce(dispatch);
+    assert.equal(dispatch.firstCall.args[0].constructor.name, 'TierNameChangeEvent');
+
+    // The edit committed, so the next read loads what the database holds rather than the
+    // tier cached before it.
+    const tier = await root.service.api.read(PAID_ID);
+    sinon.assert.calledTwice(Product.findAll);
+    assert.equal(tier.name, 'Platinum');
+  });
+
+  it('does not keep a save in a cache that was replaced while it wrote', async function () {
+    const root = loadRoot();
+    await root.init({ logging });
+    await root.service.api.browse();
+    const committing = deferred<void>();
+    Product.edit.callsFake(async (data: Record<string, unknown>) => {
+      await committing.promise;
+      await Product.write(data);
+    });
+
+    // Another load runs while the edit is writing, and so misses it.
+    const editing = root.service.api.edit(PAID_ID, { description: 'Edited' });
+    await setImmediate();
+    root.service.repository.reload();
+    assert.equal((await root.service.api.read(PAID_ID)).description, null);
+    committing.resolve();
+    await editing;
+
+    // That cache predates the write, so it is forgotten and the next read loads the edit.
+    const tier = await root.service.api.read(PAID_ID);
+    sinon.assert.calledThrice(Product.findAll);
+    assert.equal(tier.description, 'Edited');
   });
 
   it('loads through the transaction of a first read made inside one, and keeps nothing from it', async function () {
