@@ -110,7 +110,7 @@ const features: Feature[] = [
   },
   {
     title: 'Sandboxed previews',
-    description: 'Render theme previews in sandboxed frames.',
+    description: 'Render theme and email previews in sandboxed frames.',
     flag: 'isolatedPreviews',
   },
 ];
