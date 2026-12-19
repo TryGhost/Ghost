@@ -69,6 +69,24 @@ describe('database automations repository', function () {
     updated_at: later,
   });
 
+  const createSegment = (id = ObjectId().toHexString()) => ({
+    id,
+    name: `Test segment ${id}`,
+    slug: `segment-${id}`,
+    filter: 'status:free',
+    sort_order: 0,
+    created_at: now,
+    updated_at: now,
+  });
+
+  const createSegmentEnteredRule = (automationId: string, segmentId: string) => ({
+    id: ObjectId().toHexString(),
+    automation_id: automationId,
+    created_at: now,
+    trigger_type: 'segment_entered',
+    segment_id: segmentId,
+  });
+
   const createRunStep = (runId: string, revisionId: string): RunStepToInsert => ({
     id: ObjectId().toHexString(),
     automation_run_id: runId,
@@ -280,6 +298,47 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('findActiveTriggerSegmentIds', function () {
+    const repository = createDatabaseAutomationsRepository2({ knex });
+    let automationIds: string[];
+    let segmentIds: string[];
+
+    beforeEach(function () {
+      automationIds = [];
+      segmentIds = [];
+    });
+
+    afterEach(async function () {
+      await knex('automations').whereIn('id', automationIds).delete();
+      await knex('segments').whereIn('id', segmentIds).delete();
+    });
+
+    it('finds each segment that an active automation is triggered by, once', async function () {
+      const segments = [createSegment(), createSegment(), createSegment()];
+      segmentIds = segments.map((segment) => segment.id);
+      await knex('segments').insert(segments);
+
+      const active = [createAutomation(), createAutomation()];
+      const inactive = { ...createAutomation(), status: 'inactive' };
+      const otherTrigger = createAutomation();
+      automationIds = [...active, inactive, otherTrigger].map((automation) => automation.id);
+      await knex('automations').insert([...active, inactive, otherTrigger]);
+      await knex('automation_trigger_rules').insert([
+        createSegmentEnteredRule(active[0].id, segmentIds[0]),
+        createSegmentEnteredRule(active[1].id, segmentIds[0]),
+        createSegmentEnteredRule(inactive.id, segmentIds[1]),
+        {
+          id: ObjectId().toHexString(),
+          automation_id: otherTrigger.id,
+          created_at: now,
+          trigger_type: 'free_signup',
+        },
+      ]);
+
+      expect(await repository.findActiveTriggerSegmentIds(knex)).toEqual([segmentIds[0]]);
+    });
+  });
+
   alphabeticalDescribe('findAutomationMemberEnrollments', function () {
     let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
     let automationId: string;
@@ -408,6 +467,7 @@ describe('database automations repository', function () {
     let actionIds: string[];
     let tierIds: string[];
     let labelIds: string[];
+    let segmentIds: string[];
 
     const insertAction = async (
       automationId: string,
@@ -592,6 +652,7 @@ describe('database automations repository', function () {
       actionIds = [];
       tierIds = [];
       labelIds = [];
+      segmentIds = [];
     });
 
     afterEach(async function () {
@@ -601,6 +662,7 @@ describe('database automations repository', function () {
       await knex('automations').whereIn('id', automationIds).delete();
       await knex('products').whereIn('id', tierIds).delete();
       await knex('labels').whereIn('id', labelIds).delete();
+      await knex('segments').whereIn('id', segmentIds).delete();
     });
 
     it('uses current trigger rules for matching', async function () {
@@ -717,6 +779,35 @@ describe('database automations repository', function () {
         await repository.findFirstActionRevisions(knex, {
           eventName: 'label_added',
           labelId: ObjectId().toHexString(),
+        }),
+      ).toEqual([]);
+    });
+
+    it('finds segment-entered automations', async function () {
+      const segment = createSegment();
+      segmentIds.push(segment.id);
+      await knex('segments').insert(segment);
+      const first = await insertAutomation({ rulesToCreate: 'none' });
+      const inactive = await insertAutomation({ status: 'inactive', rulesToCreate: 'none' });
+      const otherEvent = await insertAutomation();
+      await knex('automation_trigger_rules').insert([
+        createSegmentEnteredRule(first.automation_id, segment.id),
+        createSegmentEnteredRule(inactive.automation_id, segment.id),
+      ]);
+      await knex('automation_trigger_rules')
+        .where('automation_id', otherEvent.automation_id)
+        .update({ segment_id: segment.id });
+
+      expect(
+        await repository.findFirstActionRevisions(knex, {
+          eventName: 'segment_entered',
+          segmentId: segment.id,
+        }),
+      ).toEqual([first]);
+      expect(
+        await repository.findFirstActionRevisions(knex, {
+          eventName: 'segment_entered',
+          segmentId: ObjectId().toHexString(),
         }),
       ).toEqual([]);
     });

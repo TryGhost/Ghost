@@ -109,7 +109,11 @@ export const getTriggerSegmentId = (rules: readonly AutomationTriggerRule[]): st
   rules.find(
     (rule): rule is Extract<AutomationTriggerRule, { trigger_type: 'segment_entered' }> =>
       rule.trigger_type === 'segment_entered',
-  )?.segment_id;
+  )?.segment_id ?? undefined;
+
+/** Whether the trigger's segment was deleted, which leaves a segment trigger without one. */
+export const isTriggerSegmentDeleted = (rules: readonly AutomationTriggerRule[]): boolean =>
+  rules.some((rule) => rule.trigger_type === 'segment_entered' && rule.segment_id === null);
 
 function subscriptionChangedRulesFromSelection(selection: TierSelection): AutomationTriggerRule[] {
   const from: AutomationTriggerRule[] =
