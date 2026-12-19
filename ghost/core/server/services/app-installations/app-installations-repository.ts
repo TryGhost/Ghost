@@ -1,4 +1,8 @@
-import type { AppFailureCode, ManifestChange } from '@tryghost/app-contracts';
+import {
+  isAppPermissionKey,
+  type AppFailureCode,
+  type ManifestChange,
+} from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import ObjectId from 'bson-objectid';
 import type { Knex } from 'knex';
@@ -12,11 +16,13 @@ import {
   type Installation,
 } from './codec';
 import type { HistoryAction, HistoryManifest } from './history';
+import { matchesMarketplace, type MarketplaceConfig } from './marketplace';
 import type { LoadedManifest } from './load-manifest';
 import {
   DbAppInstallation,
   DbAppInstallationManifest,
   StoredChanges,
+  StoredManifest,
   AppInstallationManifestSource,
 } from './schema';
 
@@ -66,6 +72,22 @@ const INSTALLATION_COLUMNS = [
   ...Object.keys(InstallationFields.shape).map((column) => `installation.${column}`),
   ...Object.keys(ApprovedManifestFields.shape).map((column) => `approved.${column}`),
 ];
+
+/**
+ * A newer replica can have approved a scope this one doesn't understand. Refuse that
+ * installation as a whole without breaking Browse for the rest. Other validation and
+ * database errors still surface. Never rewrite a manifest to drop an unknown grant.
+ */
+function decodeInstallation(row: z.input<typeof InstallationRow>): Installation | undefined {
+  const decoded = InstallationRow.safeDecode(row);
+  if (decoded.success) {
+    return decoded.data;
+  }
+  if (decoded.error.issues.every(({ path }) => path[0] === 'manifest' && path[1] === 'scopes')) {
+    return undefined;
+  }
+  throw decoded.error;
+}
 
 const LockedRow = DbAppInstallation.pick({
   status: true,
@@ -266,7 +288,7 @@ export class AppInstallationsRepository {
       .orderBy('installation.created_at', 'asc')
       .orderBy('installation.id', 'asc')
       .select<z.input<typeof InstallationRow>[]>(INSTALLATION_COLUMNS);
-    return rows.map((row) => z.decode(InstallationRow, row));
+    return rows.flatMap((row) => decodeInstallation(row) ?? []);
   }
 
   /** An installation by ID, uninstalled or not. */
@@ -274,7 +296,7 @@ export class AppInstallationsRepository {
     const row = await this.withApprovedManifest(executor)
       .where('installation.id', id)
       .first<z.input<typeof InstallationRow> | undefined>(INSTALLATION_COLUMNS);
-    return row ? z.decode(InstallationRow, row) : undefined;
+    return row ? decodeInstallation(row) : undefined;
   }
 
   /**
@@ -282,10 +304,14 @@ export class AppInstallationsRepository {
    * installation's manifest is decoded, so one stored under an older contract refuses an
    * inactive installation rather than failing the call; an inactive one has no scopes.
    */
-  async findAccess(id: string): Promise<InstallationAccess | undefined> {
+  async findAccess(
+    id: string,
+    marketplace?: MarketplaceConfig,
+  ): Promise<InstallationAccess | undefined> {
     const row = await this.withApprovedManifest()
       .where('installation.id', id)
-      .first<z.input<typeof AccessRow> | undefined>(
+      .first<(z.input<typeof AccessRow> & { source: string }) | undefined>(
+        'approved.source',
         'installation.id',
         'installation.status',
         'approved.manifest',
@@ -296,7 +322,16 @@ export class AppInstallationsRepository {
     if (row.status !== 'active') {
       return { ...z.decode(AccessStatusRow, { id: row.id, status: row.status }), scopes: [] };
     }
-    return z.decode(AccessRow, row);
+    const access = z.decode(AccessRow, row);
+    if (!access.scopes.every(isAppPermissionKey)) {
+      return undefined;
+    }
+    if (row.source === 'provider_install' || row.source === 'provider_update') {
+      if (!matchesMarketplace(marketplace, z.decode(StoredManifest, row.manifest))) {
+        return undefined;
+      }
+    }
+    return access;
   }
 
   /** The app's current installation, if it has one. */
@@ -304,7 +339,47 @@ export class AppInstallationsRepository {
     const row = await this.withApprovedManifest()
       .where('installation.current_app_id', appId)
       .first<z.input<typeof InstallationRow> | undefined>(INSTALLATION_COLUMNS);
-    return row ? z.decode(InstallationRow, row) : undefined;
+    if (!row) {
+      return undefined;
+    }
+    const installation = decodeInstallation(row);
+    if (!installation) {
+      // The app ID remains reserved even on a replica that cannot run it.
+      throw alreadyInstalled(appId);
+    }
+    return installation;
+  }
+
+  // The spike has one provider placement. Find its occupant independently
+  // of the app ID in this replica's configuration.
+  private marketplaceRows(executor: Knex) {
+    return this.withApprovedManifest(executor)
+      .whereIn('approved.source', ['provider_install', 'provider_update'])
+      .whereNotNull('installation.current_app_id');
+  }
+
+  async currentMarketplace(): Promise<Installation | undefined> {
+    const row = await this.marketplaceRows(this.knex).first<
+      z.input<typeof InstallationRow> | undefined
+    >(INSTALLATION_COLUMNS);
+    if (!row) {
+      return undefined;
+    }
+    const installation = decodeInstallation(row);
+    if (!installation) {
+      throw alreadyInstalled(row.app_id);
+    }
+    return installation;
+  }
+
+  /** Only a deliberate operator recovery can return to a previous provider address. */
+  async usedProviderUrl(id: string, url: string): Promise<boolean> {
+    // URL paths are case sensitive even when MySQL's default collation isn't.
+    const candidates = await this.knex(MANIFESTS)
+      .where({ installation_id: id, manifest_url: url })
+      .whereIn('source', ['provider_install', 'provider_update'])
+      .select<{ manifest_url: string }[]>('manifest_url');
+    return candidates.some((row) => row.manifest_url === url);
   }
 
   /** Whether the app has a current installation. Reads no manifest, so nothing can fail to decode. */
@@ -458,15 +533,30 @@ export class AppInstallationsRepository {
     loaded: LoadedManifest,
     iconDataUrl: string | null,
     changes: ManifestChange[],
-    { transacting }: { transacting: Knex.Transaction },
+    {
+      transacting,
+      source = 'install',
+    }: { transacting: Knex.Transaction; source?: 'provider_install' | 'install' },
   ): Promise<Installation> {
     const { manifest } = loaded;
+    if (source === 'provider_install') {
+      // Two replicas can have different app IDs and no existing provider row
+      // to lock. Serialize the final placement check on the site's stable row.
+      const site = await transacting('settings').where('key', 'site_uuid').forUpdate().first('id');
+      if (!site) {
+        throw new errors.InternalServerError({ message: 'Cannot lock the Marketplace placement.' });
+      }
+      if (await this.marketplaceRows(transacting).forUpdate().first('installation.id')) {
+        throw alreadyInstalled(manifest.id);
+      }
+    }
     const id = new ObjectId().toHexString();
     const manifestId = new ObjectId().toHexString();
     const now = toDatabaseDate(new Date());
     // The row as the read query would return it. Decoding it with the same codec gives the
     // result without reading the row back.
     const written: z.input<typeof InstallationRow> = {
+      source,
       id,
       app_id: manifest.id,
       identity_key_thumbprint: loaded.identityKeyThumbprint,
@@ -503,7 +593,7 @@ export class AppInstallationsRepository {
       digest: loaded.digest,
       backend_key_thumbprint: loaded.backendKeyThumbprint,
       icon_data_url: iconDataUrl,
-      source: 'install',
+      source,
       requires_approval: false,
       changes: z.encode(StoredChanges, changes),
       created_at: now,

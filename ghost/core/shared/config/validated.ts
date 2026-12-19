@@ -32,7 +32,7 @@ const lenientConfigSchema = lenient(configSchema);
  * `startsWith('test')` matches `isTestEnv()` in ./helpers.ts, covering `testing`
  * and `testing-mysql`.
  */
-function isStrict(env: string): boolean {
+export function isStrict(env: string): boolean {
   const override = process.env.GHOST_CONFIG_SCHEMA_STRICT;
 
   if (override !== undefined) {

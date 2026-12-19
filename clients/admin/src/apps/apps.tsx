@@ -23,7 +23,7 @@ const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
  * state until something is installed, then from the header.
  */
 export const AppsListing: React.FC = () => {
-  const { installations, isLoading, error, pins } = useInstalledApps();
+  const { installations, isLoading, error, pins, hasMarketplace } = useInstalledApps();
   const [uninstalling, setUninstalling] = useState<AppInstallation | null>(null);
 
   let body: React.ReactNode;
@@ -57,9 +57,11 @@ export const AppsListing: React.FC = () => {
       <Centered>
         <EmptyIndicator
           actions={
-            <Button variant="outline" asChild>
-              <Link to={BROWSE_ROUTE}>Browse apps</Link>
-            </Button>
+            hasMarketplace && (
+              <Button variant="outline" asChild>
+                <Link to={BROWSE_ROUTE}>Browse apps</Link>
+              </Button>
+            )
           }
           description="Apps you install show up here."
           title="No apps yet"
@@ -85,7 +87,7 @@ export const AppsListing: React.FC = () => {
                 </PageHeader.Title>
               </PageHeader.Left>
               {/* Until something is installed, the empty state leads to Browse instead */}
-              {installations.length > 0 && (
+              {hasMarketplace && installations.length > 0 && (
                 <PageHeader.Actions>
                   <PageHeader.ActionGroup>
                     <PageHeader.Action label="Browse apps" asChild>

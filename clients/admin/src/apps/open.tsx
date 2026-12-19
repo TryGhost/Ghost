@@ -4,6 +4,7 @@ import { useBrowseAppInstallations } from '@tryghost/admin-x-framework/api/app-i
 import { Button, EmptyIndicator, LoadingIndicator } from '@tryghost/shade/components';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { AppsGate } from './components/apps-gate';
+import { MissingAppActions } from './components/missing-app-actions';
 import { appRoute } from './lib/routes';
 import { SessionAppsSchema, isDiscoverable } from './lib/session-apps';
 import { useAppReturn } from './lib/use-app-return';
@@ -24,7 +25,9 @@ const OpenById: React.FC = () => {
     (item) => item.app_id === appId && isDiscoverable(item),
   );
   if (!isFetching && !isError && installation) {
-    return <Navigate state={{ fromApp }} to={appRoute(installation.id)} replace />;
+    return (
+      <Navigate state={{ fromApp, linkedAppId: appId }} to={appRoute(installation.id)} replace />
+    );
   }
 
   return (
@@ -33,7 +36,13 @@ const OpenById: React.FC = () => {
         <LoadingIndicator size="md" />
       ) : (
         <EmptyIndicator
-          actions={<Button onClick={close}>Ignore</Button>}
+          actions={
+            isError || !parsed.success ? (
+              <Button onClick={close}>Ignore</Button>
+            ) : (
+              <MissingAppActions appId={appId} onIgnore={close} />
+            )
+          }
           title={isError || !parsed.success ? 'Couldn’t load apps' : 'This app isn’t installed'}
         >
           <LucideIcon.LayoutGrid />

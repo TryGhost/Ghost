@@ -42,6 +42,7 @@ import type { AppInstallationStatus } from './schema';
 import type { AppTokens } from '../../auth/better-auth/app-tokens';
 import type { Principal } from '../../auth/principal';
 import type { AppSessionToken } from './serializers';
+import { matchesMarketplace, ReplacementManifestId, type MarketplaceConfig } from './marketplace';
 import { AppSessionTokens } from './session-tokens';
 
 export type { AppInstallationHistoryEntry } from './codec';
@@ -99,6 +100,10 @@ export interface AppSession {
 export type ApprovalPreview = AppInstallationPreview & {
   installation: NonNullable<AppInstallationPreview['installation']>;
 };
+
+function providerManaged() {
+  return new errors.NoPermissionError({ message: 'The site operator manages this app.' });
+}
 
 function notFound() {
   return new errors.NotFoundError({ message: 'App installation not found.' });
@@ -207,18 +212,20 @@ function iconCopyKeptBy(
 
 export class AppInstallationsService {
   private knex: Knex;
+  private getMarketplace: () => MarketplaceConfig | undefined;
   private repository: AppInstallationsRepository;
   private onAppInstallationUpdated: OnAppInstallationUpdated;
   private loadManifest: LoadManifest;
   private identity: IdentityChecker;
   private fetchIcon: FetchIcon;
   private sessionTokens: AppSessionTokens;
-  private logging: Pick<GhostLogger, 'error'>;
+  private logging: Pick<GhostLogger, 'error' | 'info'>;
   /** Re-checks in progress, by installation ID. Sessions that start together share one. */
   private rechecking = new Map<string, Promise<Revisions>>();
 
   constructor({
     knex,
+    getMarketplace,
     onAppInstallationUpdated,
     loadManifest,
     identity,
@@ -227,15 +234,17 @@ export class AppInstallationsService {
     logging,
   }: {
     knex: Knex;
+    getMarketplace: () => MarketplaceConfig | undefined;
     /** Called with each change a command makes, inside the command's transaction. */
     onAppInstallationUpdated: OnAppInstallationUpdated;
     loadManifest: LoadManifest;
     identity: IdentityChecker;
     fetchIcon: FetchIcon;
     appTokens: AppTokens;
-    logging: Pick<GhostLogger, 'error'>;
+    logging: Pick<GhostLogger, 'error' | 'info'>;
   }) {
     this.knex = knex;
+    this.getMarketplace = getMarketplace;
     this.repository = new AppInstallationsRepository(knex);
     this.onAppInstallationUpdated = onAppInstallationUpdated;
     this.loadManifest = loadManifest;
@@ -244,14 +253,235 @@ export class AppInstallationsService {
     this.logging = logging;
     this.sessionTokens = new AppSessionTokens({
       appTokens,
-      findInstallation: (id) => this.currentInstallation(id),
+      // A stale replica must never disable the site's shared OAuth client
+      // just because the provider moved away from its configured address.
+      findInstallation: async (id) => {
+        const installation = await this.repository.find(id);
+        return installation?.status === 'uninstalled' ? undefined : installation;
+      },
+      getMarketplace,
       logging,
     });
   }
 
   /** Lists installed apps, suspended ones included. Uninstalled apps aren't listed. */
   async browse(): Promise<Installation[]> {
-    return this.repository.list();
+    const marketplace = this.getMarketplace();
+    return (await this.repository.list()).filter(
+      (app) => !app.provider || matchesMarketplace(marketplace, app.manifest),
+    );
+  }
+
+  get hasMarketplace(): boolean {
+    return Boolean(this.getMarketplace()) && this.sessionTokens.available;
+  }
+
+  /** No staff session, token or publisher action is needed to apply the operator's config. */
+  async provisionMarketplaceInBackground(replaceManifestId?: string): Promise<void> {
+    const marketplace = this.getMarketplace();
+    if (marketplace && this.sessionTokens.available) {
+      if (replaceManifestId !== undefined) {
+        const previous = ReplacementManifestId.safeParse(replaceManifestId);
+        if (!previous.success) {
+          throw new errors.ValidationError({
+            message:
+              'GHOST_REPLACE_MARKETPLACE_MANIFEST_ID must be a 24-character hexadecimal manifest ID.',
+          });
+        }
+        await this.replaceMarketplace(marketplace, previous.data);
+        return;
+      }
+      await this.ensureMarketplace(marketplace);
+    }
+  }
+
+  /** Only the operator chooses what to install. The caller supplies no URL or grants. */
+  async provisionMarketplace(principal: Principal | null): Promise<Installation> {
+    this.sessionTokens.staffSessionFor(principal);
+    const marketplace = this.getMarketplace();
+    if (!marketplace) {
+      throw notFound();
+    }
+
+    return this.ensureMarketplace(marketplace, true);
+  }
+
+  // Boot can insert. Only Browse can apply a move to a previously unused URL.
+  private async ensureMarketplace(
+    marketplace: MarketplaceConfig,
+    allowMove = false,
+  ): Promise<Installation> {
+    // Existing providers go through the normal live manifest check when the session opens.
+    let current =
+      (await this.repository.currentMarketplace()) ??
+      (await this.repository.currentInstallationOf(marketplace.appId));
+    if (!current) {
+      const { loaded, started } = await this.loadMarketplace(marketplace);
+      await this.review(loaded, started);
+      try {
+        current = await this.install({ actor: null }, loaded, this.knex, 'provider_install');
+      } catch (error) {
+        // current_app_id is unique. Another replica can win the race, but only accept
+        // its installation after checking the exact configured identity and source.
+        if (!(error instanceof errors.ConflictError) || error.code !== 'APP_ALREADY_INSTALLED') {
+          throw error;
+        }
+        current =
+          (await this.repository.currentMarketplace()) ??
+          (await this.repository.currentInstallationOf(marketplace.appId));
+      }
+    }
+    if (current && !current.provider) {
+      throw new errors.ConflictError({
+        message: 'A publisher installed this app before Marketplace was configured.',
+        code: 'APP_MARKETPLACE_MANUAL_INSTALL',
+      });
+    }
+    if (!current) {
+      throw alreadyInstalled(marketplace.appId);
+    }
+    if (matchesMarketplace(marketplace, current.manifest)) {
+      return current;
+    }
+    if (
+      allowMove &&
+      current.app_id === marketplace.appId &&
+      current.manifest.identity_key.x === marketplace.publicKey
+    ) {
+      return this.moveMarketplace(current, marketplace, 'browse');
+    }
+    this.logging.info(
+      `[Apps] Marketplace configuration differs from the installed provider. Current manifest ID: ${current.manifest_id}`,
+    );
+    throw alreadyInstalled(marketplace.appId);
+  }
+
+  private async loadMarketplace(marketplace: MarketplaceConfig) {
+    const fetched = await this.load(marketplace.manifestUrl);
+    if (!matchesMarketplace(marketplace, fetched.loaded.manifest)) {
+      throw new errors.ValidationError({
+        message: 'The manifest does not match the configured Marketplace.',
+        code: 'APP_IDENTITY_MISMATCH' satisfies AppFailureCode,
+      });
+    }
+    return fetched;
+  }
+
+  private async moveMarketplace(
+    current: Installation,
+    marketplace: MarketplaceConfig,
+    source: 'browse' | 'retry' | 'recovery',
+  ): Promise<Installation> {
+    if (
+      source !== 'recovery' &&
+      (await this.repository.usedProviderUrl(current.id, marketplace.manifestUrl))
+    ) {
+      // The history query may already see another replica's completed move.
+      const latest = await this.repository.currentMarketplace();
+      if (latest?.id === current.id && matchesMarketplace(marketplace, latest.manifest)) {
+        return latest;
+      }
+      this.logging.info(
+        `[Apps] Marketplace address already used. Current manifest ID: ${current.manifest_id}`,
+      );
+      throw alreadyInstalled(marketplace.appId);
+    }
+    const { loaded, started } = await this.loadMarketplace(marketplace);
+    await this.review(loaded, started, current);
+    const write = await this.withIconCopy({
+      kind: 'add_approved',
+      row: {
+        loaded,
+        source: 'provider_update',
+        changes: changesFrom(current, loaded),
+        requiresApproval: false,
+      },
+    });
+    const result = await this.knex.transaction((transacting) =>
+      this.store(current, write, { transacting }),
+    );
+    if (result.status !== 'written') {
+      const latest = await this.repository.currentMarketplace();
+      // Another replica may have completed the same move.
+      if (latest?.id === current.id && matchesMarketplace(marketplace, latest.manifest)) {
+        return latest;
+      }
+      // Browse can race a normal update at the old address. Re-verify once, never
+      // following a replacement, reversing a move or retrying operator recovery.
+      if (
+        source === 'browse' &&
+        latest?.id === current.id &&
+        latest.manifest_url === current.manifest_url &&
+        latest.manifest.identity_key.x === marketplace.publicKey
+      ) {
+        return this.moveMarketplace(latest, marketplace, 'retry');
+      }
+      throw new errors.ConflictError({
+        message: 'Marketplace changed while Ghost was verifying its new address.',
+        code: 'APP_INSTALLATION_CHANGED' satisfies AppFailureCode,
+      });
+    }
+    const installed = await this.read(current.id);
+    this.logProviderApproval(loaded.manifest, installed.revision);
+    await this.sessionTokens.keepClientInStep(current.id);
+    return installed;
+  }
+
+  // Operator-only recovery. No request parameter or staff action can enter this path.
+  // Naming the exact previous manifest makes the instruction single-use across replicas.
+  private async replaceMarketplace(marketplace: MarketplaceConfig, previousId: string) {
+    const current = await this.repository.currentMarketplace();
+    if (
+      !current?.provider ||
+      current.manifest_id !== previousId ||
+      matchesMarketplace(marketplace, current.manifest)
+    ) {
+      throw alreadyInstalled(marketplace.appId);
+    }
+    if (
+      current.app_id === marketplace.appId &&
+      current.manifest.identity_key.x === marketplace.publicKey
+    ) {
+      await this.moveMarketplace(current, marketplace, 'recovery');
+      return;
+    }
+    const { loaded, started } = await this.loadMarketplace(marketplace);
+    const pinned = await this.pinnedIdentityOf(marketplace.appId, loaded.identityKeyThumbprint);
+    await this.identity.check(loaded, pinned, started);
+    const icon = await this.fetchIcon(loaded.manifest.icon);
+    const result = await this.knex.transaction((transacting) =>
+      this.repository.whileUnchanged(
+        current,
+        async () => {
+          await this.repository.uninstall(current.id, { transacting });
+          return this.repository.insert(loaded, icon, installChanges(loaded), {
+            transacting,
+            source: 'provider_install',
+          });
+        },
+        { transacting },
+      ),
+    );
+    if (result.status !== 'written') {
+      throw alreadyInstalled(marketplace.appId);
+    }
+    this.logProviderApproval(loaded.manifest, result.value.revision);
+    await this.sessionTokens.keepClientInStep(current.id);
+    await this.sessionTokens.keepClientInStep(result.value.id);
+  }
+
+  // Only validated identifiers and grants belong here. Keep URLs, keys and tokens
+  // out of operator logs, and reserve staff actions for actual publisher decisions.
+  private logProviderApproval(manifest: AppManifest, revision: number): void {
+    this.logging.info(
+      `[Apps] Automatically approved Marketplace ${manifest.id} revision ${revision} with scopes ${manifest.scopes.join(', ') || 'none'}`,
+    );
+  }
+
+  private requireUnreservedId(appId: string): void {
+    if (appId === this.getMarketplace()?.appId) {
+      throw providerManaged();
+    }
   }
 
   /**
@@ -266,7 +496,10 @@ export class AppInstallationsService {
       id,
       executor,
     );
-    if (!installation) {
+    if (
+      !installation ||
+      (installation.provider && !matchesMarketplace(this.getMarketplace(), installation.manifest))
+    ) {
       throw notFound();
     }
     if (withHistory) {
@@ -277,11 +510,11 @@ export class AppInstallationsService {
 
   /**
    * What an app token's call is checked against: the installation's status and the scopes of
-   * its approved manifest, read on every call. Null only when there's no such installation; a
+   * its approved manifest, read on every call. Null for a missing or retired provider. A
    * failure to read it is an error, never a refusal.
    */
   async readAccess(id: string): Promise<InstallationAccess | null> {
-    return (await this.repository.findAccess(id)) ?? null;
+    return (await this.repository.findAccess(id, this.getMarketplace())) ?? null;
   }
 
   /**
@@ -290,6 +523,7 @@ export class AppInstallationsService {
    */
   async preview(manifestUrl: string): Promise<AppInstallationPreview> {
     const { loaded, started } = await this.load(manifestUrl);
+    this.requireUnreservedId(loaded.manifest.id);
     return this.previewOf(await this.review(loaded, started));
   }
 
@@ -304,6 +538,15 @@ export class AppInstallationsService {
     executor: Knex = this.knex,
   ): Promise<Installation> {
     const { loaded } = await this.fetchReviewed(manifestUrl, digest);
+    return this.install(context, loaded, executor, 'install');
+  }
+
+  private async install(
+    context: RequestContext,
+    loaded: LoadedManifest,
+    executor: Knex,
+    source: 'install' | 'provider_install',
+  ): Promise<Installation> {
     const iconDataUrl = await this.fetchIcon(loaded.manifest.icon).catch(async (error: unknown) => {
       // An installed app can't be installed, whatever went wrong with its icon. The insert
       // reports the same when the app is installed after the fetch.
@@ -317,14 +560,19 @@ export class AppInstallationsService {
           loaded,
           iconDataUrl,
           installChanges(loaded),
-          { transacting },
+          { transacting, source },
         );
-        await this.onAppInstallationUpdated(transacting, context, new AppInstalled(installation));
+        if (source === 'install') {
+          await this.onAppInstallationUpdated(transacting, context, new AppInstalled(installation));
+        }
         return installation;
       });
     // A deadlock rolls back the whole transaction, so only one this command opened can be run
     // again. A caller's transaction is the caller's to retry.
     const installation = await (transactionOf(executor) ? install() : retryOnDeadlock(install));
+    if (installation.provider) {
+      this.logProviderApproval(installation.manifest, installation.revision);
+    }
     await this.keepClientInStepOnCommit(executor, installation.id);
     return installation;
   }
@@ -357,6 +605,9 @@ export class AppInstallationsService {
     // by the revision check when storing.
     if (current.status === 'uninstalled') {
       throw uninstalled();
+    }
+    if (current.provider) {
+      throw providerManaged();
     }
     const checked = await this.fetchReviewed(manifestUrl, digest, current);
     const { loaded } = checked;
@@ -463,6 +714,10 @@ export class AppInstallationsService {
       await this.repository.lock(id, { transacting });
       const installation = await this.read(id, { executor: transacting });
 
+      // An existing manual installation with a colliding ID remains removable.
+      if (installation.provider) {
+        throw providerManaged();
+      }
       if (await this.repository.uninstall(id, { transacting })) {
         await this.onAppInstallationUpdated(
           transacting,
@@ -627,6 +882,7 @@ export class AppInstallationsService {
     installation?: Installation,
   ): Promise<CheckedManifest> {
     const { loaded, started } = await this.load(manifestUrl);
+    this.requireUnreservedId(loaded.manifest.id);
     if (installation && loaded.manifest.id !== installation.app_id) {
       throw forAnotherApp(loaded.manifest.id);
     }
@@ -782,9 +1038,21 @@ export class AppInstallationsService {
         });
       }
       await this.identity.check(loaded, pinned, fetched.started);
-      write = await this.withIconCopy(
-        recheckWrite({ current: before, pending: await this.pendingManifestOf(before), loaded }),
-      );
+      const plan = recheckWrite({
+        current: before,
+        pending: await this.pendingManifestOf(before),
+        loaded,
+      });
+      // Only a provider with matching config can reach this point. The normal recheck
+      // already verified the signed ID, URL, pinned key and backend challenge.
+      if (before.provider && (plan.kind === 'add_pending' || plan.kind === 'add_approved')) {
+        write = await this.withIconCopy({
+          kind: 'add_approved',
+          row: { ...plan.row, source: 'provider_update', requiresApproval: false },
+        });
+      } else {
+        write = await this.withIconCopy(plan);
+      }
     } catch (err) {
       // A ValidationError means the app served something that can't be used. Anything else
       // is a fault in Ghost, which fails the session as it is.
@@ -805,6 +1073,9 @@ export class AppInstallationsService {
       throw notInstalled();
     }
     if (stored.status === 'written') {
+      if (before.provider && write.kind === 'add_approved') {
+        this.logProviderApproval(write.row.loaded.manifest, stored.value.revisions.revision);
+      }
       return stored.value.revisions;
     }
     return before;
@@ -846,6 +1117,12 @@ export class AppInstallationsService {
   /** The installation, unless it doesn't exist or has been uninstalled. */
   private async currentInstallation(id: string): Promise<Installation | undefined> {
     const installation = await this.repository.find(id);
+    if (
+      installation?.provider &&
+      !matchesMarketplace(this.getMarketplace(), installation.manifest)
+    ) {
+      return undefined;
+    }
     return installation?.status === 'uninstalled' ? undefined : installation;
   }
 

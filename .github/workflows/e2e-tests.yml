@@ -81,6 +81,7 @@ jobs:
             tests/admin/apps/app-stops.test.ts
             tests/admin/apps/install-lifecycle.test.ts
             tests/admin/apps/manifest-updates.test.ts
+            tests/admin/apps/provider-marketplace.test.ts
         run: |
           jq -nc --arg legs "$LEGS" --arg betterAuthTestFiles "$BETTER_AUTH_TEST_FILES" '
             ($legs | split(",") | map(gsub("\\s"; ""))) as $wanted

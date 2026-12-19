@@ -161,35 +161,117 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.sidebarLink()).not.toBeInTheDocument();
   });
 
-  it('leads from the empty state to Browse until something is installed', async () => {
+  it('hides Browse without a configured Marketplace', async () => {
     await renderAdminApp('/apps', { labs });
-
     await expect.element(appsScreen.emptyState()).toBeVisible();
-    await expect(appsScreen.browseAppsLink()).toHaveCount(1);
-
-    await appsScreen.browseAppsLink().click();
-    await expect.poll(currentRoute).toBe('/apps/browse');
-    // Browse lists no apps until it's settled how they get there.
-    await expect.element(appsScreen.browseEmptyState()).toBeVisible();
-
-    await appsScreen.browseBreadcrumb().click();
-    await expect.poll(currentRoute).toBe('/apps');
-    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect.element(appsScreen.browseAppsLink()).not.toBeInTheDocument();
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
   });
 
-  it('links from the installed apps to Browse, whose breadcrumb leads back', async () => {
-    fakeInstallations([installation()]);
+  const marketplace = installation({
+    provider: { placement: 'marketplace', management: 'hidden' },
+    app_id: 'org.ghost.marketplace',
+    manifest: manifest({
+      id: 'org.ghost.marketplace',
+      name: 'Marketplace',
+      scopes: ['app:browse'],
+    }),
+  });
 
+  it('provisions the configured Marketplace and opens its sandbox without attribution', async () => {
+    const installed = fakeInstallations([], true);
+    const provision = fakeAdminEndpoint('POST', '/apps/providers/marketplace/', () => {
+      installed.set([marketplace]);
+      return { app_installations: [marketplace] };
+    });
+    await fakeAppPage(marketplace);
     await renderAdminApp('/apps', { labs });
-    await expect(appsScreen.rows()).toHaveCount(1);
-
     await appsScreen.browseAppsLink().click();
-    await expect.poll(currentRoute).toBe('/apps/browse');
-    await expect.element(appsScreen.browsePage()).toBeVisible();
+    await expect.element(appsScreen.frame()).toBeVisible();
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
+    await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarApp('Marketplace')).not.toBeInTheDocument();
+    expect(provision.requests).toHaveLength(1);
+    expect(provision.requests[0].body).toEqual({ app_installations: [{}] });
+    await expect.element(appsScreen.footer()).not.toBeInTheDocument();
+  });
 
-    await appsScreen.browseBreadcrumb().click();
-    await expect.poll(currentRoute).toBe('/apps');
-    await expect(appsScreen.rows()).toHaveCount(1);
+  it('keeps compatible installations visible when one manifest requires a newer Admin', async () => {
+    fakeAdminEndpoint('GET', '/apps/installations/', {
+      app_installations: [
+        installation(),
+        { ...marketplace, manifest: { ...marketplace.manifest, scopes: ['future:read'] } },
+      ],
+    });
+    await renderAdminApp('/apps', { labs });
+    await expect.element(appsScreen.row('Podcast')).toBeVisible();
+    expect(appsScreen.rows().elements()).toHaveLength(1);
+  });
+
+  it('explains how to resolve a publisher-installed Marketplace conflict', async () => {
+    fakeInstallations([], true);
+    fakeAdminEndpoint(
+      'POST',
+      '/apps/providers/marketplace/',
+      apiError(409, 'Already installed', 'APP_MARKETPLACE_MANUAL_INSTALL'),
+    );
+    await renderAdminApp('/apps/browse', { labs });
+    await expect.element(page.getByText(/Marketplace was installed manually/)).toBeVisible();
+  });
+
+  it('refuses malformed Marketplace availability before provisioning', async () => {
+    fakeAdminEndpoint('GET', '/apps/installations/', {
+      app_installations: [],
+      meta: { marketplace: 'true' },
+    });
+    const provision = fakeAdminEndpoint('POST', '/apps/providers/marketplace/', {
+      app_installations: [marketplace],
+    });
+    await renderAdminApp('/apps/browse', { labs });
+    await expect.element(page.getByText('Couldn’t open Marketplace')).toBeVisible();
+    expect(provision.requests).toHaveLength(0);
+  });
+
+  it('keeps Browse on the retry screen when provisioning returns an invalid route ID', async () => {
+    fakeInstallations([], true);
+    fakeAdminEndpoint('POST', '/apps/providers/marketplace/', {
+      app_installations: [{ ...marketplace, id: 'bad/id' }],
+    });
+    await renderAdminApp('/apps/browse', { labs });
+    await expect.element(page.getByText('Couldn’t open Marketplace')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(currentRoute()).toBe('/apps/browse');
+  });
+
+  it('preserves the development warning on a provider page', async () => {
+    const dev = { ...marketplace, manifest: manifest({ development: true }) };
+    fakeInstallations([dev], true);
+    await fakeAppPage(dev);
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.footerDevelopmentBadge()).toBeVisible();
+    await expect.element(appsScreen.footer()).not.toMatchTextContent('Example Audio');
+  });
+
+  it('keeps Browse but omits Marketplace from Apps and the sidebar', async () => {
+    fakeInstallations([marketplace], true);
+    await renderAdminApp('/apps', { labs });
+    await expect.element(appsScreen.browseAppsLink()).toBeVisible();
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
+    await expect.element(appsScreen.sidebarApp('Marketplace')).not.toBeInTheDocument();
+    await expect.element(appsScreen.rows()).not.toBeInTheDocument();
+  });
+
+  it('links a missing app to its listing in the configured Marketplace', async () => {
+    fakeInstallations([marketplace], true);
+    fakeAdminEndpoint('POST', '/apps/providers/marketplace/', () => ({
+      app_installations: [marketplace],
+    }));
+    await fakeAppPage(marketplace);
+    await renderAdminApp('/apps/open/org.ghost.missing', { labs });
+    await page.getByRole('link', { name: 'View in Marketplace' }).click();
+    await expect.poll(currentRoute).toBe(APP_ROUTE + '/#/org.ghost.missing');
+    await expect.element(appsScreen.frame()).toBeVisible();
   });
 
   it('hides Browse without the apps flag', async () => {
@@ -1821,6 +1903,40 @@ describe('Managing apps', () => {
       expect(currentRoute()).toBe(APP_ROUTE);
     });
 
+    it('allows a hidden Marketplace to browse other apps and read its own record', async () => {
+      const other = installation({ id: 'other' });
+      fakeInstallations([marketplace, other], true);
+      await fakeAppPage(marketplace, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      expect(answer(await callHostRaw(APP_ORIGIN, 'browseApps'))).toEqual([
+        {
+          app_id: other.app_id,
+          name: other.manifest.name,
+          icon: other.manifest.icon,
+          status: other.status,
+        },
+      ]);
+      expect(answer(await callHostRaw(APP_ORIGIN, 'readApp', marketplace.app_id))).toEqual({
+        app_id: marketplace.app_id,
+        name: 'Marketplace',
+        icon: marketplace.manifest.icon,
+        status: 'active',
+      });
+    });
+
+    it('treats a hidden Marketplace like a missing app when opened by ID', async () => {
+      fakeInstallations([marketplace], true);
+      await renderAdminApp(`/apps/open/${marketplace.app_id}`, { labs });
+      await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
+      await expect
+        .element(page.getByRole('link', { name: 'View in Marketplace' }))
+        .not.toBeInTheDocument();
+      await expect.element(page.getByRole('button', { name: 'Ignore' })).toBeVisible();
+      await expect.element(appsScreen.frame()).not.toBeInTheDocument();
+    });
+
     it('allows browse without read and returns public fields of current installations only', async () => {
       const caller = installation({ manifest: manifest({ scopes: ['app:browse'] }) });
       const other = installation({
@@ -2946,6 +3062,13 @@ describe('Managing apps', () => {
     } finally {
       document.removeEventListener('click', observeActivation);
     }
+  });
+
+  it('treats a hidden provider details URL as missing', async () => {
+    fakeDetails(marketplace);
+    await renderAdminApp(DETAILS_ROUTE, { labs });
+    await expect.element(page.getByText('Page not found')).toBeVisible();
+    await expect.element(appsScreen.details()).not.toBeInTheDocument();
   });
 
   it('shows who made the app, where it runs, who installed it, and its history', async () => {

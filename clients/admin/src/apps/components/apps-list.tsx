@@ -120,14 +120,18 @@ const AppRow: React.FC<
                   onPinnedChange={(pinned) => pins.setPinned(id, pinned)}
                 />
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-destructive focus:text-destructive"
-                onSelect={() => onUninstall(installation)}
-              >
-                <LucideIcon.Trash />
-                Uninstall
-              </DropdownMenuItem>
+              {!installation.provider && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => onUninstall(installation)}
+                  >
+                    <LucideIcon.Trash />
+                    Uninstall
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </Inline>
