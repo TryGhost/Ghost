@@ -327,7 +327,6 @@ export function CallToActionCard({
                             initialEditor={sponsorLabelHtmlEditor}
                             initialEditorState={sponsorLabelHtmlEditorInitialState}
                             initialTheme={theme}
-                            nodes='basic'
                             textClassName={clsx(
                                 'koenig-lexical-cta-label not-kg-prose w-full whitespace-normal font-sans !text-xs font-semibold uppercase leading-8 tracking-normal text-grey-900/50 dark:text-grey-200/40'
                             )}
@@ -375,7 +374,6 @@ export function CallToActionCard({
                             initialEditorState={htmlEditorInitialState}
                             initialTheme={theme}
                             markdownTransformers={CTA_TEXT_TRANSFORMERS}
-                            nodes='basic'
                             placeholderClassName={`bg-transparent whitespace-normal font-body text-body text-grey-500 dark:text-grey-800`}
                             placeholderText="Write something worth clicking..."
                             textClassName={clsx(

@@ -34,7 +34,7 @@ test.describe('Image card', async () => {
         const imageCard = await page.locator('[data-kg-card="image"]');
         expect(imageCard).not.toBeNull();
 
-        const image = await page.locator('img');
+        const image = await page.locator('[data-kg-card="image"] img');
         expect(image).not.toBeNull();
 
         const url = await image.getAttribute('src');

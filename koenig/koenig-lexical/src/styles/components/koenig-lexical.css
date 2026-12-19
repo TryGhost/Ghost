@@ -194,3 +194,30 @@ em-emoji-picker {
         border-bottom: 1px solid var(--grey-900);
     }
 }
+
+/* Block cursor
+   Lexical hides the caret and shows this element instead when the caret sits
+   between two blocks with no text to sit in, such as before a card. It is drawn
+   like the caret, a thin blinking line in the text colour, in the space before
+   the next block, where typing adds a paragraph. */
+.koenig-lexical .kg-block-cursor {
+    display: block;
+    position: absolute;
+    pointer-events: none;
+}
+
+.koenig-lexical .kg-block-cursor::after {
+    content: '';
+    display: block;
+    position: absolute;
+    top: 0.4rem;
+    height: 1.2em;
+    border-left: 1px solid currentColor;
+    animation: kg-block-cursor-blink 1s steps(2, start) infinite;
+}
+
+@keyframes kg-block-cursor-blink {
+    to {
+        visibility: hidden;
+    }
+}

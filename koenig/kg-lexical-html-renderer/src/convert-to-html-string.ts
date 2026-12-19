@@ -90,7 +90,25 @@ function exportChildren(node: ElementNode, options: RendererOptions): string {
     return output.join('');
 }
 
-function getElementInnerHTML(element: HTMLElement | Text | null): string {
+type ExportedElement = HTMLElement | DocumentFragment | Text | null;
+
+function isDocumentFragment(element: ExportedElement): element is DocumentFragment {
+    return element !== null && element.nodeType === element.DOCUMENT_FRAGMENT_NODE;
+}
+
+// Lexical lets exportDOM return a DocumentFragment, whose HTML is that of its
+// children, inside and out
+function getFragmentHTML(fragment: DocumentFragment): string {
+    const container = fragment.ownerDocument.createElement('div');
+    container.append(fragment.cloneNode(true));
+    return container.innerHTML;
+}
+
+function getElementInnerHTML(element: ExportedElement): string {
+    if (isDocumentFragment(element)) {
+        return getFragmentHTML(element);
+    }
+
     if (element && 'innerHTML' in element) {
         return element.innerHTML;
     }
@@ -98,7 +116,11 @@ function getElementInnerHTML(element: HTMLElement | Text | null): string {
     return '';
 }
 
-function getElementOuterHTML(element: HTMLElement | Text | null): string {
+function getElementOuterHTML(element: ExportedElement): string {
+    if (isDocumentFragment(element)) {
+        return getFragmentHTML(element);
+    }
+
     if (element && 'outerHTML' in element) {
         return element.outerHTML;
     }

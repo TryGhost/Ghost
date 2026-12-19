@@ -2,7 +2,7 @@ import populateEditor from '../../../utils/storybook/populate-storybook-editor';
 import {CardWrapper} from './../CardWrapper';
 import {CodeBlockCard} from './CodeBlockCard';
 import {MINIMAL_NODES} from '../../../index.js';
-import {createEditor} from 'lexical';
+import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -38,7 +38,7 @@ const story = {
 export default story;
 
 const Template = ({display, caption, ...args}) => {
-    const captionEditor = createEditor({nodes: MINIMAL_NODES});
+    const captionEditor = createNestedEditor(MINIMAL_NODES);
     populateEditor({editor: captionEditor, initialHtml: `${caption}`});
 
     return (

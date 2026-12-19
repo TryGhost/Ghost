@@ -9,9 +9,9 @@ import {SignupCard} from '../components/ui/cards/SignupCard.jsx';
 import {SnippetActionToolbar} from '../components/ui/SnippetActionToolbar.jsx';
 import {ToolbarMenu, ToolbarMenuItem, ToolbarMenuSeparator} from '../components/ui/ToolbarMenu';
 import {backgroundImageUploadHandler} from '../utils/imageUploadHandler';
+import {matchingTextColor, matchingTextColorForImage} from '../utils/matchingTextColor';
 import {openFileSelection} from '../utils/openFileSelection';
 import {useContext, useEffect, useRef, useState} from 'react';
-import {useEditModeAfterReadOnly} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
 function SignupNodeComponent({
@@ -94,6 +94,20 @@ function SignupNodeComponent({
 
     const imageUploader = fileUploader.useFileUpload('image');
 
+    // The card picks its text colour when the writer changes what's behind the
+    // text, never as it mounts, so opening a post keeps the colour it was saved
+    // with. The colour is ready only once the image has loaded, so the card
+    // writes it only if that image is still the background.
+    const matchTextColorToImage = async (src) => {
+        const color = await matchingTextColorForImage(src);
+        editor.update(() => {
+            const node = $getNodeByKey(nodeKey);
+            if (node && node.backgroundImageSrc === src && node.layout !== 'split') {
+                node.textColor = color;
+            }
+        });
+    };
+
     const handleImageChange = async (files) => {
         // reset original src so it can be replaced with preview and upload progress
         editor.update(() => {
@@ -108,6 +122,7 @@ function SignupNodeComponent({
             node.backgroundImageSrc = imageSrc;
         });
 
+        matchTextColorToImage(imageSrc);
         setLastBackgroundImage(imageSrc);
         setImageRemoved(false);
     };
@@ -122,7 +137,16 @@ function SignupNodeComponent({
         editor.update(() => {
             const node = $getNodeByKey(nodeKey);
             node.layout = l;
+
+            // A split layout puts the image beside the text, on the background colour
+            if (l === 'split' && layout !== 'split' && backgroundColor) {
+                node.textColor = matchingTextColor(backgroundColor);
+            }
         });
+
+        if (l !== 'split' && layout === 'split' && backgroundImageSrc) {
+            matchTextColorToImage(backgroundImageSrc);
+        }
     };
 
     const handleButtonText = (event) => {
@@ -157,6 +181,7 @@ function SignupNodeComponent({
                 const node = $getNodeByKey(nodeKey);
                 node.backgroundImageSrc = lastBackgroundImage;
             });
+            matchTextColorToImage(lastBackgroundImage);
         } else {
             openFileSelection({fileInputRef});
         }
@@ -211,12 +236,6 @@ function SignupNodeComponent({
         });
     };
 
-    useEffect(() => {
-        headerTextEditor.setEditable(isEditing);
-        subheaderTextEditor.setEditable(isEditing);
-        disclaimerTextEditor.setEditable(isEditing);
-    }, [isEditing, headerTextEditor, subheaderTextEditor, disclaimerTextEditor]);
-    useEditModeAfterReadOnly(isEditing, headerTextEditor, subheaderTextEditor, disclaimerTextEditor);
 
     return (
         <>

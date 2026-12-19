@@ -3,7 +3,7 @@ import populateEditor from '../../../utils/storybook/populate-storybook-editor.j
 import {BASIC_NODES} from '../../../index.js';
 import {CardWrapper} from './../CardWrapper';
 import {EmailCtaCard} from './EmailCtaCard';
-import {createEditor} from 'lexical';
+import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -39,7 +39,7 @@ const story = {
 export default story;
 
 const Template = ({display, value, ...args}) => {
-    const htmlEditor = createEditor({nodes: BASIC_NODES});
+    const htmlEditor = createNestedEditor(BASIC_NODES);
     populateEditor({editor: htmlEditor, initialHtml: `${value}`});
     return (
         <div>

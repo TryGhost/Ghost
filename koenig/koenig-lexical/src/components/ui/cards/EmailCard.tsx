@@ -17,7 +17,6 @@ export function EmailCard({
                     autoFocus={true}
                     initialEditor={htmlEditor}
                     initialEditorState={htmlEditorInitialState}
-                    nodes='basic'
                     textClassName='kg-email-html whitespace-normal pb-1'
                 >
                     <ReplacementStringsPlugin />

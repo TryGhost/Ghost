@@ -41,6 +41,12 @@ describe('Basic formats', function () {
         input: `{"root":{"children":[{"children":[{"detail":0,"format":128,"mode":"normal","style":"","text":"Highlight","type":"text","version":1}],"direction":"ltr","format":"","indent":0,"type":"paragraph","version":1}],"direction":"ltr","format":"highlight","indent":0,"type":"root","version":1}}`,
         output: `<p><mark>Highlight</mark></p>`
     }));
+
+    // Lexical's case formats: lowercase (256), uppercase (512) and capitalize (1024)
+    it('case formats render as plain text', shouldRender({
+        input: `{"root":{"children":[{"children":[{"detail":0,"format":256,"mode":"normal","style":"","text":"Lower ","type":"text","version":1},{"detail":0,"format":513,"mode":"normal","style":"","text":"Upper bold","type":"text","version":1},{"detail":0,"format":1024,"mode":"normal","style":"","text":" Capital","type":"text","version":1}],"direction":"ltr","format":"","indent":0,"type":"paragraph","version":1}],"direction":"ltr","format":"","indent":0,"type":"root","version":1}}`,
+        output: `<p>Lower <strong>Upper bold</strong> Capital</p>`
+    }));
 });
 
 describe('Format combinations', function () {

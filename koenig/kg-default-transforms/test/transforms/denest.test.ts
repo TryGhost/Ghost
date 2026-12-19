@@ -38,6 +38,7 @@ describe('Denest transform', function () {
             direction: null,
             format: '',
             indent: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -438,6 +439,7 @@ describe('Denest transform', function () {
                 direction: null,
                 format: '',
                 indent: 0,
+                textStyle: '',
                 type: 'paragraph',
                 version: 1,
               },
@@ -445,6 +447,7 @@ describe('Denest transform', function () {
             direction: null,
             format: '',
             indent: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -572,12 +575,12 @@ describe('Denest transform', function () {
                 text: 'Heading',
                 format: 0,
                 style: '',
-                mode: undefined,
+                mode: 'normal',
                 detail: 0,
                 version: 1,
               },
             ],
-            direction: undefined,
+            direction: null,
             format: '',
             indent: 0,
             tag: 'h4',
@@ -591,7 +594,7 @@ describe('Denest transform', function () {
                 text: 'Paragraph',
                 format: 0,
                 style: '',
-                mode: undefined,
+                mode: 'normal',
                 detail: 0,
                 version: 1,
               },
@@ -599,6 +602,8 @@ describe('Denest transform', function () {
             direction: null,
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -678,6 +683,7 @@ describe('Denest transform', function () {
             direction: 'ltr',
             format: '',
             indent: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -731,6 +737,8 @@ describe('Denest transform', function () {
             direction: null,
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -813,6 +821,7 @@ describe('Denest transform', function () {
             direction: 'ltr',
             format: '',
             indent: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -844,6 +853,8 @@ describe('Denest transform', function () {
             direction: null,
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -878,6 +889,8 @@ describe('Denest transform', function () {
             direction: null,
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -920,6 +933,8 @@ describe('Denest transform', function () {
             direction: null,
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -938,16 +953,21 @@ describe('Denest transform', function () {
   });
 
   it('handles lists inside headings', function () {
+    // registered in one update, as registerDefaultTransforms does, because
+    // registered one at a time an earlier transform removes a node that a
+    // later registration then marks dirty
     const registerTransforms = (editor: LexicalEditor) => {
-      registerDenestTransform(editor, ParagraphNode, () => $createParagraphNode());
-      registerDenestTransform(editor, HeadingNode, (node) => $createHeadingNode(node.getTag()));
-      registerDenestTransform(editor, ExtendedHeadingNode, (node: ExtendedHeadingNode) =>
-        $createHeadingNode(node.getTag()),
-      );
-      registerDenestTransform(editor, ListNode, (node) =>
-        $createListNode(node.getListType(), node.getStart()),
-      );
-      registerDenestTransform(editor, ListItemNode, () => $createListItemNode());
+      editor.update(() => {
+        registerDenestTransform(editor, ParagraphNode, () => $createParagraphNode());
+        registerDenestTransform(editor, HeadingNode, (node) => $createHeadingNode(node.getTag()));
+        registerDenestTransform(editor, ExtendedHeadingNode, (node: ExtendedHeadingNode) =>
+          $createHeadingNode(node.getTag()),
+        );
+        registerDenestTransform(editor, ListNode, (node) =>
+          $createListNode(node.getListType(), node.getStart()),
+        );
+        registerDenestTransform(editor, ListItemNode, () => $createListItemNode());
+      });
     };
 
     const before = {

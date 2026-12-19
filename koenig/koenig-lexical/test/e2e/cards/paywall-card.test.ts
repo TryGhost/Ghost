@@ -76,7 +76,7 @@ test.describe('Paywall card', async () => {
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="paywall">
                 </div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">Next paragraph</span></p>
+            <p><span data-lexical-text="true">Next paragraph</span></p>
         `, {ignoreCardContents: true});
     });
 });

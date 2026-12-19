@@ -1,0 +1,463 @@
+{
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Every card, with default visibility.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "type": "image",
+        "version": 1,
+        "src": "/content/images/2022/11/koenig-lexical.jpg",
+        "width": 3840,
+        "height": 2160,
+        "title": "This is a title",
+        "alt": "This is some alt text",
+        "caption": "This is a <b>caption</b>",
+        "cardWidth": "wide",
+        "href": "",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "image",
+        "version": 1,
+        "src": "https://external.example.com/image.png",
+        "width": 600,
+        "height": 400,
+        "title": "",
+        "alt": "Linked external image",
+        "caption": "",
+        "cardWidth": "regular",
+        "href": "https://ghost.org/",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "gallery",
+        "version": 1,
+        "images": [
+          {
+            "row": 0,
+            "fileName": "NatGeo01.jpg",
+            "src": "/content/images/2018/08/NatGeo01-9.jpg",
+            "width": 3200,
+            "height": 1600
+          },
+          {
+            "row": 0,
+            "fileName": "NatGeo02.jpg",
+            "src": "/content/images/2018/08/NatGeo02-10.jpg",
+            "width": 3200,
+            "height": 1600
+          },
+          {
+            "row": 1,
+            "fileName": "NatGeo04.jpg",
+            "src": "/content/images/2018/08/NatGeo04-7.jpg",
+            "alt": "Alt test",
+            "width": 3200,
+            "height": 1600,
+            "href": "https://example.com"
+          }
+        ],
+        "caption": "Gallery caption",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "codeblock",
+        "version": 1,
+        "code": "<script>\n  const x = \"y\" && 1 < 2;\n</script>",
+        "language": "javascript",
+        "caption": "A <i>code</i> caption"
+      },
+      {
+        "type": "markdown",
+        "version": 1,
+        "markdown": "# Heading\n\n- list\n- items\n\n**bold** and [a link](https://ghost.org/)"
+      },
+      {
+        "type": "html",
+        "version": 1,
+        "html": "<p>Paragraph with:</p><ul><li>list</li><li>items</li></ul>",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "horizontalrule",
+        "version": 1
+      },
+      {
+        "type": "video",
+        "version": 1,
+        "src": "/content/images/2022/11/koenig-lexical.mp4",
+        "caption": "This is a <b>caption</b>",
+        "fileName": "koenig-lexical.mp4",
+        "mimeType": "video/mp4",
+        "width": 200,
+        "height": 100,
+        "duration": 60,
+        "thumbnailSrc": "/content/images/2022/11/koenig-lexical.jpg",
+        "customThumbnailSrc": "/content/images/2022/11/koenig-lexical-custom.jpg",
+        "thumbnailWidth": 100,
+        "thumbnailHeight": 50,
+        "cardWidth": "regular",
+        "loop": true,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "audio",
+        "version": 1,
+        "duration": 60,
+        "mimeType": "audio/mp3",
+        "src": "/content/audio/2022/11/koenig-lexical.mp3",
+        "title": "Test Audio",
+        "thumbnailSrc": "/content/images/2022/11/koenig-audio-lexical.jpg",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "file",
+        "version": 1,
+        "src": "/content/files/2023/03/IMG_0196.jpeg",
+        "fileTitle": "Cool image to download",
+        "fileCaption": "This is a description",
+        "fileName": "IMG_0196.jpeg",
+        "fileSize": 123456,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "callout",
+        "version": 1,
+        "calloutText": "<p dir=\"ltr\"><b><strong>Hello!</strong></b><span> Check </span><i><em class=\"italic\">this</em></i> <a href=\"https://ghost.org\" rel=\"noopener\"><span>out</span></a><span>.</span></p>",
+        "calloutEmoji": "💡",
+        "backgroundColor": "blue",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "minimal",
+        "alignment": "left",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">This is a cool advertisement</span></p>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "click me",
+        "buttonUrl": "http://blog.com/post1",
+        "buttonColor": "none",
+        "buttonTextColor": "none",
+        "hasSponsorLabel": true,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">SPONSORED</span></p>",
+        "backgroundColor": "none",
+        "linkColor": "text",
+        "imageUrl": "http://blog.com/image1.jpg",
+        "imageWidth": 200,
+        "imageHeight": 100,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "toggle",
+        "version": 1,
+        "heading": "<span style=\"white-space: pre-wrap;\">Toggle </span><b><strong style=\"white-space: pre-wrap;\">heading</strong></b>",
+        "content": "<p><span style=\"white-space: pre-wrap;\">Collapsible content</span><br><span style=\"white-space: pre-wrap;\">on two lines</span></p>",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "button",
+        "version": 1,
+        "buttonText": "click me",
+        "alignment": "center",
+        "buttonUrl": "http://blog.com/post1",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "header",
+        "version": 2,
+        "size": "small",
+        "style": "image",
+        "buttonEnabled": true,
+        "buttonUrl": "https://example.com/",
+        "buttonText": "The button",
+        "header": "<span style=\"white-space: pre-wrap;\">This is the header card</span>",
+        "subheader": "<span style=\"white-space: pre-wrap;\">hello</span>",
+        "backgroundImageSrc": "https://example.com/image.jpg",
+        "accentColor": "#FF1A75",
+        "alignment": "center",
+        "backgroundColor": "#000000",
+        "backgroundImageWidth": null,
+        "backgroundImageHeight": null,
+        "backgroundSize": "cover",
+        "textColor": "#FFFFFF",
+        "buttonColor": "#ffffff",
+        "buttonTextColor": "#000000",
+        "layout": "full",
+        "swapped": false,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "header",
+        "version": 1,
+        "size": "large",
+        "style": "dark",
+        "buttonEnabled": false,
+        "buttonUrl": "",
+        "buttonText": "",
+        "header": "Version one header",
+        "subheader": "With a subheader",
+        "backgroundImageSrc": "",
+        "accentColor": "#FF1A75",
+        "alignment": "center",
+        "backgroundColor": "#000000",
+        "backgroundImageWidth": null,
+        "backgroundImageHeight": null,
+        "backgroundSize": "cover",
+        "textColor": "#FFFFFF",
+        "buttonColor": "#ffffff",
+        "buttonTextColor": "#000000",
+        "layout": "full",
+        "swapped": false,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "bookmark",
+        "version": 1,
+        "url": "https://www.ghost.org/",
+        "metadata": {
+          "icon": "https://www.ghost.org/favicon.ico",
+          "title": "Ghost: The Creator Economy Platform",
+          "description": "doing kewl stuff",
+          "author": "ghost",
+          "publisher": "Ghost - The Professional Publishing Platform",
+          "thumbnail": "https://ghost.org/images/meta/ghost.png"
+        },
+        "caption": "caption here",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "embed",
+        "version": 1,
+        "url": "https://www.youtube.com/watch?v=7hCPODjJO7s",
+        "embedType": "video",
+        "html": "<iframe width=\"200\" height=\"113\" src=\"https://www.youtube.com/embed/7hCPODjJO7s?feature=oembed\" frameborder=\"0\" allowfullscreen></iframe>",
+        "metadata": {
+          "author_name": "Ghost",
+          "thumbnail_url": "https://i.ytimg.com/vi/7hCPODjJO7s/hqdefault.jpg",
+          "thumbnail_width": 480,
+          "thumbnail_height": 360,
+          "title": "Ghost video"
+        },
+        "caption": "caption text"
+      },
+      {
+        "type": "product",
+        "version": 1,
+        "productImageSrc": "/content/images/2022/11/koenig-lexical.jpg",
+        "productImageWidth": 200,
+        "productImageHeight": 100,
+        "productImageAlt": "A camera on a wooden table",
+        "productTitle": "This is a <b>title</b>",
+        "productDescription": "This is a <b>description</b>",
+        "productRatingEnabled": true,
+        "productStarRating": 4,
+        "productButtonEnabled": true,
+        "productButton": "Button text",
+        "productUrl": "https://google.com/",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "signup",
+        "version": 1,
+        "alignment": "center",
+        "backgroundColor": "transparent",
+        "backgroundImageSrc": "https://example.com/image.jpg",
+        "backgroundSize": "cover",
+        "textColor": "#000000",
+        "buttonColor": "#000000",
+        "buttonTextColor": "#ffffff",
+        "buttonText": "Button",
+        "disclaimer": "<span style=\"white-space: pre-wrap;\">Disclaimer</span>",
+        "header": "<span style=\"white-space: pre-wrap;\">Header</span>",
+        "layout": "regular",
+        "subheader": "<span style=\"white-space: pre-wrap;\">Subheader</span>",
+        "successMessage": "Success!",
+        "swapped": false,
+        "labels": [
+          "label 1",
+          "label 2"
+        ]
+      },
+      {
+        "type": "transistor",
+        "version": 1,
+        "accentColor": "#8B5CF6",
+        "backgroundColor": "#FFFFFF",
+        "visibility": {
+          "web": {
+            "nonMember": false,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "paywall",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "After the paywall.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      }
+    ],
+    "direction": "ltr",
+    "format": "",
+    "indent": 0,
+    "type": "root",
+    "version": 1
+  }
+}

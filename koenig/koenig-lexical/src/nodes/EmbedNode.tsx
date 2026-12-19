@@ -5,13 +5,12 @@ import SpotifyIcon from '../assets/icons/kg-card-type-spotify.svg?react';
 import VimeoIcon from '../assets/icons/kg-card-type-vimeo.svg?react';
 import XIcon from '../assets/icons/kg-card-type-x.svg?react';
 import YouTubeIcon from '../assets/icons/kg-card-type-youtube.svg?react';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {EmbedNode as BaseEmbedNode} from '@tryghost/kg-default-nodes';
 import {EmbedNodeComponent} from './EmbedNodeComponent';
 import {KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_EMBED_COMMAND = createCommand();
 
@@ -138,11 +137,9 @@ export class EmbedNode extends BaseEmbedNode {
         // convert nested editor instances back into HTML because their content may not
         // be automatically updated when the nested editor changes
         if (this.__captionEditor) {
-            this.__captionEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__captionEditor, null);
-                const cleanedHtml = cleanBasicHtml(html);
-                json.caption = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__captionEditor);
+            const cleanedHtml = cleanBasicHtml(html);
+            json.caption = cleanedHtml;
         }
 
         return json;

@@ -3,13 +3,12 @@ import MINIMAL_NODES from './MinimalNodes';
 import SignupCardIcon from '../assets/icons/kg-card-type-signup.svg?react';
 import SignupNodeComponent from './SignupNodeComponent';
 import {$canShowPlaceholderCurry} from '@lexical/text';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {SignupNode as BaseSignupNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
-export const {INSERT_SIGNUP_COMMAND} = createCommand();
+export const INSERT_SIGNUP_COMMAND = createCommand();
 
 export class SignupNode extends BaseSignupNode {
     __disclaimerTextEditor;
@@ -69,27 +68,21 @@ export class SignupNode extends BaseSignupNode {
         const json = super.exportJSON();
 
         if (this.__disclaimerTextEditor) {
-            this.__disclaimerTextEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__disclaimerTextEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-                json.disclaimer = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__disclaimerTextEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
+            json.disclaimer = cleanedHtml;
         }
 
         if (this.__headerTextEditor) {
-            this.__headerTextEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__headerTextEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-                json.header = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__headerTextEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
+            json.header = cleanedHtml;
         }
 
         if (this.__subheaderTextEditor) {
-            this.__subheaderTextEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__subheaderTextEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-                json.subheader = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__subheaderTextEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
+            json.subheader = cleanedHtml;
         }
 
         return json;
