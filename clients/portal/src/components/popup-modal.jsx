@@ -339,7 +339,7 @@ export default class PopupModal extends React.Component {
     return (
       <>
         <style dangerouslySetInnerHTML={{ __html: styles }} />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
       </>
     );
   }
@@ -377,6 +377,7 @@ export default class PopupModal extends React.Component {
           head={this.renderFrameStyles()}
           dataTestId="portal-popup-frame"
           dataDir={this.context.dir}
+          dataLang={this.context.locale}
         >
           <div className={className} onClick={(e) => this.handlePopupClose(e)}></div>
           <PopupContent isMobile={isMobile} />
