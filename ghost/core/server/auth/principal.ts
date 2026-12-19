@@ -80,6 +80,10 @@ export interface AppInstallationView {
   readonly id: string;
 }
 
+export interface MemberView {
+  readonly email: string;
+}
+
 function relationNotLoaded(model: string, relation: string) {
   return new errors.IncorrectUsageError({
     message: `A ${model} view needs the ${model} loaded with its ${relation}.`,
@@ -142,6 +146,10 @@ export function sessionView(session: Session): SessionView {
   });
 }
 
+export function memberView(email: string): MemberView {
+  return Object.freeze({ email });
+}
+
 export function integrationView(integration: Integration): IntegrationView {
   return Object.freeze({
     id: integration.id,
@@ -179,6 +187,13 @@ export type Principal =
       session?: SessionView;
       scopes: Scopes;
     }
+  | {
+      kind: 'member';
+      method: 'members_token';
+      member: MemberView;
+      apiKey?: ApiKeyView;
+    }
+  | { kind: 'member'; method: 'member_session'; member: MemberView }
   | { kind: 'internal' }
   | { kind: 'anonymous' };
 
@@ -205,10 +220,10 @@ function missingModel(kind: string, model: string) {
 
 /**
  * Sets `req.auth`, frozen, and `req.user` and `req.api_key` from the models
- * behind it. An anonymous principal leaves `req.user` alone, as the legacy
- * session middleware does, since an earlier middleware may have set it. An
- * app principal sets `req.user` to the user it acts for, or none, and clears
- * `req.api_key`.
+ * behind it. An anonymous or member principal leaves `req.user` and
+ * `req.api_key` alone, as the legacy session middleware does, since an earlier
+ * middleware may have set them. An app principal sets `req.user` to the user
+ * it acts for, or none, and clears `req.api_key`.
  */
 export function applyPrincipal(
   req: AuthenticatedRequest,
@@ -240,6 +255,7 @@ export function applyPrincipal(
       req.api_key = null;
       break;
     case 'anonymous':
+    case 'member':
       break;
     default:
       // Unmapped kinds would otherwise reach permissions as a public context

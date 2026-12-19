@@ -42,9 +42,10 @@ export default function parseContext(rawContext?: unknown): ParsedContext {
     const principal = context.principal;
     parsed.principal = principal;
 
-    // Only an anonymous request or a content key is public
+    // Only an anonymous request, a member or a content key is public
     const isPublic =
       principal.kind === 'anonymous' ||
+      principal.kind === 'member' ||
       (principal.kind === 'integration' && principal.method === 'content_api_key');
     if (!isPublic) {
       parsed.public = false;

@@ -102,8 +102,8 @@ function actorsFor(context: ParsedContext): LoadedActors | Error {
     return { user: null, apiKey: rolePermissions(role ? [role] : []) };
   }
 
-  // An app with no user, or an anonymous request; the app is refused before the check
-  return context.user || (context.api_key && principal.kind !== 'app')
+  // An app with no user, a member or an anonymous request; the app is refused before the check
+  return context.user || (context.api_key && principal.kind === 'anonymous')
     ? missingPrincipal()
     : NO_ACTORS;
 }
