@@ -616,8 +616,8 @@ catalogs:
       specifier: 16.3.2
       version: 16.3.2
     highlight.js:
-      specifier: 11.12.0
-      version: 11.12.0
+      specifier: 11.13.0
+      version: 11.13.0
     hono:
       specifier: 4.13.23
       version: 4.13.23
@@ -3742,7 +3742,7 @@ importers:
         version: 17.15.0
       highlight.js:
         specifier: 'catalog:'
-        version: 11.12.0
+        version: 11.13.0
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@2.5.0)
@@ -11980,9 +11980,9 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  highlight.js@11.12.0:
-    resolution: {integrity: sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==}
-    engines: {node: '>=12.0.0'}
+  highlight.js@11.13.0:
+    resolution: {integrity: sha512-eyn4tCkC3kKevzvqd8cCxa2q32BRvWj9unB3+4X+2O1JYYuet+bOcKi5eSmnj/T4efffovvinVoYZa0qO/PgQw==}
+    engines: {node: '>=20.0.0'}
 
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
@@ -23760,7 +23760,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  highlight.js@11.12.0: {}
+  highlight.js@11.13.0: {}
 
   hoist-non-react-statics@3.3.2:
     dependencies:
