@@ -46,7 +46,7 @@
     // Renovate 45 stopped adding security updates to pnpm-workspace.yaml's
     // minimumReleaseAgeExclude by default. Keep the pre-45 behaviour so a
     // security PR's frozen install isn't held back by pnpm's release-age gate.
-    pnpmMinimumReleaseAgeExcludeSecurityUpdates: true,
+    minimumReleaseAgeExcludeSecurityUpdates: true,
   },
   // pnpm-workspace.yaml sets `autoDedupe`, so every `pnpm install` dedupes.
   // pnpm doesn't dedupe on `pnpm update`, which Renovate runs for
