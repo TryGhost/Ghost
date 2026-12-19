@@ -101,11 +101,24 @@ The post `permissible` hook hands the request's fields and the stored post to
 principal's scopes lack. A write that sends a post back as it is stored needs
 none of them:
 
-| What the write would change                      | Finer scope       |
-| ------------------------------------------------ | ----------------- |
-| The status: publishing, scheduling, unpublishing | `post:set_status` |
-| The date of a scheduled post                     | `post:set_status` |
-| A new post that is anything but a draft          | `post:set_status` |
+| What the write would change                                                        | Finer scope            |
+| ---------------------------------------------------------------------------------- | ---------------------- |
+| The status: publishing, scheduling, unpublishing                                   | `post:set_status`      |
+| The date of a scheduled post                                                       | `post:set_status`      |
+| Whether a scheduled post goes out by email only                                    | `post:set_status`      |
+| A new post that is anything but a draft                                            | `post:set_status`      |
+| A newsletter or audience it names, as a query option, whatever else the write does | `post:send_newsletter` |
+| Publishing, scheduling or rescheduling a post with a newsletter                    | `post:send_newsletter` |
+| Whether the post goes out by email only                                            | `post:send_newsletter` |
+
+A post that has a newsletter is emailed when it is published, so the write
+that publishes or schedules it needs `post:send_newsletter` even when the
+request says nothing about email. It doesn't once the post's email has been
+sent. An email that is still waiting, or that failed, counts as not sent:
+publishing lets the first go out and sends the second again.
+
+An email-only post is sent and never put on the site, so changing that on a
+scheduled post needs `post:set_status` as well as `post:send_newsletter`.
 
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.
