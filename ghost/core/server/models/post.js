@@ -23,7 +23,8 @@ const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/models');
 const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
-const { alias, aliasWith, builder: f, defaultTo, enforce } = require('../lib/filters');
+const { alias, aliasWith, builder: f, defaultTo, enforce, joinsFor } = require('../lib/filters');
+const { relations: schemaRelations } = require('../data/schema/relations');
 
 let segmentBindings;
 
@@ -353,33 +354,7 @@ Post = ghostBookshelf.Model.extend(
     },
 
     filterRelations: function filterRelations() {
-      return {
-        tags: {
-          tableName: 'tags',
-          type: 'manyToMany',
-          joinTable: 'posts_tags',
-          joinFrom: 'post_id',
-          joinTo: 'tag_id',
-        },
-        authors: {
-          tableName: 'users',
-          tableNameAs: 'authors',
-          type: 'manyToMany',
-          joinTable: 'posts_authors',
-          joinFrom: 'post_id',
-          joinTo: 'author_id',
-        },
-        posts_meta: {
-          tableName: 'posts_meta',
-          type: 'oneToOne',
-          joinFrom: 'post_id',
-        },
-        post_revisions: {
-          tableName: 'post_revisions',
-          type: 'oneToMany',
-          joinFrom: 'post_id',
-        },
-      };
+      return joinsFor(schemaRelations.posts, ['tags', 'authors', 'posts_meta', 'post_revisions']);
     },
 
     emitChange: function emitChange(event, options = {}) {
