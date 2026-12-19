@@ -1,6 +1,7 @@
 import KoenigComposerContext from '../context/KoenigComposerContext.jsx';
 import React from 'react';
 import {$createParagraphNode, $getSelection, $isParagraphNode, $isRangeSelection, COMMAND_PRIORITY_HIGH, KEY_ARROW_DOWN_COMMAND, KEY_ARROW_LEFT_COMMAND, KEY_ARROW_RIGHT_COMMAND, KEY_ARROW_UP_COMMAND, KEY_ENTER_COMMAND} from 'lexical';
+import {$getSelectedCardField} from '../utils/card-fields';
 import {CardMenu} from '../components/ui/CardMenu';
 import {SlashMenu} from '../components/ui/SlashMenu';
 import {buildCardMenu} from '../utils/buildCardMenu';
@@ -128,6 +129,12 @@ function useSlashCardMenu(editor) {
                         return;
                     }
 
+                    closeMenu();
+                    return;
+                }
+
+                // a card field takes no cards, so a / there is text
+                if ($getSelectedCardField(selection)) {
                     closeMenu();
                     return;
                 }

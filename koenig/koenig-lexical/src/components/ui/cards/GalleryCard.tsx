@@ -148,8 +148,6 @@ function FileDragOverlay() {
 }
 
 export function GalleryCard({
-    captionEditor,
-    captionEditorInitialState,
     clearErrorMessage,
     deleteImage,
     filesDropper,
@@ -206,8 +204,6 @@ export function GalleryCard({
             </div>
 
             <CardCaptionEditor
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 captionPlaceholder="Type caption for gallery (optional)"
                 dataTestId="gallery-card-caption"
                 isSelected={isSelected}
@@ -251,8 +247,6 @@ UploadOverlay.propTypes = {
 GalleryCard.propTypes = {
     isSelected: PropTypes.bool,
     onFileChange: PropTypes.func,
-    captionEditor: PropTypes.object,
-    captionEditorInitialState: PropTypes.object,
     errorMessage: PropTypes.string,
     clearErrorMessage: PropTypes.func,
     deleteImage: PropTypes.func,

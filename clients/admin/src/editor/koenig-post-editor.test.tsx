@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { editorBody, editorSecondaryInstance } from '@tryghost/test-data/selectors/editor';
 import type { ReactNode } from 'react';
 import type { PostCardConfig, PostType } from './card-config';
@@ -20,11 +20,13 @@ vi.mock('@/settings/components/koenig-loader', () => {
     KoenigComposer: ({
       children,
       onError,
+      cardFieldMode,
     }: {
       children: ReactNode;
       onError: (error: unknown) => void;
+      cardFieldMode?: string;
     }) => {
-      composerRendered();
+      composerRendered(cardFieldMode);
       return (
         <div>
           <button type="button" onClick={() => onError(new Error('lexical failed'))}>
@@ -66,7 +68,10 @@ vi.mock('@/hooks/use-pintura-editor', () => ({
   usePinturaEditor: () => ({ isEnabled: false, isOpen: false, openEditor: () => {} }),
 }));
 
-const CARD_CONFIG = { siteUrl: 'https://example.com' } as unknown as PostCardConfig;
+const CARD_CONFIG = {
+  siteUrl: 'https://example.com',
+  feature: { editorCardFields: false },
+} as unknown as PostCardConfig;
 
 const NOOP = () => {};
 
@@ -123,6 +128,38 @@ describe('KoenigPostEditor re-renders', () => {
 
     expect(composerRendered).toHaveBeenCalledTimes(4);
   });
+});
+
+describe('KoenigPostEditor card field mode', () => {
+  beforeEach(() => {
+    composerRendered.mockClear();
+  });
+
+  // Change detection compares the two instances, and the modes normalise some
+  // documents differently, so both must run in the same mode.
+  it.each([
+    { editorCardFields: false, mode: 'nested' },
+    { editorCardFields: true, mode: 'slots' },
+  ])(
+    'runs the visible and the hidden instance in $mode mode when editorCardFields is $editorCardFields',
+    ({ editorCardFields, mode }) => {
+      render(
+        <KoenigPostEditor
+          cardConfig={{ ...CARD_CONFIG, feature: { ...CARD_CONFIG.feature, editorCardFields } }}
+          darkMode={false}
+          initialLexical={null}
+          placeholder="Begin writing your post..."
+          registerAPI={NOOP}
+          onChange={NOOP}
+          onSelectionWordCountChange={NOOP}
+          onTkCountChange={NOOP}
+          onWordCountChange={NOOP}
+        />,
+      );
+
+      expect(composerRendered.mock.calls).toEqual([[mode], [mode]]);
+    },
+  );
 });
 
 describe('KoenigPostEditor hidden instance', () => {

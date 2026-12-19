@@ -1,19 +1,17 @@
+import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import VideoCardIcon from '../assets/icons/kg-card-type-video.svg?react';
 import {VideoNode as BaseVideoNode, normalizeCardWidth} from '@tryghost/kg-default-nodes';
-import {KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {VideoNodeComponent} from './VideoNodeComponent';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
+import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_VIDEO_COMMAND = createCommand();
 
-export class VideoNode extends BaseVideoNode {
+export class VideoNode extends withCardFields(BaseVideoNode, {caption: captionField()}) {
     // transient properties used to control node behaviour
     __triggerFileDialog = false;
     __initialFile = null;
-    __captionEditor;
-    __captionEditorInitialState;
 
     static kgMenu = [{
         label: 'Video',
@@ -43,42 +41,11 @@ export class VideoNode extends BaseVideoNode {
         this.__triggerFileDialog = !dataset.src && triggerFileDialog;
 
         this.__initialFile = initialFile || null;
-
-        setupNestedEditor(this, '__captionEditor', {editor: dataset.captionEditor, nodes: MINIMAL_NODES});
-        // populate nested editors on initial construction
-        if (!dataset.captionEditor && dataset.caption) {
-            populateNestedEditor(this, '__captionEditor', `${dataset.caption}`);
-        }
     }
 
     set triggerFileDialog(shouldTrigger) {
         const writable = this.getWritable();
         writable.__triggerFileDialog = shouldTrigger;
-    }
-
-    getDataset() {
-        const dataset = super.getDataset();
-
-        // client-side only data properties such as nested editors
-        const self = this.getLatest();
-        dataset.captionEditor = self.__captionEditor;
-        dataset.captionEditorInitialState = self.__captionEditorInitialState;
-
-        return dataset;
-    }
-
-    exportJSON() {
-        const json = super.exportJSON();
-
-        // convert nested editor instances back into HTML because their content may not
-        // be automatically updated when the nested editor changes
-        if (this.__captionEditor) {
-            const html = generateNestedEditorHtml(this.__captionEditor);
-            const cleanedHtml = cleanBasicHtml(html);
-            json.caption = cleanedHtml;
-        }
-
-        return json;
     }
 
     decorate() {
@@ -87,8 +54,6 @@ export class VideoNode extends BaseVideoNode {
         return (
             <KoenigCardWrapper nodeKey={this.getKey()} width={cardWidth}>
                 <VideoNodeComponent
-                    captionEditor={this.__captionEditor}
-                    captionEditorInitialState={this.__captionEditorInitialState}
                     cardWidth={cardWidth}
                     customThumbnail={this.customThumbnailSrc}
                     height={this.height}

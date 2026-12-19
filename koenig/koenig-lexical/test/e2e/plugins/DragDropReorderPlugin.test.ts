@@ -54,13 +54,13 @@ test.describe('Drag Drop Reorder Plugin', async function () {
 
         const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
         // :not(figure p) avoids the p element that is the nested editor for the image card caption
-        const paragraphBBox = await page.locator('p:not(figure p)').boundingBox();
+        const paragraphBBox = await page.locator('[data-lexical-editor] > p:not(figure p)').boundingBox();
 
         await dragMouse(page, imageBBox, paragraphBBox, 'start', 'start', true, 100, 100);
 
         // Click on the paragraph to deselect the card after drop
         // (Chrome for Testing keeps the card selected after drag & drop unlike old Chromium)
-        await page.click('p:not(figure p)');
+        await page.click('[data-lexical-editor] > p:not(figure p)');
 
         await assertHTML(page, html`
             <div data-lexical-decorator="true" contenteditable="false">
@@ -113,7 +113,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
 
         // Click on the paragraph to deselect the card after drop
         // (Chrome for Testing keeps the card selected after drag & drop unlike old Chromium)
-        await page.click('p:not(figure p)');
+        await page.click('[data-lexical-editor] > p:not(figure p)');
 
         await assertHTML(page, html`
             <div data-lexical-decorator="true" contenteditable="false">
@@ -168,7 +168,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
 
         // Click on the paragraph to deselect the card after drop
         // (Chrome for Testing keeps the card selected after drag & drop unlike old Chromium)
-        await page.click('p:not(figure p)');
+        await page.click('[data-lexical-editor] > p:not(figure p)');
 
         await assertHTML(page, html`
             <div data-lexical-decorator="true" contenteditable="false">
@@ -257,7 +257,7 @@ async function twoPhaseDragToBottom(page, imageBBox) {
 
     // Measure paragraph's actual visual position (includes caption shift + transform)
     // :not(figure p) avoids the p element that is the nested editor for the image card caption
-    const shiftedParagraphBBox = await page.locator('p:not(figure p)').boundingBox();
+    const shiftedParagraphBBox = await page.locator('[data-lexical-editor] > p:not(figure p)').boundingBox();
     const targetY = shiftedParagraphBBox.y + shiftedParagraphBBox.height * 0.75;
     await page.mouse.move(imageBBox.x, targetY, {steps: 10});
 }

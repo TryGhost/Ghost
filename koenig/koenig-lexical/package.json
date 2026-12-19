@@ -34,6 +34,7 @@
     "test:unit": "pnpm typecheck && vitest run",
     "test:unit:watch": "vitest",
     "test:acceptance": "NODE_ENV=test PLAYWRIGHT_FORCE_ASYNC_LOADER=1 NODE_OPTIONS='--experimental-specifier-resolution=node --no-warnings' VITE_TEST=true playwright test",
+    "test:acceptance:slots": "VITE_CARD_FIELD_MODE=slots pnpm test:acceptance",
     "test:acceptance:headed": "PLAYWRIGHT_HEADED=true pnpm test:acceptance",
     "test:acceptance:report": "PLAYWRIGHT_HTML_REPORT=true pnpm test:acceptance",
     "test:acceptance:quiet": "pnpm test:acceptance --reporter=line",

@@ -1,11 +1,10 @@
-import KoenigNestedEditor from '../../../../KoenigNestedEditor';
+import KoenigCardField, {useIsCardFieldEmpty} from '../../../../KoenigCardField';
 import PropTypes from 'prop-types';
 import clsx from 'clsx';
 import {BackgroundImagePicker} from '../../../BackgroundImagePicker';
 import {Button} from '../../../Button';
 import {ButtonGroupSetting, ColorOptionSetting, InputSetting, InputUrlSetting, SettingsPanel, ToggleSetting} from '../../../SettingsPanel';
 import {ReadOnlyOverlay} from '../../../ReadOnlyOverlay';
-import {isEditorEmpty} from '../../../../../utils/isEditorEmpty';
 
 export const HEADER_COLORS = {
     dark: 'bg-black',
@@ -42,11 +41,7 @@ export function HeaderCard({isEditing,
     openFilePicker,
     type,
     header,
-    headerTextEditor,
-    subheaderTextEditor,
     fileUploader,
-    headerTextEditorInitialState,
-    subheaderTextEditorInitialState,
     handleButtonToggle}) {
     const buttonGroupChildren = [
         {
@@ -87,6 +82,8 @@ export function HeaderCard({isEditing,
     ];
 
     const {isLoading: isUploading, progress} = fileUploader || {};
+    const isHeaderEmpty = useIsCardFieldEmpty('header');
+    const isSubheaderEmpty = useIsCardFieldEmpty('subheader');
     const headerPlaceholder = 'Enter heading text';
     const subheaderPlaceholder = 'Enter subheading text';
     const buttonPlaceholder = 'Add button text';
@@ -103,13 +100,11 @@ export function HeaderCard({isEditing,
 
                 {/* Heading */}
                 {
-                    (isEditing || !!header || !isEditorEmpty(headerTextEditor)) && (
-                        <KoenigNestedEditor
+                    (isEditing || !!header || !isHeaderEmpty) && (
+                        <KoenigCardField
                             autoFocus={true}
-                            focusNext={subheaderTextEditor}
                             hasSettingsPanel={true}
-                            initialEditor={headerTextEditor}
-                            initialEditorState={headerTextEditorInitialState}
+                            name="header"
                             placeholderClassName={clsx(
                                 '!text-center !font-bold !leading-[1.1] !tracking-tight opacity-50',
                                 (size === 'small') && 'text-3xl sm:text-4xl md:text-5xl',
@@ -117,7 +112,6 @@ export function HeaderCard({isEditing,
                                 (HEADER_TEXT_COLORS[type])
                             )}
                             placeholderText={headerPlaceholder}
-                            singleParagraph={true}
                             textClassName={clsx(
                                 'koenig-lexical-heading relative w-full whitespace-normal text-center font-bold [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left',
                                 (size === 'small') && 'heading-medium',
@@ -130,11 +124,10 @@ export function HeaderCard({isEditing,
 
                 {/* Subheading */}
                 {
-                    (isEditing || !!subheader || !isEditorEmpty(subheaderTextEditor)) && (
-                        <KoenigNestedEditor
+                    (isEditing || !!subheader || !isSubheaderEmpty) && (
+                        <KoenigCardField
                             hasSettingsPanel={true}
-                            initialEditor={subheaderTextEditor}
-                            initialEditorState={subheaderTextEditorInitialState}
+                            name="subheader"
                             placeholderClassName={clsx(
                                 '!text-center !font-medium !leading-snug !tracking-tight opacity-50',
                                 (size === 'small') && 'text-lg sm:text-xl',
@@ -143,7 +136,6 @@ export function HeaderCard({isEditing,
                                 (HEADER_TEXT_COLORS[type])
                             )}
                             placeholderText={subheaderPlaceholder}
-                            singleParagraph={true}
                             textClassName={clsx(
                                 'koenig-lexical-subheading relative w-full whitespace-normal text-center [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left',
                                 (size === 'small') && 'subheading-small !mt-2',
@@ -249,10 +241,6 @@ HeaderCard.propTypes = {
     handleClearBackgroundImage: PropTypes.func,
     openFilePicker: PropTypes.func,
     onFileChange: PropTypes.func,
-    headerTextEditor: PropTypes.object,
-    headerTextEditorInitialState: PropTypes.object,
-    subheaderTextEditor: PropTypes.object,
-    subheaderTextEditorInitialState: PropTypes.object,
     visibilitySettings: PropTypes.node,
     showVisibilitySettings: PropTypes.bool
 };

@@ -12,8 +12,6 @@ import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 export function EmailCtaNodeComponent({
     nodeKey,
     alignment,
-    htmlEditor,
-    htmlEditorInitialState,
     segment,
     showDividers,
     showButton,
@@ -82,8 +80,6 @@ export function EmailCtaNodeComponent({
                 buttonText={buttonText}
                 buttonUrl={buttonUrl}
                 handleSegmentChange={handleSegmentChange}
-                htmlEditor={htmlEditor}
-                htmlEditorInitialState={htmlEditorInitialState}
                 isEditing={isEditing}
                 segment={segment}
                 showButton={showButton}

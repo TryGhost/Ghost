@@ -4,7 +4,7 @@ import ImgBgIcon from '../../../../../assets/icons/kg-img-bg.svg?react';
 import ImgFullIcon from '../../../../../assets/icons/kg-img-full.svg?react';
 import ImgRegularIcon from '../../../../../assets/icons/kg-img-regular.svg?react';
 import ImgWideIcon from '../../../../../assets/icons/kg-img-wide.svg?react';
-import KoenigNestedEditor from '../../../../KoenigNestedEditor';
+import KoenigCardField, {useIsCardFieldEmpty} from '../../../../KoenigCardField';
 import LayoutSplitIcon from '../../../../../assets/icons/kg-layout-split.svg?react';
 import LeftAlignIcon from '../../../../../assets/icons/kg-align-left.svg?react';
 import PropTypes from 'prop-types';
@@ -18,7 +18,6 @@ import {MediaUploader} from '../../../MediaUploader';
 import {ReadOnlyOverlay} from '../../../ReadOnlyOverlay';
 import {Tooltip} from '../../../Tooltip';
 import {getAccentColor} from '../../../../../utils/getAccentColor';
-import {isEditorEmpty} from '../../../../../utils/isEditorEmpty';
 import {matchingTextColor} from '../../../../../utils/matchingTextColor';
 import {useState} from 'react';
 // Header Card Version 2
@@ -52,10 +51,6 @@ export function HeaderCard({alignment,
     onFileChange,
     openImageEditor,
     imageDragHandler,
-    headerTextEditor,
-    headerTextEditorInitialState,
-    subheaderTextEditor,
-    subheaderTextEditorInitialState,
     isSwapped,
     handleSwapLayout,
     handleBackgroundSize,
@@ -109,6 +104,8 @@ export function HeaderCard({alignment,
     ];
 
     const {isLoading, progress} = fileUploader || {};
+    const isHeaderEmpty = useIsCardFieldEmpty('header');
+    const isSubheaderEmpty = useIsCardFieldEmpty('subheader');
 
     const headerPlaceholder = layout === 'split' ? 'Heading' : 'Enter heading text';
     const subheaderPlaceholder = layout === 'split' ? 'Subheading text' : 'Enter subheading text';
@@ -404,14 +401,11 @@ export function HeaderCard({alignment,
                             (isSwapped && layout === 'split' && correctedBackgroundSize === 'contain') && 'px-[calc(32px-(4rem/2))] xs:px-[calc(92px-(8rem/2))] sm:px-[calc(92px-(12rem/2))] md:pl-[calc(92px-(12rem/2))] lg:pl-0',
                         )}>
                         {/* Heading */}
-                        {<KoenigNestedEditor
+                        {<KoenigCardField
                             autoFocus={true}
                             dataTestId="header-heading-editor"
-                            focusNext={subheaderTextEditor}
                             hasSettingsPanel={true}
-                            hiddenFormats={['bold']}
-                            initialEditor={headerTextEditor}
-                            initialEditorState={headerTextEditorInitialState}
+                            name="header"
                             placeholderClassName={clsx(
                                 '!font-bold !leading-[1.1] !tracking-tight opacity-50',
                                 (alignment === 'center') && 'text-center',
@@ -420,11 +414,9 @@ export function HeaderCard({alignment,
                                 (layout === 'full') && 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl'
                             )}
                             placeholderText={headerPlaceholder}
-                            singleParagraph={true}
-                            style={{color: matchingTextColor(backgroundColor)}}
                             textClassName={clsx(
                                 'koenig-lexical-heading relative w-full whitespace-normal font-bold caret-current',
-                                (!isEditing && isEditorEmpty(headerTextEditor)) ? 'hidden' : 'peer',
+                                (!isEditing && isHeaderEmpty) ? 'hidden' : 'peer',
                                 (alignment === 'center') && 'text-center [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left',
                                 (layout === 'regular') && 'heading-small',
                                 (layout === 'wide' || layout === 'split') && 'heading-medium',
@@ -433,12 +425,10 @@ export function HeaderCard({alignment,
                         />}
 
                         {/* Subheading */}
-                        {<KoenigNestedEditor
+                        {<KoenigCardField
                             dataTestId="header-subheader-editor"
-                            defaultKoenigEnterBehavior={true}
                             hasSettingsPanel={true}
-                            initialEditor={subheaderTextEditor}
-                            initialEditorState={subheaderTextEditorInitialState}
+                            name="subheader"
                             placeholderClassName={clsx(
                                 '!font-medium !leading-snug !tracking-tight opacity-60',
                                 (alignment === 'center') && 'text-center',
@@ -447,11 +437,9 @@ export function HeaderCard({alignment,
                                 layout === 'full' && 'text-lg sm:text-xl md:text-[2.2rem] lg:text-[2.6rem] xl:max-w-[880px]',
                             )}
                             placeholderText={subheaderPlaceholder}
-                            singleParagraph={true}
-                            style={{color: matchingTextColor(backgroundColor)}}
                             textClassName={clsx(
                                 'koenig-lexical-subheading relative w-full whitespace-normal caret-current',
-                                (!isEditing && isEditorEmpty(subheaderTextEditor)) ? 'hidden' : 'peer',
+                                (!isEditing && isSubheaderEmpty) ? 'hidden' : 'peer',
                                 (alignment === 'center') && 'text-center [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left',
                                 (layout === 'regular') && 'subheading-small !mt-2',
                                 (layout === 'wide' || layout === 'split') && 'subheading-medium !mt-3',
@@ -532,10 +520,6 @@ HeaderCard.propTypes = {
     onFileChange: PropTypes.func,
     openImageEditor: PropTypes.func,
     imageDragHandler: PropTypes.object,
-    headerTextEditor: PropTypes.object,
-    headerTextEditorInitialState: PropTypes.object,
-    subheaderTextEditor: PropTypes.object,
-    subheaderTextEditorInitialState: PropTypes.object,
     isSwapped: PropTypes.bool,
     handleSwapLayout: PropTypes.func,
     handleBackgroundSize: PropTypes.func,

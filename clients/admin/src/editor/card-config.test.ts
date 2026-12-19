@@ -8,6 +8,7 @@ import {
   buildCardConfigPost,
   LEGACY_VISIBILITY_CARD_TYPES,
   buildPostCardConfig,
+  getCardFieldMode,
   getCardVisibilitySettings,
   withLiveSettings,
 } from './card-config';
@@ -100,7 +101,7 @@ describe('buildPostCardConfig', () => {
       klipy: null,
       pinturaConfig: null,
       renderLabels: true,
-      feature: { transistor: false, paywallImprovements: false },
+      feature: { transistor: false, paywallImprovements: false, editorCardFields: false },
       deprecated: { headerV1: true },
       membersEnabled: true,
       siteTitle: 'Test Site',
@@ -239,12 +240,25 @@ describe('buildPostCardConfig', () => {
     const cardConfig = buildPostCardConfig(
       sources({
         settings: settingsFrom({ ...baseSettings, transistor: true }),
-        config: { ...config, labs: { paywallImprovements: true } },
+        config: { ...config, labs: { paywallImprovements: true, editorCardFields: true } },
       }),
       ports,
     );
 
-    expect(cardConfig.feature).toEqual({ transistor: true, paywallImprovements: true });
+    expect(cardConfig.feature).toEqual({
+      transistor: true,
+      paywallImprovements: true,
+      editorCardFields: true,
+    });
+  });
+
+  it('keeps card fields in nested editors unless the editorCardFields flag is on', () => {
+    const withLabs = (labs: Record<string, boolean>) =>
+      buildPostCardConfig(sources({ config: { ...config, labs } }), ports);
+
+    expect(getCardFieldMode(withLabs({}))).toBe('nested');
+    expect(getCardFieldMode(withLabs({ editorCardFields: false }))).toBe('nested');
+    expect(getCardFieldMode(withLabs({ editorCardFields: true }))).toBe('slots');
   });
 
   it('treats invite-only member signup as members disabled', () => {

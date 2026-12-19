@@ -330,6 +330,48 @@ describe('Post settings post history', () => {
     expect(editorScreen.postHistoryPreviewSelectedCard()).toBeNull();
   });
 
+  it('previews a card’s text in the main document while the editorCardFields flag is on', async () => {
+    const withCallout = postRevision({
+      ...NEWEST,
+      lexical: JSON.stringify({
+        root: {
+          children: [
+            {
+              type: 'callout',
+              version: 1,
+              calloutText: '<p><span>A callout from the past</span></p>',
+              calloutEmoji: '💡',
+              backgroundColor: 'grey',
+            },
+          ],
+          direction: null,
+          format: '',
+          indent: 0,
+          type: 'root',
+          version: 1,
+        },
+      }),
+    });
+    fakeSavablePost({ post_revisions: [withCallout] });
+    await renderAdminApp(`/editor/post/${POST_ID}`, { labs: { editorCardFields: true } });
+    await openHistory();
+
+    const card = editorScreen.postHistoryPreviewBody().getByText('A callout from the past');
+    await expect.element(card, POLL).toBeVisible();
+    // The preview is the only editor: the callout's text has none of its own.
+    const editors = editorScreen
+      .postHistoryPreviewBody()
+      .element()
+      .querySelectorAll('[data-lexical-editor]');
+    expect(editors).toHaveLength(1);
+    expect(editors[0]).toHaveAttribute('contenteditable', 'false');
+
+    await card.click({ force: true });
+    await card.click({ force: true });
+
+    expect(editorScreen.postHistoryPreviewSelectedCard()).toBeNull();
+  });
+
   it('shows the version’s feature image in the preview', async () => {
     fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`);

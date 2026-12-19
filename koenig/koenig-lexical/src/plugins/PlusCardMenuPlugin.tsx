@@ -1,5 +1,6 @@
 import KoenigComposerContext from '../context/KoenigComposerContext.jsx';
 import React from 'react';
+import {$getSelectedCardField} from '../utils/card-fields';
 import {$getSelection, $isParagraphNode, $isRangeSelection, $setSelection} from 'lexical';
 import {CardMenu} from '../components/ui/CardMenu';
 import {PlusButton, PlusMenu} from '../components/ui/PlusMenu';
@@ -87,7 +88,8 @@ function usePlusCardMenu(editor) {
 
             const node = getSelectedNode(selection);
 
-            if (!$isParagraphNode(node) || node.getTextContent() !== '') {
+            // a card field takes no cards, so its empty paragraph gets no button
+            if (!$isParagraphNode(node) || node.getTextContent() !== '' || $getSelectedCardField(selection)) {
                 hideButton();
                 return;
             }

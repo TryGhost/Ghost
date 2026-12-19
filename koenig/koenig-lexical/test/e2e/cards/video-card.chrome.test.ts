@@ -1,6 +1,7 @@
 import path from 'path';
 import {
     assertHTML,
+    cardFieldHtml,
     createDataTransfer,
     createSnippet,
     ctrlOrCmd,
@@ -88,16 +89,7 @@ test.describe('Video card', async () => {
                           <div data-kg-allow-clickthrough="true">
                             <div>
                               <div data-kg="editor">
-                                <div
-                                  contenteditable="true"
-                                  role="textbox"
-                                  spellcheck="true"
-                                  data-lexical-editor="true"
-                                >
-                                  <p>
-                                    <span data-lexical-text="true">This is a caption</span>
-                                  </p>
-                                </div>
+                                ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">This is a caption</span> </p>`, {editable: true})}
                               </div>
                             </div>
                           </div>
@@ -613,16 +605,7 @@ test.describe('Video card', async () => {
                           <div data-kg-allow-clickthrough="true">
                             <div>
                               <div data-kg="editor">
-                                <div
-                                  contenteditable="true"
-                                  role="textbox"
-                                  spellcheck="true"
-                                  data-lexical-editor="true"
-                                >
-                                  <p>
-                                    <span data-lexical-text="true">Test caption</span>
-                                  </p>
-                                </div>
+                                ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">Test caption</span> </p>`, {editable: true})}
                               </div>
                             </div>
                           </div>

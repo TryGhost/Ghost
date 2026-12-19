@@ -27,6 +27,7 @@ import {
     PASTE_COMMAND
 } from 'lexical';
 import {$dfs, $insertFirst, mergeRegister} from '@lexical/utils';
+import {$getSelectedCardField} from '../utils/card-fields';
 import {AtLinkResultsPopup} from '../components/ui/AtLinkResultsPopup';
 import {isDocumentEditable, useIsDocumentEditable, useResetWhenReadOnly} from '../hooks/useIsDocumentEditable';
 import {isInternalUrl} from '../utils/isInternalUrl';
@@ -105,6 +106,11 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
                     // get the current selection
                     const selection = $getSelection();
                     if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+                        return;
+                    }
+
+                    // a card field has no link search, so an @ there is text
+                    if ($getSelectedCardField(selection)) {
                         return;
                     }
 
