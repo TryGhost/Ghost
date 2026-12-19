@@ -97,7 +97,7 @@ function statusOfFailure(err: unknown): number {
 
 /**
  * Logs a refusal, with the event it refused once Ghost has read it. A refusal fails no span and
- * logs no exception, so this line is where a site without Ghost(Pro)'s metrics can see one.
+ * logs no exception, so this line is where a site without metrics can see one.
  */
 function logRefusal(refusal: WebhookRefusal, envelope?: StripeEventEnvelope): void {
   logging.warn(
