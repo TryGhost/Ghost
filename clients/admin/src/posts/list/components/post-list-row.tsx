@@ -1,3 +1,4 @@
+import { EditorialPostContent } from './editorial-post-content';
 import {
   Button,
   Tooltip,
@@ -39,6 +40,7 @@ import type { PostResource } from '@/posts/list/post-resource';
 
 interface PostListRowProps extends Omit<ComponentPropsWithoutRef<'li'>, 'onClick'> {
   post: PostListItem;
+  editorial: boolean;
   /** Other staff with this post open; absent while presence indicators are off. */
   presenceActive?: ActivePresence[];
   resource: PostResource;
@@ -144,6 +146,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
   function PostListRowComponent(
     {
       post,
+      editorial,
       presenceActive,
       resource,
       timezone,
@@ -170,10 +173,10 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
   ) {
     const [isHovered, setIsHovered] = useState(false);
 
-    const metaParts = getPostMetaParts(post, { timezone });
-    const dateTooltip = getPostDateTooltip(post, { timezone });
+    const metaParts = editorial ? [] : getPostMetaParts(post, { timezone });
+    const dateTooltip = editorial ? undefined : getPostDateTooltip(post, { timezone });
     const statusLabel = getPostStatusLabel(post, resource);
-    const statusDetail = getPostStatusDetail(post, { timezone, resource });
+    const statusDetail = editorial ? null : getPostStatusDetail(post, { timezone, resource });
     const isFailed = didPostEmailFail(post, resource);
     const displayedPost =
       emailSendingState.status === 'failed'
@@ -211,23 +214,41 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
           { to: post.url, label: 'View post', offsite: true, Icon: LucideIcon.ArrowUpRight }
         : { to: editorPath, label: 'Edit', offsite: false, Icon: LucideIcon.Pen };
 
+    const presence =
+      presenceActive && presenceActive.length > 0 ? (
+        <PresenceAvatars
+          active={presenceActive}
+          // Under 360px the title has no room left to give.
+          className="relative z-10 max-[359px]:hidden"
+          resourceType={editorType}
+        />
+      ) : null;
+    const metrics = (
+      <PostMetricsCells
+        analyticsPath={goesToAnalytics ? action.to : undefined}
+        className="relative z-10 py-4"
+        editorial={editorial}
+        hasAdminAccess={hasAdminAccess}
+        hideEmailMetrics={emailSendingState.status === 'sending'}
+        memberCounts={memberCounts}
+        paidMembersEnabled={paidMembersEnabled}
+        post={editorial ? displayedPost : post}
+        resource={resource}
+        settings={metricsSettings}
+        visitorCounts={visitorCounts}
+      />
+    );
+
     const row = (
       <li
         ref={ref}
         {...rest}
         className={cn(
           'group border-b border-border-default max-lg:border-b-border max-lg:[--table-row-hover:transparent]',
-          // A light blue rather than a grey: selection is a different
-          // kind of state from hover, and two greys a step apart read as
-          // degrees of the same thing.
-          //
-          // `select-none`: a modifier-drag across rows shouldn't leave
-          // text highlighted behind the selection.
-          //
-          // Hover applies only when the row is *not* selected — a hover
-          // rule would otherwise outrank the selected background and make
-          // the row under the cursor look deselected.
+          // Keep the selection visible under the pointer and prevent text
+          // highlighting during a modifier-drag across rows.
           isSelected ? 'bg-table-row-selected select-none' : 'hover:bg-table-row-hover',
+          editorial && isSelected && 'editorial-row-selected',
         )}
         data-presence-id={post.id}
         data-selected={isSelected ? 'true' : undefined}
@@ -237,149 +258,157 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
           onSelectMouseDown?.(event, post.id);
         }}
         onMouseEnter={() => {
-          setIsHovered(true);
+          if (!editorial) {
+            setIsHovered(true);
+          }
         }}
         onMouseLeave={() => {
           setIsHovered(false);
         }}
       >
-        {/* Keep the right-hand controls centered against the feature image. */}
-        <Inline align="center" gap="md">
-          <RowPrimaryAction asChild>
-            <RowLink
-              className="flex min-w-0 flex-1 items-start gap-4 py-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:outline-hidden focus-visible:ring-inset"
-              data-testid="post-list-item-link"
-              offsite={linksOffsite}
-              to={linksOffsite ? post.url : editorPath}
-            >
-              <FeatureImage post={post} />
-              <Stack className="min-w-0 flex-1" gap="xs">
-                <Inline align="center" gap="xs">
-                  {post.featured && (
-                    <LucideIcon.Star
-                      aria-label="Featured"
-                      className="size-4 shrink-0 fill-state-warning-fill text-state-warning-fill"
-                      data-testid="post-featured"
-                    />
-                  )}
-                  <Text as="h3" className="truncate tracking-normal" weight="semibold">
-                    {post.title}
-                  </Text>
-                </Inline>
-
-                {metaParts.length > 0 && (
-                  // Joined from parts so a missing piece takes its
-                  // separator with it — no dangling " – date".
-                  //
-                  // Truncated like the title above it. Left to wrap,
-                  // a long author-and-tag line runs to three lines on
-                  // a narrow window and drives the row's height,
-                  // which reads as the metrics squashing it.
-                  <Text
-                    className="relative z-10 truncate"
-                    size="sm"
-                    title={dateTooltip}
-                    tone="secondary"
-                  >
-                    {metaParts.join(' - ')}
-                  </Text>
-                )}
-
-                {emailSendingState.status === 'sending' ? (
-                  <EmailSendingStatusLine
-                    announce={false}
-                    className="text-sm"
-                    line={emailSendingState.line}
-                  />
-                ) : (
-                  <Text
-                    className={statusTone(displayedPost, displayedIsFailed)}
-                    size="sm"
-                    weight={
-                      displayedIsFailed || post.status === 'draft' || post.status === 'scheduled'
-                        ? 'medium'
-                        : 'regular'
-                    }
-                  >
-                    {displayedStatusLabel}
-                    {post.status === 'scheduled' && post.published_at && (
-                      <span className="sm:hidden">
-                        {' · '}
-                        {formatPostTime(post.published_at, { timezone, compact: true })}
-                      </span>
+        {editorial ? (
+          <EditorialPostContent
+            emailSendingState={emailSendingState}
+            metrics={metrics}
+            post={displayedPost}
+            presence={presence}
+            resource={resource}
+            timezone={timezone}
+            title={
+              <RowPrimaryAction asChild>
+                <RowLink
+                  className="line-clamp-2 no-underline hover:no-underline focus-visible:ring-1 focus-visible:ring-focus-ring"
+                  data-testid="post-list-item-link"
+                  offsite={linksOffsite}
+                  to={linksOffsite ? post.url : editorPath}
+                >
+                  {post.title}
+                </RowLink>
+              </RowPrimaryAction>
+            }
+          />
+        ) : (
+          <Inline align="center" gap="md">
+            <RowPrimaryAction asChild>
+              <RowLink
+                className="flex min-w-0 flex-1 items-start gap-4 py-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:outline-hidden focus-visible:ring-inset"
+                data-testid="post-list-item-link"
+                offsite={linksOffsite}
+                to={linksOffsite ? post.url : editorPath}
+              >
+                <FeatureImage post={post} />
+                <Stack className="min-w-0 flex-1" gap="xs">
+                  <Inline align="center" gap="xs">
+                    {post.featured && (
+                      <LucideIcon.Star
+                        aria-label="Featured"
+                        className="size-4 shrink-0 fill-state-warning-fill text-state-warning-fill"
+                        data-testid="post-featured"
+                      />
                     )}
-                    {/* Mounted only while hovered, fading in and out. A CSS
+                    <Text as="h3" className="truncate tracking-normal" weight="semibold">
+                      {post.title}
+                    </Text>
+                  </Inline>
+
+                  {metaParts.length > 0 && (
+                    // Joined from parts so a missing piece takes its
+                    // separator with it — no dangling " – date".
+                    //
+                    // Truncated like the title above it. Left to wrap,
+                    // a long author-and-tag line runs to three lines on
+                    // a narrow window and drives the row's height,
+                    // which reads as the metrics squashing it.
+                    <Text
+                      className="relative z-10 truncate"
+                      size="sm"
+                      title={dateTooltip}
+                      tone="secondary"
+                    >
+                      {metaParts.join(' - ')}
+                    </Text>
+                  )}
+
+                  {emailSendingState.status === 'sending' ? (
+                    <EmailSendingStatusLine
+                      announce={false}
+                      className="text-sm"
+                      line={emailSendingState.line}
+                    />
+                  ) : (
+                    <Text
+                      className={statusTone(displayedPost, displayedIsFailed)}
+                      size="sm"
+                      weight={
+                        displayedIsFailed || post.status === 'draft' || post.status === 'scheduled'
+                          ? 'medium'
+                          : 'regular'
+                      }
+                    >
+                      {displayedStatusLabel}
+                      {post.status === 'scheduled' && post.published_at && (
+                        <span className="sm:hidden">
+                          {' · '}
+                          {formatPostTime(post.published_at, { timezone, compact: true })}
+                        </span>
+                      )}
+                      {/* Mounted only while hovered, fading in and out. A CSS
                                   opacity fade alone would keep it in the DOM, so a screen
                                   reader would read every row's full dispatch details
                                   aloud, always. */}
-                    {emailSendingState.status !== 'failed' && statusDetail && (
-                      <span className="max-sm:hidden">
-                        <FadingText show={isHovered}> {statusDetail}</FadingText>
-                      </span>
-                    )}
-                  </Text>
-                )}
-              </Stack>
-            </RowLink>
-          </RowPrimaryAction>
-          {presenceActive && presenceActive.length > 0 ? (
-            <PresenceAvatars
-              active={presenceActive}
-              // Under 360px the title has no room left to give.
-              className="relative z-10 max-[359px]:hidden"
-              resourceType={editorType}
-            />
-          ) : null}
-          <PostMetricsCells
-            className="relative z-10 py-4"
-            hideEmailMetrics={emailSendingState.status === 'sending'}
-            memberCounts={memberCounts}
-            paidMembersEnabled={paidMembersEnabled}
-            post={post}
-            resource={resource}
-            settings={metricsSettings}
-            visitorCounts={visitorCounts}
-          />
-          {/* Always visible so the action stays discoverable and remains
+                      {emailSendingState.status !== 'failed' && statusDetail && (
+                        <span className="max-sm:hidden">
+                          <FadingText show={isHovered}> {statusDetail}</FadingText>
+                        </span>
+                      )}
+                    </Text>
+                  )}
+                </Stack>
+              </RowLink>
+            </RowPrimaryAction>
+            {presence}
+            {metrics}
+            {/* Always visible so the action stays discoverable and remains
                     available on touch devices. */}
-          <Tooltip delayDuration={1000}>
-            <TooltipTrigger asChild>
-              <Button
-                // The 32px margin on top of the row's gap separates
-                // the action from the analytics figures beside it. It is an
-                // action rather than another figure, so it needs to read as
-                // separate from the run of metrics.
-                // Margin rather than a wider row gap, which would push the
-                // title away from the metrics too.
-                className={cn(
-                  'my-4 shrink-0',
-                  'relative z-10',
-                  'ms-8 max-sm:ms-0',
-                  // Below 1200px the metrics are hidden, so with avatars beside it the
-                  // action needs no extra separation and the title keeps the room.
-                  presenceActive && presenceActive.length > 0 && 'max-[1200px]:ms-2',
-                  'text-muted-foreground hover:bg-background hover:text-foreground',
-                  isHovered && 'bg-background',
-                  'max-sm:border-transparent max-sm:bg-transparent max-sm:shadow-none max-sm:hover:bg-transparent max-sm:hover:text-muted-foreground',
-                )}
-                size="icon"
-                variant={isHovered ? 'outline' : 'ghost'}
-                asChild
-              >
-                <RowLink
-                  aria-label={action.label}
-                  data-testid="post-list-item-action"
-                  offsite={action.offsite}
-                  to={action.to}
-                  data-ignore-select
+            <Tooltip delayDuration={1000}>
+              <TooltipTrigger asChild>
+                <Button
+                  // The 32px margin on top of the row's gap separates
+                  // the action from the analytics figures beside it. It is an
+                  // action rather than another figure, so it needs to read as
+                  // separate from the run of metrics.
+                  // Margin rather than a wider row gap, which would push the
+                  // title away from the metrics too.
+                  className={cn(
+                    'my-4 shrink-0',
+                    'relative z-10',
+                    'ms-8 max-sm:ms-0',
+                    // Below 1200px the metrics are hidden, so with avatars beside it the
+                    // action needs no extra separation and the title keeps the room.
+                    presenceActive && presenceActive.length > 0 && 'max-[1200px]:ms-2',
+                    'text-muted-foreground hover:bg-background hover:text-foreground',
+                    isHovered && 'bg-background',
+                    'max-sm:border-transparent max-sm:bg-transparent max-sm:shadow-none max-sm:hover:bg-transparent max-sm:hover:text-muted-foreground',
+                  )}
+                  size="icon"
+                  variant={isHovered ? 'outline' : 'ghost'}
+                  asChild
                 >
-                  <action.Icon />
-                </RowLink>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent variant="white">{action.label}</TooltipContent>
-          </Tooltip>
-        </Inline>
+                  <RowLink
+                    aria-label={action.label}
+                    data-testid="post-list-item-action"
+                    offsite={action.offsite}
+                    to={action.to}
+                    data-ignore-select
+                  >
+                    <action.Icon />
+                  </RowLink>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent variant="white">{action.label}</TooltipContent>
+            </Tooltip>
+          </Inline>
+        )}
       </li>
     );
 

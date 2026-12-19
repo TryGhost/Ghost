@@ -1,5 +1,8 @@
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { ListClock } from '@/shared/list-clock';
 import MembersListItem from './members-list-item';
 import {
+  INLINE_ROW_ESTIMATE,
   LoadMoreButton,
   useInfiniteVirtualScroll,
   useScrollRestoration,
@@ -20,24 +23,28 @@ import { getMemberTableLayout, getMemberTableLayoutStyles } from './member-table
 import type { MemberActiveColumn } from '@/members/member-query-params';
 import type { RefObject } from 'react';
 
+const DEFAULT_ROW_HEIGHT = 72;
+
 const SpacerRow = ({ height }: { height: number }) => (
   <tr aria-hidden="true" style={{ height }}>
     <td colSpan={999} />
   </tr>
 );
 
-const PlaceholderRow = forwardRef<HTMLTableRowElement>(function PlaceholderRow(props, ref) {
-  return (
-    <TableRow ref={ref} {...props} aria-hidden="true">
-      <TableCell className="h-[72px] px-4 py-3" colSpan={999}>
-        <div
-          className="h-full animate-pulse rounded-md bg-muted"
-          data-testid="loading-placeholder"
-        />
-      </TableCell>
-    </TableRow>
-  );
-});
+const PlaceholderRow = forwardRef<HTMLTableRowElement, { height: number | string }>(
+  function PlaceholderRow({ height, ...props }, ref) {
+    return (
+      <TableRow ref={ref} {...props} aria-hidden="true">
+        <TableCell className="px-4 py-3" colSpan={999} style={{ height }}>
+          <div
+            className="h-full animate-pulse rounded-md bg-muted"
+            data-testid="loading-placeholder"
+          />
+        </TableCell>
+      </TableRow>
+    );
+  },
+);
 
 interface MembersListProps {
   items: Member[];
@@ -68,6 +75,7 @@ function MembersList({
   pageHeaderRef,
   onRowClick,
 }: MembersListProps) {
+  const admin7Design = useFeatureFlag('admin7Design');
   const { largeTitles } = usePageChrome();
   const parentRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLTableSectionElement>(null);
@@ -209,7 +217,7 @@ function MembersList({
     isFetchingNextPage,
     fetchNextPage,
     parentRef,
-    estimateSize: () => 72, // Approximate row height
+    estimateSize: () => (admin7Design ? INLINE_ROW_ESTIMATE : DEFAULT_ROW_HEIGHT),
   });
 
   const navigate = useNavigate();
@@ -272,7 +280,7 @@ function MembersList({
 
       <div
         ref={horizontalScrollRef}
-        className="-mx-4 w-auto overflow-x-auto overflow-y-hidden px-4"
+        className="-mx-(--list-row-overhang) w-auto overflow-x-auto overflow-y-hidden px-(--list-row-overhang)"
       >
         <Table
           className="w-full border-collapse max-sm:table-fixed sm:max-lg:table-auto lg:max-[1440px]:table-auto min-[1440px]:w-[var(--members-table-width)] min-[1440px]:min-w-[var(--members-table-min-width)] min-[1440px]:table-fixed"
@@ -292,28 +300,37 @@ function MembersList({
           />
           <TableBody>
             <SpacerRow height={spaceBefore} />
-            {visibleItems.map(({ key, virtualItem, item, props }) => {
-              const shouldRenderPlaceholder = virtualItem.index > items.length - 1;
+            <ListClock enabled={admin7Design}>
+              {visibleItems.map(({ key, virtualItem, item, props }) => {
+                const shouldRenderPlaceholder = virtualItem.index > items.length - 1;
 
-              if (shouldRenderPlaceholder) {
-                return <PlaceholderRow key={key} {...props} />;
-              }
+                if (shouldRenderPlaceholder) {
+                  return (
+                    <PlaceholderRow
+                      key={key}
+                      {...props}
+                      height={admin7Design ? 'var(--list-table-row-height)' : DEFAULT_ROW_HEIGHT}
+                    />
+                  );
+                }
 
-              return (
-                <MembersListItem
-                  key={key}
-                  {...props}
-                  activeColumns={activeColumns}
-                  backPath={backPath}
-                  columnStyles={columnStyles}
-                  item={item}
-                  showEmailOpenRate={showEmailOpenRate}
-                  showPinnedEdge={showPinnedEdge}
-                  timezone={timezone}
-                  onClick={handleRowClick}
-                />
-              );
-            })}
+                return (
+                  <MembersListItem
+                    key={key}
+                    {...props}
+                    activeColumns={activeColumns}
+                    admin7Design={admin7Design}
+                    backPath={backPath}
+                    columnStyles={columnStyles}
+                    item={item}
+                    showEmailOpenRate={showEmailOpenRate}
+                    showPinnedEdge={showPinnedEdge}
+                    timezone={timezone}
+                    onClick={handleRowClick}
+                  />
+                );
+              })}
+            </ListClock>
             <SpacerRow height={spaceAfter} />
           </TableBody>
         </Table>

@@ -1,3 +1,4 @@
+import { ListClock } from '@/shared/list-clock';
 import { Box, Container, Stack, Text } from '@tryghost/shade/primitives';
 import { LoadingIndicator } from '@tryghost/shade/components';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
@@ -73,6 +74,7 @@ const CONFIRMABLE_ACTIONS: PostContextMenuKey[] = ['delete', 'unpublish', 'unsch
 const GiftLinkModal = lazy(() => import('@/posts/analytics/modals/gift-link-modal'));
 
 export function PostsListScreen({ resource }: { resource: PostResource }) {
+  const editorial = useFeatureFlag('admin7Design');
   const copy = getPostResourceCopy(resource);
   const listRef = useRef<HTMLDivElement>(null);
   const { params, filters, order, setFilters, setOrder, hasFilters, clearFilters } =
@@ -425,6 +427,9 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                   // its own separator.
                   className={cn(
                     'max-lg:border-t-0',
+                    // Measure the full list width before Shade adds padding to each row.
+                    editorial && '@container',
+                    editorial && hasFilters && 'pt-px',
                     !largeTitles && 'border-t border-border-default',
                     selection.modifierHeld && [
                       'cursor-default',
@@ -440,29 +445,32 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                   data-selection={selection.state.inverted ? 'inverted' : undefined}
                   data-testid="posts-list"
                 >
-                  {items.map((item) => (
-                    <PostListRow
-                      key={item.id}
-                      getMenuItems={getMenuItems}
-                      hasAdminAccess={isAdmin}
-                      isContributor={isContributor}
-                      isSelected={selection.isSelected(item.id)}
-                      memberCounts={memberCounts}
-                      menuEnabled={selection.enabled}
-                      menuOnAction={stableRunPostAction}
-                      menuOnOpenChange={selection.getContextMenuOpenHandler(item.id)}
-                      metricsSettings={metricsSettings}
-                      paidMembersEnabled={paidMembersEnabled}
-                      post={item}
-                      presenceActive={showPresence ? presenceForResource(item.id) : undefined}
-                      resource={resource}
-                      showGiftLink={menuGiftLinkPostId === item.id}
-                      timezone={timezone}
-                      visitorCounts={visitorCounts}
-                      onSelectClick={selection.onRowClick}
-                      onSelectMouseDown={selection.onRowMouseDown}
-                    />
-                  ))}
+                  <ListClock enabled={editorial}>
+                    {items.map((item) => (
+                      <PostListRow
+                        key={item.id}
+                        editorial={editorial}
+                        getMenuItems={getMenuItems}
+                        hasAdminAccess={isAdmin}
+                        isContributor={isContributor}
+                        isSelected={selection.isSelected(item.id)}
+                        memberCounts={memberCounts}
+                        menuEnabled={selection.enabled}
+                        menuOnAction={stableRunPostAction}
+                        menuOnOpenChange={selection.getContextMenuOpenHandler(item.id)}
+                        metricsSettings={metricsSettings}
+                        paidMembersEnabled={paidMembersEnabled}
+                        post={item}
+                        presenceActive={showPresence ? presenceForResource(item.id) : undefined}
+                        resource={resource}
+                        showGiftLink={menuGiftLinkPostId === item.id}
+                        timezone={timezone}
+                        visitorCounts={visitorCounts}
+                        onSelectClick={selection.onRowClick}
+                        onSelectMouseDown={selection.onRowMouseDown}
+                      />
+                    ))}
+                  </ListClock>
                 </ul>
                 {hasNextPage && (
                   <LoadMoreButton isLoading={isFetchingNextPage} onClick={fetchNextPage} />

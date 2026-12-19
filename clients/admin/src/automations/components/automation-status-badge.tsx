@@ -1,30 +1,43 @@
 import React from 'react';
-import type { Automation } from '@tryghost/admin-x-framework/api/automations';
+import { cn } from '@tryghost/shade/utils';
+import type { AutomationStatus } from '@tryghost/admin-x-framework/api/automations';
 
-const inactiveBadge = (label: string) => (
-  <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground uppercase">
-    {label}
-  </span>
-);
+const labels: Record<AutomationStatus, string> = {
+  active: 'Live',
+  inactive: 'Off',
+  archived: 'Archived',
+};
 
-const AutomationStatusBadge: React.FC<{ status: Automation['status'] }> = ({ status }) => {
-  switch (status) {
-    case 'active':
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-green/20 px-2 py-0.5 text-xs font-medium text-green uppercase">
-          <span className="size-1.5 rounded-full bg-green" />
-          Live
-        </span>
-      );
-    case 'inactive':
-      return inactiveBadge('Off');
-    case 'archived':
-      return inactiveBadge('Archived');
-    default: {
-      const invalidStatus: never = status;
-      throw new Error(`Unhandled status: ${String(invalidStatus)}`);
-    }
-  }
+const AutomationStatusBadge: React.FC<{ status: AutomationStatus; plain?: boolean }> = ({
+  status,
+  plain,
+}) => {
+  const live = status === 'active';
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center whitespace-nowrap',
+        plain
+          ? [
+              'gap-2 text-2xs font-medium tracking-[0.04em] uppercase',
+              live ? 'text-publish-accent' : 'text-muted-foreground',
+              status === 'inactive' && 'text-muted-foreground/85',
+            ]
+          : [
+              'gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium uppercase',
+              live ? 'bg-green/20 text-green' : 'bg-muted text-muted-foreground',
+            ],
+      )}
+    >
+      {(plain || live) && (
+        <span
+          aria-hidden="true"
+          className={plain ? 'size-2 bg-current' : 'size-1.5 rounded-full bg-green'}
+        />
+      )}
+      {labels[status]}
+    </span>
+  );
 };
 
 export default AutomationStatusBadge;

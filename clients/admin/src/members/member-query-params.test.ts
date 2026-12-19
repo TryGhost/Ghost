@@ -160,18 +160,33 @@ describe('a subscription column reads the resolved current_subscription', () => 
       current_subscription: activeMonthly,
       subscriptions: [activeMonthly, cancelledYearly],
     });
-    expect(columnFor('subscriptions.status').getValue(m, 'UTC')?.text).toBe('Active');
-    expect(columnFor('subscriptions.plan_interval').getValue(m, 'UTC')?.text).toBe('Monthly');
+    expect(columnFor('subscriptions.status').getValue(m)).toEqual({ text: 'Active' });
+    expect(columnFor('subscriptions.plan_interval').getValue(m)).toEqual({ text: 'Monthly' });
+  });
+
+  it('passes subscription timestamps to the list for publication-local formatting', () => {
+    const m = member({ current_subscription: activeMonthly });
+    expect(columnFor('subscriptions.start_date').getValue(m)).toEqual({
+      date: activeMonthly.start_date,
+    });
+    expect(columnFor('subscriptions.current_period_end').getValue(m)).toEqual({
+      date: activeMonthly.current_period_end,
+    });
+    expect(
+      columnFor('subscriptions.current_period_end').getValue(
+        member({ current_subscription: null }),
+      ),
+    ).toBeNull();
   });
 
   it('returns null when the member has no current subscription', () => {
     const m = member({ current_subscription: null, subscriptions: [cancelledYearly] });
-    expect(columnFor('subscriptions.status').getValue(m, 'UTC')).toBeNull();
+    expect(columnFor('subscriptions.status').getValue(m)).toBeNull();
   });
 
   it('returns null when the field is absent', () => {
     const m = member({ subscriptions: [cancelledYearly] });
-    expect(columnFor('subscriptions.status').getValue(m, 'UTC')).toBeNull();
+    expect(columnFor('subscriptions.status').getValue(m)).toBeNull();
   });
 });
 
@@ -234,7 +249,7 @@ describe('custom field columns', () => {
   it('reads a scalar value by key', () => {
     const m = member({ metafields: { custom: { job_title: 'Editor' } } });
 
-    expect(columnFor('metafields.custom.job_title', { customFields }).getValue(m, 'UTC')).toEqual({
+    expect(columnFor('metafields.custom.job_title', { customFields }).getValue(m)).toEqual({
       text: 'Editor',
     });
   });
@@ -253,16 +268,14 @@ describe('custom field columns', () => {
       },
     });
 
-    expect(
-      columnFor('metafields.custom.shipping_address', { customFields }).getValue(m, 'UTC'),
-    ).toEqual({ text: '1 Main St, Berlin, 10115, Germany' });
+    expect(columnFor('metafields.custom.shipping_address', { customFields }).getValue(m)).toEqual({
+      text: '1 Main St, Berlin, 10115, Germany',
+    });
   });
 
   it('returns null when the member has no value', () => {
     const m = member({ metafields: { custom: {} } });
 
-    expect(
-      columnFor('metafields.custom.job_title', { customFields }).getValue(m, 'UTC'),
-    ).toBeNull();
+    expect(columnFor('metafields.custom.job_title', { customFields }).getValue(m)).toBeNull();
   });
 });

@@ -74,7 +74,7 @@ export default function ActivityRow({
   const timestamp = event.timestamp ? moment(event.timestamp).local() : undefined;
 
   return (
-    <TableRow className="max-sm:grid max-sm:grid-cols-1 max-sm:gap-2 max-sm:py-4 max-sm:[&>td]:w-auto max-sm:[&>td]:max-w-none max-sm:[&>td]:min-w-0 max-sm:[&>td]:p-0 max-sm:[&>td]:before:[inset-inline:0]!">
+    <TableRow className="max-sm:grid max-sm:grid-cols-1 max-sm:gap-2 max-sm:shade-row-stacked max-sm:py-4 max-sm:[&>td]:w-auto max-sm:[&>td]:max-w-none max-sm:[&>td]:min-w-0 max-sm:[&>td]:p-0 max-sm:[&>td]:before:[inset-inline:0]!">
       {!hideMember && (
         <TableCell className="group/member w-1/3 max-w-72 min-w-40 py-4">
           {memberHref ? (

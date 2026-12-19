@@ -6,6 +6,7 @@ import {
   comment,
   currentRoute,
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakeComments,
   fakeMembers,
   fakePages,
@@ -842,28 +843,33 @@ describe('Comments analytics', () => {
     expect(sheet.row('Initials Reader').element().textContent).toContain('IR');
   });
 
-  it('lists the top 25 in a sheet from View all', async () => {
-    const commentsApi = fakeComments([comment()]);
-    fakeCommentsStats();
-    fakeFilterLookups();
-    await renderAdminApp('/comments');
+  it.each([false, true])(
+    'opens the full ranking and filters the list with admin7Design %s',
+    async (admin7Design) => {
+      const commentsApi = fakeComments([comment()]);
+      fakeCommentsStats();
+      fakeFilterLookups();
+      fakeAdminStats.memberCount();
+      fakeAdminStats.mrr();
+      await renderAdminApp('/comments', { labs: { admin7Design } });
 
-    await expect.element(commentsScreen.analyticsTopPosts()).toMatchTextContent('Popular post 5');
-    await expect
-      .element(commentsScreen.analyticsTopPosts().row('Popular post 6'))
-      .not.toBeInTheDocument();
+      await expect.element(commentsScreen.analyticsTopPosts()).toMatchTextContent('Popular post 5');
+      await expect
+        .element(commentsScreen.analyticsTopPosts().row('Popular post 6'))
+        .not.toBeInTheDocument();
 
-    await commentsScreen.analyticsTopPosts().viewAll().click();
+      await commentsScreen.analyticsTopPosts().viewAll().click();
 
-    await expect
-      .element(commentsScreen.analyticsTopPostsSheet().row('Popular post 7'))
-      .toBeVisible();
+      await expect
+        .element(commentsScreen.analyticsTopPostsSheet().row('Popular post 7'))
+        .toBeVisible();
 
-    await commentsScreen.analyticsTopPostsSheet().row('Popular post 7').click();
+      await commentsScreen.analyticsTopPostsSheet().row('Popular post 7').click();
 
-    await expect.element(commentsScreen.analyticsTopPostsSheet()).not.toBeInTheDocument();
-    await expect(commentsApi).toHaveSentFilter(/post_id:'?post6'?/);
-  });
+      await expect.element(commentsScreen.analyticsTopPostsSheet()).not.toBeInTheDocument();
+      await expect(commentsApi).toHaveSentFilter(/post_id:'?post6'?/);
+    },
+  );
 
   it('scrolls the rail with the page rather than on its own', async () => {
     fakeComments(
@@ -922,6 +928,8 @@ describe('Comments analytics', () => {
       )
       .toBe(0);
 
+    // A previous sheet can leave the list scrolled after focus returns to its trigger.
+    await scrollTo(0);
     // Start flush below the header and pin the bottom after scrolling down.
     expect(panel.getBoundingClientRect().top).toBeCloseTo(header.getBoundingClientRect().bottom, 0);
     const pinAt = rail.getBoundingClientRect().bottom - scrollportBottom();
