@@ -259,8 +259,8 @@ catalogs:
       specifier: 2.1.9
       version: 2.1.9
     '@hookform/resolvers':
-      specifier: 7.0.20
-      version: 7.0.20
+      specifier: 7.0.21
+      version: 7.0.21
     '@lexical/clipboard':
       specifier: 0.54.0
       version: 0.54.0
@@ -385,8 +385,8 @@ catalogs:
       specifier: 5.108.7
       version: 5.108.7
     '@tanstack/react-virtual':
-      specifier: 3.14.34
-      version: 3.14.34
+      specifier: 3.15.1
+      version: 3.15.1
     '@testing-library/dom':
       specifier: 10.4.2
       version: 10.4.2
@@ -655,8 +655,8 @@ catalogs:
       specifier: 16.3.2
       version: 16.3.2
     highlight.js:
-      specifier: 11.12.0
-      version: 11.12.0
+      specifier: 11.13.0
+      version: 11.13.0
     hono:
       specifier: 4.13.23
       version: 4.13.23
@@ -721,8 +721,8 @@ catalogs:
       specifier: 11.6.0
       version: 11.6.0
     lucide-react:
-      specifier: 1.91.0
-      version: 1.91.0
+      specifier: 1.93.0
+      version: 1.93.0
     luxon:
       specifier: 3.7.2
       version: 3.7.2
@@ -772,8 +772,8 @@ catalogs:
       specifier: 4.1.2
       version: 4.1.2
     rate-limiter-flexible:
-      specifier: 11.7.1
-      version: 11.7.1
+      specifier: 11.8.0
+      version: 11.8.0
     react:
       specifier: 18.3.1
       version: 18.3.1
@@ -833,13 +833,13 @@ catalogs:
       version: 0.3.2
     tldts:
       specifier: ^7.4.4
-      version: 7.6.8
+      version: 7.6.9
     tsx:
       specifier: 4.23.16
       version: 4.23.16
     tw-animate-css:
-      specifier: 1.4.0
-      version: 1.4.0
+      specifier: 1.5.0
+      version: 1.5.0
     type-fest:
       specifier: 5.10.0
       version: 5.10.0
@@ -1000,7 +1000,7 @@ importers:
     dependencies:
       '@hookform/resolvers':
         specifier: 'catalog:'
-        version: 7.0.20(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
+        version: 7.0.21(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
       '@radix-ui/react-form':
         specifier: 'catalog:'
         version: 0.1.11(@types/react-dom@18.3.7(@types/react@18.3.33))(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1145,7 +1145,7 @@ importers:
         version: 5.108.7(@types/react@18.3.33)(react@18.3.1)
       '@tanstack/react-virtual':
         specifier: 'catalog:'
-        version: 3.14.34(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 3.15.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tryghost/activitypub':
         specifier: workspace:*
         version: link:../activitypub
@@ -1229,7 +1229,7 @@ importers:
         version: 3.10.2
       lucide-react:
         specifier: 'catalog:'
-        version: 1.91.0(@types/react@18.3.33)(react@18.3.1)
+        version: 1.93.0(@types/react@18.3.33)(react@18.3.1)
       luxon:
         specifier: 'catalog:'
         version: 3.7.2
@@ -1787,7 +1787,7 @@ importers:
         version: 3.2.2(@types/react@18.3.33)(react@18.3.1)
       '@hookform/resolvers':
         specifier: 'catalog:'
-        version: 7.0.20(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
+        version: 7.0.21(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
       '@number-flow/react':
         specifier: 0.6.2
         version: 0.6.2(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1871,7 +1871,7 @@ importers:
         version: 1.6.20(@types/react@18.3.33)(react@18.3.1)
       lucide-react:
         specifier: 'catalog:'
-        version: 1.91.0(@types/react@18.3.33)(react@18.3.1)
+        version: 1.93.0(@types/react@18.3.33)(react@18.3.1)
       react-day-picker:
         specifier: 9.14.0
         version: 9.14.0(@types/react@18.3.33)(react@18.3.1)
@@ -1892,7 +1892,7 @@ importers:
         version: 3.7.3
       tw-animate-css:
         specifier: 'catalog:'
-        version: 1.4.0
+        version: 1.5.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
@@ -2245,7 +2245,7 @@ importers:
         version: 4.22.3(supports-color@10.2.2)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
       stripe:
         specifier: 8.222.0
         version: 8.222.0
@@ -2580,10 +2580,10 @@ importers:
         version: 1.7.30(@opentelemetry/api@1.10.0)
       bookshelf:
         specifier: 1.2.0
-        version: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2))
+        version: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2))
       bookshelf-relations:
         specifier: 4.0.0
-        version: 4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)))(supports-color@10.2.2)
+        version: 4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)))(supports-color@10.2.2)
       bson-objectid:
         specifier: 'catalog:'
         version: 2.0.4
@@ -2699,8 +2699,8 @@ importers:
         specifier: 0.7.3
         version: 0.7.3
       image-size:
-        specifier: 2.3.0
-        version: 2.3.0
+        specifier: 2.4.0
+        version: 2.4.0
       intl-messageformat:
         specifier: 5.4.3
         version: 5.4.3
@@ -2730,10 +2730,10 @@ importers:
         version: 11.1.1(patch_hash=9b56fcd925d7de8dd73a700a918dcb387ef39410581a11d9ac683b3eed9790d0)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
       knex-migrator:
         specifier: 'catalog:'
-        version: 6.5.1(@types/node@22.20.8)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 6.5.1(@types/node@22.20.8)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2))(supports-color@10.2.2)
       leaky-bucket:
         specifier: 4.1.4
         version: 4.1.4
@@ -2768,8 +2768,8 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       mysql2:
-        specifier: 3.26.7
-        version: 3.26.7(@types/node@22.20.8)
+        specifier: 3.27.0
+        version: 3.27.0(@types/node@22.20.8)
       nconf:
         specifier: 0.13.0
         version: 0.13.0
@@ -2799,7 +2799,7 @@ importers:
         version: 7.5.0(supports-color@10.2.2)
       rate-limiter-flexible:
         specifier: 'catalog:'
-        version: 11.7.1
+        version: 11.8.0
       rss:
         specifier: 1.2.2
         version: 1.2.2
@@ -2829,7 +2829,7 @@ importers:
         version: 5.51.4
       tldts:
         specifier: 'catalog:'
-        version: 7.6.8
+        version: 7.6.9
       type-fest:
         specifier: 'catalog:'
         version: 5.10.0
@@ -2869,7 +2869,7 @@ importers:
         version: 2.4.0(nock@14.0.17)
       '@types/bookshelf':
         specifier: 1.2.9
-        version: 1.2.9(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
+        version: 1.2.9(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
       '@types/common-tags':
         specifier: 1.8.4
         version: 1.8.4
@@ -3781,7 +3781,7 @@ importers:
         version: 17.15.0
       highlight.js:
         specifier: 'catalog:'
-        version: 11.12.0
+        version: 11.13.0
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@2.5.0)
@@ -4499,7 +4499,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -4821,10 +4821,10 @@ importers:
         version: 9.0.3
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
       knex-migrator:
         specifier: 'catalog:'
-        version: 6.5.1(@types/node@22.20.8)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 6.5.1(@types/node@22.20.8)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2))(supports-color@10.2.2)
       luxon:
         specifier: 'catalog:'
         version: 3.7.2
@@ -5868,8 +5868,8 @@ packages:
       react: ^16 || ^17 || ^18
       react-dom: ^16 || ^17 || ^18
 
-  '@hookform/resolvers@7.0.20':
-    resolution: {integrity: sha512-G2Kq9VE5prf/d+Djo3Y+bHboieQtGYXRM+hKveegG3y5ZaOi54zvFxoNl+qKlLM/ikjU9x+oTgg09s7ydURwCg==}
+  '@hookform/resolvers@7.0.21':
+    resolution: {integrity: sha512-QVKkPu7XL1a+OmTy6+83aDB2wKEO2/MZQtsleqImpQ396sGAPGg9TGnM2oz8H7FJhRdHIsMzpMAvZUAV+keWqg==}
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
       '@vinejs/vine': ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -8919,14 +8919,14 @@ packages:
       '@types/react':
         optional: true
 
-  '@tanstack/react-virtual@3.14.34':
-    resolution: {integrity: sha512-RxK8QJ84ZEiJvsH0Mcxkd2QvTDKkUpVxzlYj3cLm9pzjnkdKx79467YytZcNzA7hns6mjMuSHKsoMweQ0SNusA==}
+  '@tanstack/react-virtual@3.15.1':
+    resolution: {integrity: sha512-EzGf8iBPEi14FjK5tGACFtwc69HHxCWoBIJm1JckWvUWSer0+3rVHDfBf6KS6gQOhwOtvz+x3YJRaJ0oAaaoxA==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@tanstack/virtual-core@3.20.0':
-    resolution: {integrity: sha512-rCoZM0eKlBOwhpZu9Ai/RRyGV4E8z4IrPRYB4wikodOAm70Ty322FEILocX/ZFC8x4AwUBbD7nC4DSDO0gZ93A==}
+  '@tanstack/virtual-core@3.21.1':
+    resolution: {integrity: sha512-a8sbZw5RCeum96phlHMsVxbVscSdnP0lgqrWy17/L6U7j4Pgk9CSB0rSP0P6ouXsV37iqUWDM4aFFe0k5S+2ng==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -12118,9 +12118,9 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  highlight.js@11.12.0:
-    resolution: {integrity: sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==}
-    engines: {node: '>=12.0.0'}
+  highlight.js@11.13.0:
+    resolution: {integrity: sha512-eyn4tCkC3kKevzvqd8cCxa2q32BRvWj9unB3+4X+2O1JYYuet+bOcKi5eSmnj/T4efffovvinVoYZa0qO/PgQw==}
+    engines: {node: '>=20.0.0'}
 
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
@@ -12270,8 +12270,8 @@ packages:
     resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
 
-  image-size@2.3.0:
-    resolution: {integrity: sha512-OirTT5/ya5cES3zMK1MHMIZMI+ibRSbLLoggn6dKJxdGI257GjXjmTz2+a5DzCSXrItGJuJb9H4pWYVMtUQ5JQ==}
+  image-size@2.4.0:
+    resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -13081,8 +13081,8 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  lucide-react@1.91.0:
-    resolution: {integrity: sha512-v8ouIvdloBZ/EMVvyCNvQ9wipkMRlo0XKEotm8cQdquuZOwfhUdh8WFSdCJpejPrFGC6Pjv2PbFajRVH8oZ7Ug==}
+  lucide-react@1.93.0:
+    resolution: {integrity: sha512-/G3G0jHhAYLAvx693YoDupWHSZlheTIF66t25dnhxi8vfd2DrT6DcsuF1toZyst6iQLLGDp15Q6PKDb7tdwoyQ==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -13531,8 +13531,8 @@ packages:
     resolution: {integrity: sha512-BzQguy9W9NJgoVn2mRWzbFrFWWztGCcng2QI9+41frfk+Athwgx3qhqhvStz7ExeUUu7Kzw427sNzHpEZNINog==}
     engines: {node: '>=16.0.0'}
 
-  mysql2@3.26.7:
-    resolution: {integrity: sha512-zFbpbu0XKD7c4ayptRGAgz++ne7DoviZKnXebK5knmFEJejlBKSf8DZmJ/Kp+00oIqtMUOn3sHoCgSyTMthjsQ==}
+  mysql2@3.27.0:
+    resolution: {integrity: sha512-KpQtTHxL5zxnAgkxeTGxqD7IJozLIXleWLXw814ic07jY/+1N6r2CFjdvzdwGmN8hmKRbkFzWSPigEhpubliLw==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
@@ -14648,8 +14648,8 @@ packages:
     resolution: {integrity: sha512-Hrgsx+orqoygnmhFbKaHE6c296J+HTAQXoxEF6gNupROmmGJRoyzfG3ccAveqCBrwr/2yxQ5BVd/GTl5agOwSg==}
     engines: {node: '>= 0.6'}
 
-  rate-limiter-flexible@11.7.1:
-    resolution: {integrity: sha512-zp5+SxZD4ySSRsvwSslTlKzm1JWywbNxUc0pmMitJ8hwldf2Dasz64wU1juzhujLUNWODHLSnYzVVVSQBEVwTw==}
+  rate-limiter-flexible@11.8.0:
+    resolution: {integrity: sha512-QCPNS1I5ZauF0Aaupbk2N+3z1wekRX2E2azB5lW89cBd7H5I64ylTwBvJMudeyHeBG86xoQZJ5L3c5mRWbRarw==}
 
   raw-body@2.5.3:
     resolution: {integrity: sha512-s4VSOf6yN0rvbRZGxs8Om5CWj6seneMwK3oDb4lWDH0UPhWcxwOWw5+qk24bxq87szX1ydrwylIOp2uG1ojUpA==}
@@ -15660,11 +15660,11 @@ packages:
   tippy.js@6.3.7:
     resolution: {integrity: sha512-E1d3oP2emgJ9dRQZdf3Kkn0qJgI6ZLpyS5z6ZkY1DF3kaQaBsGZsndEpHwx+eC+tYM41HaSNvNtLx8tU57FzTQ==}
 
-  tldts-core@7.6.8:
-    resolution: {integrity: sha512-CChhaCa8RBvOIB7nSEntIWHyh9OBUr0ZrrBEDRhBf8BqCeXqzZcDQMEArtwdMRPrgWNXNMburI7RbkPnrcaKQg==}
+  tldts-core@7.6.9:
+    resolution: {integrity: sha512-Zg/E+Ea4gdr/IyTKRb6oZIR5e5DmtHZxwaYZTd1reO0zF68TgmFBbBlVmmewzmT+qpFZ9U9jKKR/eLlThcBhjQ==}
 
-  tldts@7.6.8:
-    resolution: {integrity: sha512-ThrKz/7EJkhuYCHG89H9uWdrC22NGdmCVe741AiKpOTqVak56tpcx5U6GZGVS91tpOeuyNkrmlbuV5PumPgNdg==}
+  tldts@7.6.9:
+    resolution: {integrity: sha512-+fZ1JHVP1v8QVngQV2sh6E3gajCG6xB3rw8gteAud/JzE7zQn8THIA44Dtgz5maH7sjXpc6MHa5d7Q3QWBlCiQ==}
     hasBin: true
 
   tmp@0.2.7:
@@ -15757,9 +15757,8 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  tw-animate-css@1.4.0:
-    resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
-    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
+  tw-animate-css@1.5.0:
+    resolution: {integrity: sha512-t3zACF31P7/cJrlEHJH+aDuUQi36PoSWOlzZ4Purw+omgPcLBFOxa50ZCnflMVvcHPNajI7C/UGE1u6e/cRzWA==}
 
   tweetnacl@0.14.5:
     resolution: {integrity: sha512-KXXFFdAbFXY4geFIwoyNK+f5Z1b7swfXABfL7HXCmoIWMKU3dmS26672A4EeQtDzLKy7SXmfBu51JolvEKwtGA==}
@@ -17555,12 +17554,12 @@ snapshots:
 
   '@headlessui/react@1.7.19(react-dom@17.0.2(react@17.0.2))(react@17.0.2)':
     dependencies:
-      '@tanstack/react-virtual': 3.14.34(react-dom@17.0.2(react@17.0.2))(react@17.0.2)
+      '@tanstack/react-virtual': 3.15.1(react-dom@17.0.2(react@17.0.2))(react@17.0.2)
       client-only: 0.0.1
       react: 17.0.2
       react-dom: 17.0.2(react@17.0.2)
 
-  '@hookform/resolvers@7.0.20(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))':
+  '@hookform/resolvers@7.0.21(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.93.0(@types/react@18.3.33)(react@18.3.1)
@@ -20171,19 +20170,19 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.33
 
-  '@tanstack/react-virtual@3.14.34(react-dom@17.0.2(react@17.0.2))(react@17.0.2)':
+  '@tanstack/react-virtual@3.15.1(react-dom@17.0.2(react@17.0.2))(react@17.0.2)':
     dependencies:
-      '@tanstack/virtual-core': 3.20.0
+      '@tanstack/virtual-core': 3.21.1
       react: 17.0.2
       react-dom: 17.0.2(react@17.0.2)
 
-  '@tanstack/react-virtual@3.14.34(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@tanstack/react-virtual@3.15.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
-      '@tanstack/virtual-core': 3.20.0
+      '@tanstack/virtual-core': 3.21.1
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@tanstack/virtual-core@3.20.0': {}
+  '@tanstack/virtual-core@3.21.1': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:
@@ -20696,12 +20695,12 @@ snapshots:
       '@types/connect': 3.4.38
       '@types/node': 22.20.8
 
-  '@types/bookshelf@1.2.9(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)':
+  '@types/bookshelf@1.2.9(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)':
     dependencies:
       '@types/bluebird': 3.5.42
       '@types/create-error': 0.3.33
       '@types/lodash': 4.17.28
-      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
     transitivePeerDependencies:
       - better-sqlite3
       - mariadb
@@ -21862,22 +21861,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  bookshelf-relations@4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)))(supports-color@10.2.2):
+  bookshelf-relations@4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)))(supports-color@10.2.2):
     dependencies:
       '@tryghost/debug': 2.3.23(supports-color@10.2.2)
       '@tryghost/errors': 3.4.8
       bluebird: 3.7.2
-      bookshelf: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2))
+      bookshelf: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2))
       lodash: 4.18.1
     transitivePeerDependencies:
       - supports-color
 
-  bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)):
+  bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)):
     dependencies:
       bluebird: 3.7.2
       create-error: 0.3.1
       inflection: 1.13.4
-      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
       lodash: 4.18.1
 
   boolbase@1.0.0: {}
@@ -24020,7 +24019,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  highlight.js@11.12.0: {}
+  highlight.js@11.13.0: {}
 
   hoist-non-react-statics@3.3.2:
     dependencies:
@@ -24181,7 +24180,7 @@ snapshots:
 
   ignore@7.0.17: {}
 
-  image-size@2.3.0: {}
+  image-size@2.4.0: {}
 
   immediate@3.0.6: {}
 
@@ -24632,15 +24631,15 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knex-migrator@6.5.1(@types/node@22.20.8)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2))(supports-color@10.2.2):
+  knex-migrator@6.5.1(@types/node@22.20.8)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       '@tryghost/database-info': 2.4.0
       '@tryghost/errors': 3.4.8
       '@tryghost/logging': 6.2.0(supports-color@10.2.2)
       commander: 15.1.0
       debug: 4.4.3(supports-color@10.2.2)
-      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2)
-      mysql2: 3.26.7(@types/node@22.20.8)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2)
+      mysql2: 3.27.0(@types/node@22.20.8)
       semver: 7.8.6
     optionalDependencies:
       better-sqlite3: 13.2.0
@@ -24648,7 +24647,7 @@ snapshots:
       - '@types/node'
       - supports-color
 
-  knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.7(@types/node@22.20.8))(supports-color@10.2.2):
+  knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.27.0(@types/node@22.20.8))(supports-color@10.2.2):
     dependencies:
       colorette: 2.0.19
       commander: 10.0.1
@@ -24666,7 +24665,7 @@ snapshots:
       tildify: 2.0.0
     optionalDependencies:
       better-sqlite3: 13.2.0
-      mysql2: 3.26.7(@types/node@22.20.8)
+      mysql2: 3.27.0(@types/node@22.20.8)
     transitivePeerDependencies:
       - supports-color
 
@@ -24914,7 +24913,7 @@ snapshots:
 
   lru.min@1.1.5: {}
 
-  lucide-react@1.91.0(@types/react@18.3.33)(react@18.3.1):
+  lucide-react@1.93.0(@types/react@18.3.33)(react@18.3.1):
     dependencies:
       react: 18.3.1
     optionalDependencies:
@@ -24968,7 +24967,7 @@ snapshots:
 
   markdown-it-image-lazy-loading@2.1.0:
     dependencies:
-      image-size: 2.3.0
+      image-size: 2.4.0
 
   markdown-it-lazy-headers@0.1.3: {}
 
@@ -25627,7 +25626,7 @@ snapshots:
 
   mylas@2.1.14: {}
 
-  mysql2@3.26.7(@types/node@22.20.8):
+  mysql2@3.27.0(@types/node@22.20.8):
     dependencies:
       '@types/node': 22.20.8
       aws-ssl-profiles: 1.1.2
@@ -26836,7 +26835,7 @@ snapshots:
 
   range-parser@1.2.1: {}
 
-  rate-limiter-flexible@11.7.1: {}
+  rate-limiter-flexible@11.8.0: {}
 
   raw-body@2.5.3:
     dependencies:
@@ -28155,11 +28154,11 @@ snapshots:
     dependencies:
       '@popperjs/core': 2.11.8
 
-  tldts-core@7.6.8: {}
+  tldts-core@7.6.9: {}
 
-  tldts@7.6.8:
+  tldts@7.6.9:
     dependencies:
-      tldts-core: 7.6.8
+      tldts-core: 7.6.9
 
   tmp@0.2.7: {}
 
@@ -28190,7 +28189,7 @@ snapshots:
 
   tough-cookie@6.1.1:
     dependencies:
-      tldts: 7.6.8
+      tldts: 7.6.9
 
   tr46@0.0.3: {}
 
@@ -28245,7 +28244,7 @@ snapshots:
     optionalDependencies:
       fsevents: 2.3.3
 
-  tw-animate-css@1.4.0: {}
+  tw-animate-css@1.5.0: {}
 
   tweetnacl@0.14.5: {}
 

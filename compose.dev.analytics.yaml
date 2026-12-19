@@ -5,7 +5,7 @@
 
 services:
   analytics:
-    image: ghost/traffic-analytics:1.0.601@sha256:4ceafb95455e8d88154162d7a20e8898c68764dc65d299a40c3be68678ec7ce0
+    image: ghost/traffic-analytics:1.0.613@sha256:f2d4024f46ad4b606e8b472e01fcc8a0d661c34b172c612d6c0246651148fbb1
     container_name: ghost-dev-analytics
     platform: linux/amd64
     command: ['node', '--enable-source-maps', 'dist/server.js']
