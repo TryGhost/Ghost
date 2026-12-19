@@ -1,4 +1,4 @@
-const moment = require('moment-timezone');
+const { DateTime } = require('luxon');
 const path = require('path');
 const dbBackup = require('../../data/db/backup');
 const exporter = require('../../data/exporter');
@@ -94,7 +94,10 @@ const controller = {
     permissions: true,
     async query(frame) {
       const siteTimezone = settingsCache.get('timezone');
-      const importTag = `#Import ${moment().tz(siteTimezone).format('YYYY-MM-DD HH:mm')}`;
+      const now = DateTime.now().setLocale('en-US');
+      const siteNow = now.setZone(siteTimezone);
+      // An unrecognised zone leaves the time in the default zone (UTC) rather than invalid
+      const importTag = `#Import ${(siteNow.isValid ? siteNow : now).toFormat('yyyy-MM-dd HH:mm')}`;
 
       let email;
       if (frame.user) {
