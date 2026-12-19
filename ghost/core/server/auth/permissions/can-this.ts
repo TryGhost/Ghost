@@ -127,6 +127,7 @@ class CanThisResultBuilder {
       invite: models.Invite,
       integration: models.Integration,
       comment: models.Comment,
+      tag: models.Tag,
     };
 
     // Iterate through the object types, i.e. ['post', 'tag', 'user']

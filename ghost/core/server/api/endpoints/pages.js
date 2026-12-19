@@ -6,8 +6,7 @@ const getPostServiceInstance = require('../../services/posts/posts-service-insta
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
 const { pages } = require('./utils/serializers/output/schemas/api-contracts/admin');
-// The fields of a write the permission check reads, for its role and scope rules
-const UNSAFE_ATTRS = ['status', 'authors', 'visibility', 'tiers', 'tags', 'type', 'published_at'];
+const { POST_WRITE_ATTRS: UNSAFE_ATTRS, postWriteAttrs } = require('./utils/post-write-attrs');
 const pagesOnly = narrow(f.eq('type', 'page'));
 const pageFilterTransforms = [
   pagesOnly,
@@ -122,7 +121,7 @@ const controller = {
     },
     permissions: {
       docName: 'posts',
-      unsafeAttrs: UNSAFE_ATTRS,
+      unsafeAttrsObject: postWriteAttrs('pages'),
     },
     async query(frame) {
       const model = await models.Post.add(frame.data.pages[0], frame.options);
@@ -166,7 +165,7 @@ const controller = {
     },
     permissions: {
       docName: 'posts',
-      unsafeAttrs: UNSAFE_ATTRS,
+      unsafeAttrsObject: postWriteAttrs('pages'),
     },
     async query(frame) {
       const model = await postsService.editPage(frame);

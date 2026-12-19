@@ -4,6 +4,9 @@ const models = require('../../models');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const { tags } = require('./utils/serializers/output/schemas/api-contracts/admin');
 
+// The fields of a tag write the permission check reads
+const UNSAFE_ATTRS = ['codeinjection_head', 'codeinjection_foot'];
+
 const messages = {
   tagNotFound: 'Tag not found.',
 };
@@ -72,7 +75,9 @@ const controller = {
         },
       },
     },
-    permissions: true,
+    permissions: {
+      unsafeAttrs: UNSAFE_ATTRS,
+    },
     query(frame) {
       return models.Tag.add(frame.data.tags[0], frame.options);
     },
@@ -93,7 +98,9 @@ const controller = {
         },
       },
     },
-    permissions: true,
+    permissions: {
+      unsafeAttrs: UNSAFE_ATTRS,
+    },
     async query(frame) {
       const model = await models.Tag.edit(frame.data.tags[0], frame.options);
       if (!model) {
