@@ -1,7 +1,7 @@
 import Portal from '../../components/ui/Portal';
 import React from 'react';
 import {$getSelection} from 'lexical';
-import {$getSelectionRangeRect} from '../../utils/$getSelectionRangeRect';
+import {$getSelectionBottom, $getSelectionRangeRect} from '../../utils/$getSelectionRangeRect';
 import {getScrollParent} from '../../utils/getScrollParent';
 import {setFloatingElemPosition} from '../../utils/setFloatingElemPosition';
 
@@ -29,21 +29,25 @@ export default function FloatingToolbar({
             }
 
             let rangeRect;
+            let targetBottom = null;
 
             if (targetElem) {
-                rangeRect = targetElem.getClientRects()[0];
+                const rects = targetElem.getClientRects();
+                rangeRect = rects[0];
+                targetBottom = rects.length ? rects[rects.length - 1].bottom : null;
             }
 
             if (!rangeRect) {
                 const selection = $getSelection();
                 rangeRect = $getSelectionRangeRect({editor, selection});
+                targetBottom = $getSelectionBottom({editor, selection});
             }
 
             if (!rangeRect) {
                 return;
             }
 
-            setFloatingElemPosition(rangeRect, toolbarElement, anchorElem, {controlOpacity});
+            setFloatingElemPosition(rangeRect, toolbarElement, anchorElem, {controlOpacity, targetBottom});
         });
     }, [anchorElem, controlOpacity, editor, targetElem, toolbarRef]);
 
@@ -60,13 +64,21 @@ export default function FloatingToolbar({
     React.useEffect(() => {
         const scrollElement = getScrollParent(anchorElem);
 
+        // the on-screen keyboard opening or closing, and iOS scrolling the page to keep
+        // the caret visible, change only the visual viewport, so window resize misses them
+        const visualViewport = window.visualViewport;
+
         window.addEventListener('resize', updateToolbarPosition);
+        visualViewport?.addEventListener('resize', updateToolbarPosition);
+        visualViewport?.addEventListener('scroll', updateToolbarPosition);
         if (scrollElement) {
             scrollElement.addEventListener('scroll', updateToolbarPosition);
         }
 
         return () => {
             window.removeEventListener('resize', updateToolbarPosition);
+            visualViewport?.removeEventListener('resize', updateToolbarPosition);
+            visualViewport?.removeEventListener('scroll', updateToolbarPosition);
             if (scrollElement) {
                 scrollElement.removeEventListener('scroll', updateToolbarPosition);
             }
