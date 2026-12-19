@@ -14,7 +14,7 @@ import {
 import { deferred } from '@/utils/deferred';
 import { importMembersScreen as imports } from './import-members.screen';
 
-const flags = { automations: true, automationsLeadMagnets: true };
+const flags = { automations: true };
 const button = (name: string) => imports.dialog().getByRole('button', { name, exact: true });
 const success = {
   meta: { stats: { imported: 1, invalid: [] }, import_label: { name: 'Import', slug: 'import' } },
@@ -108,26 +108,23 @@ describe('Import label automation confirmation', () => {
     expect(upload.requests).toHaveLength(1);
   });
 
-  it.each(['automations', 'automationsLeadMagnets'] as const)(
-    'imports matching CSV labels without checking automations when %s is off',
-    async (disabledFlag) => {
-      const { upload } = setup();
-      const lookup = fakeAdminEndpoint('GET', '/automations/', { automations: [] });
-      await renderAdminApp('/members/import', { labs: { ...flags, [disabledFlag]: false } });
-      await expect.element(imports.dropzone()).toBeVisible();
-      await imports
-        .fileInput()
-        .upload(
-          new File(['email,labels\nada@example.com,VIP\n'], 'members.csv', { type: 'text/csv' }),
-        );
-      await expect.element(imports.importButton(1)).toBeEnabled();
-      await imports.importButton(1).click();
-      await expect.element(imports.importCompleteText()).toBeVisible();
-      expect(upload.requests).toHaveLength(1);
-      expect(upload.lastRequest?.body).toMatchObject({ 'mapping[labels]': 'labels' });
-      expect(lookup.requests).toHaveLength(0);
-    },
-  );
+  it('imports matching CSV labels without checking automations when automations are off', async () => {
+    const { upload } = setup();
+    const lookup = fakeAdminEndpoint('GET', '/automations/', { automations: [] });
+    await renderAdminApp('/members/import', { labs: { automations: false } });
+    await expect.element(imports.dropzone()).toBeVisible();
+    await imports
+      .fileInput()
+      .upload(
+        new File(['email,labels\nada@example.com,VIP\n'], 'members.csv', { type: 'text/csv' }),
+      );
+    await expect.element(imports.importButton(1)).toBeEnabled();
+    await imports.importButton(1).click();
+    await expect.element(imports.importCompleteText()).toBeVisible();
+    expect(upload.requests).toHaveLength(1);
+    expect(upload.lastRequest?.body).toMatchObject({ 'mapping[labels]': 'labels' });
+    expect(lookup.requests).toHaveLength(0);
+  });
 
   it.each(['exclude', 'remap'] as const)(
     'does not warn for a CSV label column after %s',

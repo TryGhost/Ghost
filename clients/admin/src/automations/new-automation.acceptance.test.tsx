@@ -21,6 +21,7 @@ import { performanceBoot } from './run-list.test-utils';
 
 const labs = { automations: true };
 const button = (name: string) => page.getByRole('button', { name, exact: true });
+const pickFreeSignup = () => page.getByRole('button', { name: /^Free member signed up/ }).click();
 const addWait = async () => {
   await button('Add step').click();
   await page.getByTestId('step-picker').getByRole('button', { name: /^Wait/ }).click();
@@ -52,11 +53,9 @@ describe('New automation', () => {
     }));
     await renderAdminApp('/automations', { labs });
     await button('New automation').click();
+    await pickFreeSignup();
     await expect.element(nameField()).toHaveValue('New Automation (2)');
     await expect.element(button('Save')).toBeEnabled();
-    await expect
-      .element(page.getByText('Select a trigger', { exact: true }))
-      .not.toBeInTheDocument();
     await expect.element(button('Show automation sidebar')).toBeVisible();
     await expect.poll(unsavedChangesGuarded).toBe(true);
     await page.getByRole('link', { name: 'Back to automations' }).click();
@@ -95,6 +94,7 @@ describe('New automation', () => {
     fakeAutomations([]);
     const create = serveCreation();
     await renderAdminApp('/automations/new', { labs });
+    await pickFreeSignup();
 
     await expect.element(button('Save')).toBeEnabled();
     await expect.element(button('Publish')).toBeDisabled();
@@ -117,6 +117,7 @@ describe('New automation', () => {
       automations: [detail('created')],
     });
     await renderAdminApp('/automations/new', { labs });
+    await pickFreeSignup();
     await addWait();
     await act(async () => {
       await button('Save').click();
@@ -127,6 +128,7 @@ describe('New automation', () => {
 
     await page.getByRole('link', { name: 'Back to automations' }).click();
     await button('New automation').click();
+    await pickFreeSignup();
     await expect
       .element(page.getByRole('textbox', { name: 'Wait for', exact: true }))
       .not.toBeInTheDocument();
@@ -147,6 +149,7 @@ describe('New automation', () => {
       automations: [{ ...detail('other'), name: 'Other automation' }],
     });
     await renderAdminApp('/automations/new', { labs });
+    await pickFreeSignup();
     await addWait();
     await act(async () => {
       await button('Save').click();
@@ -241,6 +244,7 @@ describe('New automation', () => {
     fakeAutomations([]);
     const create = serveCreation();
     await renderAdminApp('/automations/new', { labs });
+    await pickFreeSignup();
     await addWait();
     await button('Publish').click();
     await page
@@ -274,6 +278,7 @@ describe('New automation', () => {
           },
     );
     await renderAdminApp('/automations/new', { labs });
+    await pickFreeSignup();
     await addWait();
     await button('Save').click();
     await expect.element(button('Retry')).toBeVisible();
@@ -297,6 +302,7 @@ describe('New automation', () => {
       { posts: [] },
     );
     await renderAdminApp('/automations/new', { labs });
+    await pickFreeSignup();
     await button('Add step').click();
     await page
       .getByTestId('step-picker')
@@ -396,8 +402,8 @@ describe('New automation', () => {
     fakeAutomations([]);
     const stats = fakeAdminEndpoint('GET', /\/automations\/[^/]*\/performance-stats\//, {});
     const runs = fakeAdminEndpoint('GET', /\/automations\/[^/]*\/runs\//, {});
-    // Without Stripe there's no trigger to pick: the draft starts as a free one.
     await renderAdminApp('/automations/new', { labs, boot: performanceBoot });
+    await pickFreeSignup();
     await button('Show automation sidebar').click();
     await expect
       .element(page.getByRole('tab', { name: 'Settings' }))
@@ -440,7 +446,7 @@ describe('New automation', () => {
       fakeAdminEndpoint('GET', /\/tiers\/\?/, { tiers: [] });
       const create = serveCreation();
       await renderAdminApp('/automations/new', {
-        labs: { ...labs, automationsLeadMagnets: false },
+        labs,
         boot: {
           browseSettings: {
             response: settingsResponse({
@@ -452,7 +458,7 @@ describe('New automation', () => {
       await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
       await expect
         .element(page.getByRole('button').getByText('Label added', { exact: true }))
-        .not.toBeInTheDocument();
+        .toBeVisible();
       await expect.element(button('Hide automation sidebar')).not.toBeInTheDocument();
       await page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
       if (rule.trigger_type === 'paid_subscription_started') {
@@ -488,11 +494,9 @@ describe('New automation', () => {
     });
   }
 
-  it('shows trigger chooser when lead magnets is enabled, even if Stripe is not', async () => {
+  it('offers free and label triggers without Stripe', async () => {
     fakeAutomations([]);
-    await renderAdminApp('/automations/new', {
-      labs: { ...labs, automationsLeadMagnets: true },
-    });
+    await renderAdminApp('/automations/new', { labs });
 
     await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
     await expect
@@ -511,16 +515,14 @@ describe('New automation', () => {
 
   it('shows the segment entered trigger only when automationsSegments is enabled', async () => {
     fakeAutomations([]);
-    await renderAdminApp('/automations/new', {
-      labs: { ...labs, automationsLeadMagnets: true },
-    });
+    await renderAdminApp('/automations/new', { labs });
     await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
     await expect
       .element(page.getByRole('button').getByText('Member entered segment', { exact: true }))
       .not.toBeInTheDocument();
   });
 
-  it('shows trigger chooser when automationsSegments is enabled, even if Stripe is not', async () => {
+  it('offers the segment trigger when its flag is enabled', async () => {
     fakeAutomations([]);
     await renderAdminApp('/automations/new', {
       labs: { ...labs, automationsSegments: true },
@@ -532,7 +534,7 @@ describe('New automation', () => {
       .toBeVisible();
     await expect
       .element(page.getByRole('button').getByText('Label added', { exact: true }))
-      .not.toBeInTheDocument();
+      .toBeVisible();
   });
 
   for (const action of ['Save', 'Publish'] as const) {
@@ -634,7 +636,7 @@ describe('New automation', () => {
     const spring = buildLabel({ name: 'Spring ebook' });
     const labels = fakeAdminEndpoint('GET', /^\/labels\/\?/, { labels: [spring] });
 
-    await renderAdminApp('/automations/new', { labs: { ...labs, automationsLeadMagnets: true } });
+    await renderAdminApp('/automations/new', { labs });
     await page.getByRole('button').getByText('Label added', { exact: true }).click();
     const picker = page.getByRole('combobox', {
       name: 'Triggered when this label is added to a member:',
@@ -670,7 +672,7 @@ describe('New automation', () => {
     const spring = buildLabel({ name: 'Spring ebook' });
     fakeAdminEndpoint('GET', /^\/labels\/\?/, { labels: [spring] });
 
-    await renderAdminApp('/automations/new', { labs: { ...labs, automationsLeadMagnets: true } });
+    await renderAdminApp('/automations/new', { labs });
     await page.getByRole('button').getByText('Label added', { exact: true }).click();
     const picker = page.getByRole('combobox', {
       name: 'Triggered when this label is added to a member:',
@@ -702,7 +704,7 @@ describe('New automation', () => {
       fakeAdminEndpoint('GET', /^\/labels\/\?/, { labels: [spring] });
       fakeAdminEndpoint('GET', `/labels/${spring.id}/`, { labels: [spring] });
 
-      await renderAdminApp('/automations/new', { labs: { ...labs, automationsLeadMagnets: true } });
+      await renderAdminApp('/automations/new', { labs });
       await page.getByRole('button').getByText('Label added', { exact: true }).click();
       await expect
         .element(page.getByRole('heading', { name: 'Label added', exact: true }))
@@ -788,7 +790,7 @@ describe('New automation', () => {
     );
     fakeAdminEndpoint('GET', `/labels/${spring.id}/`, { labels: [spring] });
 
-    await renderAdminApp('/automations/new', { labs: { ...labs, automationsLeadMagnets: true } });
+    await renderAdminApp('/automations/new', { labs });
     await page.getByRole('button').getByText('Label added', { exact: true }).click();
     await page
       .getByRole('combobox', { name: 'Triggered when this label is added to a member:' })
@@ -816,7 +818,7 @@ describe('New automation', () => {
     const createLabel = fakeAdminEndpoint('POST', '/labels/', { labels: [spring] });
     fakeAdminEndpoint('GET', `/labels/${spring.id}/`, { labels: [spring] });
 
-    await renderAdminApp('/automations/new', { labs: { ...labs, automationsLeadMagnets: true } });
+    await renderAdminApp('/automations/new', { labs });
     await page.getByRole('button').getByText('Label added', { exact: true }).click();
     const picker = page.getByRole('combobox', {
       name: 'Triggered when this label is added to a member:',
@@ -842,7 +844,7 @@ describe('New automation', () => {
     );
     fakeAdminEndpoint('GET', `/labels/${fall.id}/`, { labels: [fall] });
 
-    await renderAdminApp('/automations/new', { labs: { ...labs, automationsLeadMagnets: true } });
+    await renderAdminApp('/automations/new', { labs });
     await page.getByRole('button').getByText('Label added', { exact: true }).click();
     const picker = page.getByRole('combobox', {
       name: 'Triggered when this label is added to a member:',
