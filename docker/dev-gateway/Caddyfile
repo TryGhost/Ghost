@@ -10,6 +10,23 @@
 	}
 }
 
+# Koenig's embed renderer, which Admin previews site pages through, on an origin of
+# its own, as `security.embedPreviewUrl` says. This hostname serves nothing else.
+http://embed.localhost {
+	@renderer path_regexp ^/v[0-9]+\.html$
+	handle @renderer {
+		# The hosted renderer's headers, from .github/embed-renderer/_headers
+		header Content-Security-Policy "frame-ancestors https: http://localhost:* http://*.localhost:* http://127.0.0.1:*"
+		header Referrer-Policy strict-origin-when-cross-origin
+		header X-Content-Type-Options nosniff
+		root * /srv/embed-renderer
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}
+
 :80 {
 	# Compact log format for development
 	log {
