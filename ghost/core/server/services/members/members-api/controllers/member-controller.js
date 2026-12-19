@@ -19,7 +19,7 @@ module.exports = class MemberController {
    * @param {any} deps.sendEmailWithMagicLink
    * @param {any} deps.settingsCache
    * @param {Pick<import('../../account-service').MemberAccountService, 'planAnswers' | 'saveAnswers'>} deps.account
-   * @param {Pick<import('../../tracking').MembersTracking, 'tierChange'>} deps.tracking
+   * @param {Pick<import('../../tracking').MembersTracking, 'tierChange' | 'subscriptionCancellation' | 'emailChangeStart'>} deps.tracking
    */
   constructor({
     memberRepository,
@@ -46,59 +46,66 @@ module.exports = class MemberController {
   }
 
   async updateEmailAddress(req, res) {
-    const identity = req.body.identity;
-    // Sending trims emails, so the member must not be saved with a padded one.
-    const email = typeof req.body.email === 'string' ? req.body.email.trim() : req.body.email;
-    const options = {
-      forceEmailType: true,
-    };
+    return this._tracking.emailChangeStart(async (attempt) => {
+      const identity = req.body.identity;
+      // Sending trims emails, so the member must not be saved with a padded one.
+      const email = typeof req.body.email === 'string' ? req.body.email.trim() : req.body.email;
+      const options = {
+        forceEmailType: true,
+      };
 
-    if (!identity) {
-      res.writeHead(403);
-      return res.end('No Permission.');
-    }
+      if (!identity) {
+        attempt.refused('identity_missing');
+        res.writeHead(403);
+        return res.end('No Permission.');
+      }
 
-    const blockedEmailDomains = this._settingsCache.get('all_blocked_email_domains');
-    const emailDomain = email.split('@')[1]?.toLowerCase();
-    if (emailDomain && blockedEmailDomains.includes(emailDomain)) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.blockedEmailDomain),
-      });
-    }
+      const blockedEmailDomains = this._settingsCache.get('all_blocked_email_domains');
+      const emailDomain = email.split('@')[1]?.toLowerCase();
+      if (emailDomain && blockedEmailDomains.includes(emailDomain)) {
+        attempt.refused('email_domain_blocked');
+        throw new errors.BadRequestError({
+          message: tpl(messages.blockedEmailDomain),
+        });
+      }
 
-    const tokenData = {};
-    let memberId;
-    try {
-      const member = await this._memberRepository.getByToken(identity);
-      tokenData.oldEmail = member.get('email');
-      memberId = member.id;
-    } catch (err) {
-      res.writeHead(401);
-      return res.end('Unauthorized.');
-    }
+      const tokenData = {};
+      let memberId;
+      try {
+        const member = await this._memberRepository.getByToken(identity);
+        tokenData.oldEmail = member.get('email');
+        memberId = member.id;
+      } catch (err) {
+        attempt.refused('identity_invalid');
+        res.writeHead(401);
+        return res.end('Unauthorized.');
+      }
 
-    // An address the database treats as equal to another member's (same letters ignoring case,
-    // accents or `ß`) can't be stored for this member, so no confirmation link is sent for it.
-    // The response is the same as when the link is sent, so it doesn't reveal other members.
-    const existing = await this._memberRepository.get({ email });
-    if (existing && existing.id !== memberId) {
-      res.writeHead(201);
-      return res.end('Created.');
-    }
+      // An address the database treats as equal to another member's (same letters ignoring case,
+      // accents or `ß`) can't be stored for this member, so no confirmation link is sent for it.
+      // The response is the same as when the link is sent, so it doesn't reveal other members.
+      const existing = await this._memberRepository.get({ email });
+      if (existing && existing.id !== memberId) {
+        attempt.refused('email_taken');
+        res.writeHead(201);
+        return res.end('Created.');
+      }
 
-    try {
-      await this._sendEmailWithMagicLink({
-        email,
-        tokenData,
-        requestedType: 'updateEmail',
-        options,
-      });
-      res.writeHead(201);
-      return res.end('Created.');
-    } catch (err) {
-      res.writeHead(500);
-      return res.end('Internal Server Error.');
-    }
+      try {
+        await this._sendEmailWithMagicLink({
+          email,
+          tokenData,
+          requestedType: 'updateEmail',
+          options,
+        });
+        res.writeHead(201);
+        return res.end('Created.');
+      } catch (err) {
+        attempt.failed(err);
+        res.writeHead(500);
+        return res.end('Internal Server Error.');
+      }
+    });
   }
 
   async updateSubscription(req, res) {
@@ -216,40 +223,50 @@ module.exports = class MemberController {
           answers,
         });
       } else if (cancelAtPeriodEnd !== undefined) {
-        await this._memberRepository.updateSubscription({
-          email,
-          subscription: {
-            subscription_id: subscriptionId,
-            cancel_at_period_end: cancelAtPeriodEnd,
-            cancellationReason,
-          },
-        });
+        await this._tracking.subscriptionCancellation(
+          { cancelling: Boolean(cancelAtPeriodEnd), smart: false },
+          () =>
+            this._memberRepository.updateSubscription({
+              email,
+              subscription: {
+                subscription_id: subscriptionId,
+                cancel_at_period_end: cancelAtPeriodEnd,
+                cancellationReason,
+              },
+            }),
+        );
       } else if (smartCancel) {
-        const currentSubscription = await this._memberRepository.getSubscription({
-          email,
-          subscription: {
-            subscription_id: subscriptionId,
-          },
-        });
+        await this._tracking.subscriptionCancellation(
+          { cancelling: true, smart: true },
+          async (attempt) => {
+            const currentSubscription = await this._memberRepository.getSubscription({
+              email,
+              subscription: {
+                subscription_id: subscriptionId,
+              },
+            });
 
-        if (['past_due', 'unpaid'].includes(currentSubscription.status)) {
-          await this._memberRepository.cancelSubscription({
-            email,
-            subscription: {
-              subscription_id: subscriptionId,
-              cancellationReason,
-            },
-          });
-        } else {
-          await this._memberRepository.updateSubscription({
-            email,
-            subscription: {
-              subscription_id: subscriptionId,
-              cancel_at_period_end: true,
-              cancellationReason,
-            },
-          });
-        }
+            if (['past_due', 'unpaid'].includes(currentSubscription.status)) {
+              attempt.immediately();
+              await this._memberRepository.cancelSubscription({
+                email,
+                subscription: {
+                  subscription_id: subscriptionId,
+                  cancellationReason,
+                },
+              });
+            } else {
+              await this._memberRepository.updateSubscription({
+                email,
+                subscription: {
+                  subscription_id: subscriptionId,
+                  cancel_at_period_end: true,
+                  cancellationReason,
+                },
+              });
+            }
+          },
+        );
       }
 
       // A change of plan waiting on its payment, such as one the member's bank asks them to

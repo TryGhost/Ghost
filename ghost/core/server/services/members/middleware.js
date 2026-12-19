@@ -425,39 +425,42 @@ const getMemberNewsletters = async function getMemberNewsletters(req, res) {
 
 const updateMemberNewsletters = async function updateMemberNewsletters(req, res) {
   try {
-    const memberData = req.member; // validation assumed
-    if (!memberData) {
-      res.writeHead(404);
-      return res.end('Email address not found.');
-    }
+    await membersService.api.tracking.newslettersUpdate(async (attempt) => {
+      const memberData = req.member; // validation assumed
+      if (!memberData) {
+        attempt.refused('member_not_found');
+        res.writeHead(404);
+        return res.end('Email address not found.');
+      }
 
-    const data = _.pick(
-      req.body,
-      'newsletters',
-      'enable_comment_notifications',
-      'enable_updates_and_announcements',
-    );
-    const options = {
-      id: memberData.id,
-      withRelated: ['newsletters'],
-    };
+      const data = _.pick(
+        req.body,
+        'newsletters',
+        'enable_comment_notifications',
+        'enable_updates_and_announcements',
+      );
+      const options = {
+        id: memberData.id,
+        withRelated: ['newsletters'],
+      };
 
-    const updatedMember = await membersService.api.members.update(data, options);
-    const updatedMemberData = _.pick(updatedMember.toJSON(), [
-      'uuid',
-      'email',
-      'name',
-      'newsletters',
-      'enable_comment_notifications',
-      'enable_updates_and_announcements',
-      'status',
-    ]);
+      const updatedMember = await membersService.api.members.update(data, options);
+      const updatedMemberData = _.pick(updatedMember.toJSON(), [
+        'uuid',
+        'email',
+        'name',
+        'newsletters',
+        'enable_comment_notifications',
+        'enable_updates_and_announcements',
+        'status',
+      ]);
 
-    if (updatedMemberData.newsletters) {
-      updatedMemberData.newsletters = formatNewsletterResponse(updatedMemberData.newsletters);
-    }
+      if (updatedMemberData.newsletters) {
+        updatedMemberData.newsletters = formatNewsletterResponse(updatedMemberData.newsletters);
+      }
 
-    res.json(updatedMemberData);
+      res.json(updatedMemberData);
+    });
   } catch (err) {
     res.writeHead(400);
     res.end('Failed to update newsletters');
