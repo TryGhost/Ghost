@@ -397,6 +397,47 @@ export async function dragMouse(
     }
 }
 
+const touchSessions = new WeakMap();
+
+async function getTouchSession(page) {
+    let session = touchSessions.get(page);
+    if (!session) {
+        session = await page.context().newCDPSession(page);
+        touchSessions.set(page, session);
+    }
+    return session;
+}
+
+// Playwright's touchscreen only taps, so drive a real touch sequence through
+// Chromium's input pipeline. The page needs a context created with hasTouch.
+// `hold` keeps the finger still before moving, as a long-press does.
+export async function dragTouch(page, from, to, {hold = 0, steps = 10, release = true} = {}) {
+    const session = await getTouchSession(page);
+    const point = ({x, y}) => ({x: Math.round(x), y: Math.round(y)});
+
+    await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point(from)]});
+
+    if (hold > 0) {
+        await page.waitForTimeout(hold);
+    }
+
+    for (let i = 1; i <= steps; i++) {
+        const x = from.x + ((to.x - from.x) * i / steps);
+        const y = from.y + ((to.y - from.y) * i / steps);
+        await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [point({x, y})]});
+        await page.waitForTimeout(16);
+    }
+
+    if (release) {
+        await endTouch(page);
+    }
+}
+
+export async function endTouch(page) {
+    const session = await getTouchSession(page);
+    await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+}
+
 export function isMac() {
     // issue https://github.com/microsoft/playwright/issues/12168
     return process.platform === 'darwin';
