@@ -686,7 +686,7 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1110,7 +1110,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1140,7 +1140,7 @@ jobs:
           FORCE_COLOR: 0
           NX_SKIP_LOG_GROUPING: true
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1262,7 +1262,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1388,7 +1388,7 @@ jobs:
           name: acceptance-coverage-${{ matrix.suite }}
           path: ghost/coverage-${{ matrix.suite }}/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1542,7 +1542,7 @@ jobs:
             exit 1
           fi
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1691,7 +1691,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1839,7 +1839,7 @@ jobs:
               --shard="${shard}/4" >> "$GITHUB_STEP_SUMMARY"
           done
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1933,7 +1933,7 @@ jobs:
         run: |
           [ -f ~/.ghost/logs/*.log ] && cat ~/.ghost/logs/*.log
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1961,7 +1961,7 @@ jobs:
       - name: Check Stripe fixtures
         run: pnpm nx run @tryghost/e2e:test:fixtures
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2035,7 +2035,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2175,7 +2175,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
+      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
