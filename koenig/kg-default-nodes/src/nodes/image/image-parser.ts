@@ -17,6 +17,18 @@ export function parseImageNode(ImageNode: new (data: Record<string, unknown>) =>
             },
             priority: 1 as const
         }),
+        a: (nodeElem: HTMLElement) => {
+            if (nodeElem.children.length !== 1 || nodeElem.children[0].tagName !== 'IMG' || nodeElem.textContent?.trim()) {
+                return null;
+            }
+
+            // Skip the inline link so the image can be lifted out of its paragraph.
+            // The img converter already reads href from the parent anchor.
+            return {
+                conversion: () => null,
+                priority: 2 as const
+            };
+        },
         figure: (nodeElem: HTMLElement) => {
             const img = nodeElem.querySelector('img');
             if (img) {
