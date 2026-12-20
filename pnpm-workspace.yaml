@@ -91,11 +91,11 @@ catalog:
   '@sentry/bundler-plugin-core': 5.3.0
   '@sentry/react': 7.120.4
   '@sentry/vite-plugin': 5.4.1
-  '@storybook/addon-docs': 10.6.10
-  '@storybook/addon-links': 10.6.10
-  '@storybook/preact-vite': 10.6.10
-  '@storybook/react': 10.6.10
-  '@storybook/react-vite': 10.6.10
+  '@storybook/addon-docs': 10.6.11
+  '@storybook/addon-links': 10.6.11
+  '@storybook/preact-vite': 10.6.11
+  '@storybook/react': 10.6.11
+  '@storybook/react-vite': 10.6.11
   '@tailwindcss/postcss': 4.3.5
   '@tailwindcss/vite': 4.3.5
   '@tanstack/react-query': 5.108.7
@@ -170,7 +170,7 @@ catalog:
   eslint-plugin-react: 7.37.5
   eslint-plugin-react-hooks: 7.1.1
   eslint-plugin-react-refresh: 0.5.8
-  eslint-plugin-storybook: 10.6.10
+  eslint-plugin-storybook: 10.6.11
   eslint-plugin-tailwindcss: 4.4.0
   express: 4.22.3
   fast-check: 4.11.1
@@ -225,7 +225,7 @@ catalog:
   sirv: 3.0.2
   snakecase-keys: 9.0.2
   sonner: 2.0.8
-  storybook: 10.6.10
+  storybook: 10.6.11
   stylelint: 18.2.0
   supertest: 7.3.2
   tailwindcss: 4.3.5
