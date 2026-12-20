@@ -667,8 +667,8 @@ catalogs:
       specifier: 6.55.0
       version: 6.55.0
     libphonenumber-js:
-      specifier: 1.13.18
-      version: 1.13.18
+      specifier: 1.13.19
+      version: 1.13.19
     lint-staged:
       specifier: 17.7.0
       version: 17.7.0
@@ -2103,7 +2103,7 @@ importers:
     dependencies:
       libphonenumber-js:
         specifier: 'catalog:'
-        version: 1.13.18
+        version: 1.13.19
       zod:
         specifier: 'catalog:'
         version: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
@@ -12694,8 +12694,8 @@ packages:
     resolution: {integrity: sha512-jX25Uc3WYfIG3w3FJAMOIsW+H1mbnjcTA9S0E+a272o4WKQNgUBXMhWpPFijvwzHU2D0nKVuNx0zJY4qYk0dwg==}
     engines: {node: '>=8.0.0'}
 
-  libphonenumber-js@1.13.18:
-    resolution: {integrity: sha512-2Llz3WJHYERXg0S23G9oSK2FX2eVDwjJlNiCaujI7CPedP44tFfChBv6f63hzuHQJnkIXoMOxQZ0M+XmEKjc3Q==}
+  libphonenumber-js@1.13.19:
+    resolution: {integrity: sha512-8M4x3urCocM+QsOy5jX4GQkWFBMCBQEw9GUO8ydnWmeiZhRV9cRLFAnDR/dkwEnlJWNGfe8sBL2/xaAiOf4yNw==}
 
   lie@3.1.1:
     resolution: {integrity: sha512-RiNhHysUjhrDQntfYSfY4MU24coXXdEOgw9WGcKHNeEwffDYbF//u87M1EWaMGzuFoSbqW0C9C6lEEhDOAswfw==}
@@ -24455,7 +24455,7 @@ snapshots:
 
   libheif-js@1.23.7: {}
 
-  libphonenumber-js@1.13.18: {}
+  libphonenumber-js@1.13.19: {}
 
   lie@3.1.1:
     dependencies:
