@@ -42,7 +42,7 @@ const WebKPIs: React.FC<WebKPIsProps> = ({ data, range, isLoading }) => {
       sanitizeChartData<KpiDataItem>(
         data,
         range,
-        currentMetric.dataKey as keyof KpiDataItem,
+        currentMetric.dataKey,
         'sum',
       )?.map((item: KpiDataItem) => {
         const value = Number(item[currentMetric.dataKey]);

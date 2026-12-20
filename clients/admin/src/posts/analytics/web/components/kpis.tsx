@@ -35,7 +35,7 @@ const Kpis: React.FC<KpisProps> = ({ data, range }) => {
   const chartData = sanitizeChartData<KpiDataItem>(
     (data as KpiDataItem[]) || [],
     range,
-    currentMetric.dataKey as keyof KpiDataItem,
+    currentMetric.dataKey,
     'sum',
   )?.map((item: KpiDataItem) => {
     const value = Number(item[currentMetric.dataKey]);

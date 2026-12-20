@@ -140,7 +140,7 @@ const Overview: React.FC = () => {
   const processedChartData = sanitizeChartData<KpiDataItem>(
     (chartData as KpiDataItem[]) || [],
     chartRange,
-    currentMetric.dataKey as keyof KpiDataItem,
+    currentMetric.dataKey,
     'sum',
   )?.map((item: KpiDataItem) => {
     const value = Number(item[currentMetric.dataKey]);
