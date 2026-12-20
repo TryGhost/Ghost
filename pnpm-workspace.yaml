@@ -242,7 +242,7 @@ catalog:
   # binary has no name clash with the shim's `tsc6`). Collapse back to a single
   # `typescript: <7.x>` entry once typescript-eslint supports the TS7.1 API.
   typescript: 'npm:@typescript/typescript6@6.0.2'
-  '@typescript/native': 'npm:typescript@7.0.2'
+  '@typescript/native': 'npm:typescript@7.1.2'
   typescript-eslint: 8.76.0
   undici: 8.14.1
   validator: 13.15.35
