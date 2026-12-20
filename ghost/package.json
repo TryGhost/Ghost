@@ -280,7 +280,7 @@
     "eslint-plugin-ghost": "catalog:",
     "fast-check": "catalog:",
     "globals": "17.15.0",
-    "html-validate": "11.28.0",
+    "html-validate": "11.29.0",
     "nock": "catalog:",
     "nodemon": "3.1.14",
     "postcss": "catalog:",
