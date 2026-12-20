@@ -39,20 +39,17 @@ const WebKPIs: React.FC<WebKPIsProps> = ({ data, range, isLoading }) => {
     }
 
     return (
-      sanitizeChartData<KpiDataItem>(
-        data,
-        range,
-        currentMetric.dataKey,
-        'sum',
-      )?.map((item: KpiDataItem) => {
-        const value = Number(item[currentMetric.dataKey]);
-        return {
-          date: String(item.date),
-          value,
-          formattedValue: currentMetric.formatter(value),
-          label: currentMetric.label,
-        };
-      }) || []
+      sanitizeChartData<KpiDataItem>(data, range, currentMetric.dataKey, 'sum')?.map(
+        (item: KpiDataItem) => {
+          const value = Number(item[currentMetric.dataKey]);
+          return {
+            date: String(item.date),
+            value,
+            formattedValue: currentMetric.formatter(value),
+            label: currentMetric.label,
+          };
+        },
+      ) || []
     );
   }, [data, range, currentMetric]);
 
