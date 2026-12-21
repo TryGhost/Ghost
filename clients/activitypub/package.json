@@ -32,7 +32,7 @@
     "@tryghost/shade": "workspace:*",
     "clsx": "catalog:",
     "dompurify": "catalog:",
-    "html2canvas-pro": "2.6.7",
+    "html2canvas-pro": "2.6.8",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-hook-form": "7.93.0",
