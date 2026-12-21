@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, createDataTransfer, ctrlOrCmd, dragMouse, focusEditor, getEditorState, html, initialize, insertCard} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createDataTransfer, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, getEditorState, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -453,6 +453,7 @@ test.describe('Gallery card', async () => {
         }
 
         test('does not add a restricted image to a public gallery', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.fileChooser);
             await loadGalleryAndImage(null, paidOnly);
 
             await expect(page.locator('[data-kg-card="gallery"] [data-image]')).toHaveCount(0);
@@ -460,6 +461,7 @@ test.describe('Gallery card', async () => {
         });
 
         test('adds an image to a gallery with the same audience', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.fileChooser);
             await loadGalleryAndImage(paidOnly, paidOnly);
 
             await expect(page.locator('[data-kg-card="gallery"] [data-image]')).toHaveCount(1);
@@ -473,6 +475,7 @@ test.describe('Gallery card', async () => {
     });
 
     test('can drag populated image card onto empty gallery card', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.fileChooser);
         await focusEditor(page);
         await insertCard(page, {cardName: 'gallery'});
         await page.keyboard.press('Enter');

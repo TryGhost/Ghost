@@ -5,6 +5,7 @@ import {
     createSnippet,
     ctrlOrCmd,
     focusEditor,
+    grantClipboardPermissions,
     html,
     initialize,
     insertCard,
@@ -242,7 +243,7 @@ test.describe('Markdown card', async () => {
     });
 
     test('can copy from the markdown help guide', async function () {
-        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await grantClipboardPermissions(page.context());
         await focusEditor(page);
         await page.keyboard.type('/');
         await page.click('[data-kg-card-menu-item="Markdown"]');
@@ -295,7 +296,7 @@ test.describe('Markdown card', async () => {
                 <div data-kg-card-editing="true" data-kg-card-selected="true" data-kg-card="markdown">
                 </div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+            <p><span data-lexical-text="true">Testing</span></p>
         `, {ignoreCardContents: true});
     });
 
@@ -333,7 +334,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -359,7 +362,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -388,7 +393,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -414,7 +421,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -443,7 +452,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -469,7 +480,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -498,7 +511,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -524,7 +539,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -550,7 +567,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -576,7 +595,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -602,7 +623,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -628,7 +651,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -654,7 +679,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -682,7 +709,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -708,7 +737,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -733,7 +764,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -762,7 +795,9 @@ test.describe('Markdown card', async () => {
                 format: '',
                 indent: 0,
                 type: 'paragraph',
-                version: 1
+                version: 1,
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });

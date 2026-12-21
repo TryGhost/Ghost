@@ -4,7 +4,7 @@ import {$createAsideNode, $isAsideNode} from '../nodes/AsideNode';
 import {$createCodeBlockNode} from '../nodes/CodeBlockNode';
 import {$createEmbedNode} from '../nodes/EmbedNode';
 import {$createHeadingNode, $createQuoteNode, $isQuoteNode, DRAG_DROP_PASTE} from '@lexical/rich-text';
-import {$createLinkNode, $isLinkNode, TOGGLE_LINK_COMMAND} from '@lexical/link';
+import {$createLinkNode, TOGGLE_LINK_COMMAND} from '@lexical/link';
 import {
     $createNodeSelection,
     $createParagraphNode,
@@ -26,9 +26,9 @@ import {
     CLICK_COMMAND,
     COMMAND_PRIORITY_LOW,
     CUT_COMMAND,
+    DELETE_CHARACTER_COMMAND,
     DELETE_LINE_COMMAND,
     FORMAT_TEXT_COMMAND,
-    INSERT_PARAGRAPH_COMMAND,
     KEY_ARROW_DOWN_COMMAND,
     KEY_ARROW_LEFT_COMMAND,
     KEY_ARROW_RIGHT_COMMAND,
@@ -38,9 +38,9 @@ import {
     KEY_DOWN_COMMAND,
     KEY_ENTER_COMMAND,
     KEY_ESCAPE_COMMAND,
-    KEY_MODIFIER_COMMAND,
     KEY_TAB_COMMAND,
     PASTE_COMMAND,
+    RootNode,
     SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
     createCommand
 } from 'lexical';
@@ -99,6 +99,21 @@ function $deselectCard(editor, nodeKey) {
     if (cardNode?.isAttached() && cardNode.isEmpty?.()) {
         $removeOrReplaceNodeWithParagraph(editor, cardNode);
     }
+}
+
+// The block that the node is at the very start of, looking through inline
+// elements such as links, or null when something comes before the node
+function $getBlockStartingWith(node) {
+    let child = node;
+    let parent = node.getParent();
+    while (parent !== null && child.getPreviousSibling() === null) {
+        if (!parent.isInline()) {
+            return parent;
+        }
+        child = parent;
+        parent = parent.getParent();
+    }
+    return null;
 }
 
 function $removeOrReplaceNodeWithParagraph(editor, node) {
@@ -506,7 +521,12 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
             ),
             editor.registerCommand(
                 KEY_DOWN_COMMAND,
-                (event) => {
+                (event, dispatchingEditor) => {
+                    // a card's editor runs its own copy of this plugin for its key presses
+                    if (dispatchingEditor !== editor) {
+                        return false;
+                    }
+
                     // Avoid processing custom commands when inside a card's editor.
                     // This also prevents Lexical calling event.preventDefault on
                     // cut/copy/paste events letting the browser/inner editors do their thing
@@ -744,6 +764,14 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                     }
                                 }
                             }
+
+                            // the caret moves to the line above within the block. Lexical's own
+                            // handler checks for a card above by moving the browser's selection a
+                            // line and back, which loses the column the browser keeps for line
+                            // moves, so the browser moves the caret itself
+                            if ($isDecoratorNode(topLevelElement?.getPreviousSibling())) {
+                                return true;
+                            }
                         }
                     }
 
@@ -885,6 +913,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                     }
                                 }
                             }
+
+                            // the caret moves to the line below within the block; see ArrowUp
+                            if ($isDecoratorNode(topLevelElement?.getNextSibling())) {
+                                return true;
+                            }
                         }
                     }
 
@@ -989,9 +1022,15 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 },
                 COMMAND_PRIORITY_LOW
             ),
+            // keyboard shortcuts; every branch checks its own modifier keys
             editor.registerCommand(
-                KEY_MODIFIER_COMMAND,
-                (event) => {
+                KEY_DOWN_COMMAND,
+                (event, dispatchingEditor) => {
+                    // a card's editor runs its own copy of this plugin for its key presses
+                    if (dispatchingEditor !== editor) {
+                        return false;
+                    }
+
                     const {altKey, ctrlKey, metaKey, shiftKey, code, key} = event;
                     const isArrowUp = key === 'ArrowUp' || event.keyCode === 38;
                     const isArrowDown = key === 'ArrowDown' || event.keyCode === 40;
@@ -1090,14 +1129,14 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                             const firstNode = selection.anchor.getNode().getTopLevelElement();
 
                             if ($isListNode(firstNode)) {
-                                editor.update(() => {
-                                    const pNode = $createParagraphNode();
-                                    $setBlocksType(selection, () => pNode);
-
-                                    // Lexical will automatically indent the paragraph node to the
-                                    // list item level but we don't allow indented paragraphs
-                                    pNode.setIndent(0);
-                                });
+                                // $setBlocksType copies each list item's nesting level onto its
+                                // paragraph by default, but Koenig doesn't allow indented
+                                // paragraphs, so only the alignment is copied
+                                $setBlocksType(
+                                    selection,
+                                    () => $createParagraphNode(),
+                                    (listItem, paragraph) => paragraph.setFormat(listItem.getFormatType())
+                                );
                             } else {
                                 if (altKey) {
                                     editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
@@ -1120,13 +1159,8 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         return true;
                     }
 
-                    // delete selected card if we have one
-                    if (!isNested && selectedCardKey) {
-                        event.preventDefault();
-                        editor.dispatchCommand(DELETE_CARD_COMMAND, {cardKey: selectedCardKey, direction: 'backward'});
-                        return true;
-                    }
-
+                    // a selected card is deleted by the DELETE_CHARACTER_COMMAND
+                    // handler below, which Lexical dispatches for it
                     const selection = $getSelection();
 
                     if ($isRangeSelection(selection)) {
@@ -1140,32 +1174,6 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                 selection.anchor.offset === 0 &&
                                 selection.focus.offset === 0;
 
-                            // convert empty top level list items to paragraphs
-                            if (
-                                atStartOfElement &&
-                                $isListItemNode(anchorNode) &&
-                                anchorNode.getIndent() === 0 &&
-                                anchorNode.isEmpty()
-                            ) {
-                                event.preventDefault();
-                                editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND);
-                                return true;
-                            }
-
-                            // see https://github.com/facebook/lexical/issues/5226
-                            // upstream bug with firefox only
-                            if (
-                                atStartOfElement &&
-                                $isLinkNode(anchorNode.getPreviousSibling())
-                            ) {
-                                const linkNode = anchorNode.getPreviousSibling();
-                                const lastDescendent = linkNode.getLastDescendant();
-                                if ($isTextNode(lastDescendent)) {
-                                    lastDescendent.spliceText(lastDescendent.getTextContentSize(), 1, '', true);
-                                    return true;
-                                }
-                            }
-
                             // delete empty paragraphs and select card if preceded by card
                             if ($isParagraphNode(anchorNode) && anchorNode.isEmpty() && $isDecoratorNode(previousSibling)) {
                                 topLevelElement?.remove();
@@ -1173,30 +1181,18 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                 return true;
                             }
 
-                            // convert populated top level list items to paragraphs when cursor is at beginning
-                            if (atStartOfElement && $isListItemNode(anchorNode.getParent())) {
-                                const listItemNode = anchorNode.getParent();
-                                if (listItemNode.getIndent() === 0) {
-                                    event.preventDefault();
-                                    const paragraphNode = $createParagraphNode();
-                                    paragraphNode.append(...listItemNode.getChildren());
-                                    listItemNode.replace(paragraphNode);
-                                    return true;
-                                }
-                            }
+                            const blockAtStart = atStartOfElement ? $getBlockStartingWith(anchorNode) : null;
 
-                            const anchorNodeParent = anchorNode.getParent();
+                            // Lexical's list plugin turns a list item into a paragraph when the
+                            // caret is at its start, splitting the list around it
 
                             // convert to paragraph if backspace is at start of the quote/aside block
-                            if (
-                                atStartOfElement &&
-                                ($isQuoteNode(anchorNodeParent) || $isAsideNode(anchorNodeParent))
-                            ) {
+                            if ($isQuoteNode(blockAtStart) || $isAsideNode(blockAtStart)) {
                                 const paragraph = $createParagraphNode();
-                                anchorNodeParent.getChildren().forEach((child) => {
+                                blockAtStart.getChildren().forEach((child) => {
                                     paragraph.append(child);
                                 });
-                                anchorNodeParent.replace(paragraph);
+                                blockAtStart.replace(paragraph);
                                 paragraph.selectStart();
                                 event.preventDefault();
                                 return true;
@@ -1204,10 +1200,9 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
 
                             // delete any previous card keeping caret in place
                             if (
-                                atStartOfElement &&
                                 $isDecoratorNode(previousSibling) &&
-                                anchorNodeParent === topLevelElement && // handles lists, where the parent node is not the paragraph
-                                anchorNodeParent.getFirstChild().is(anchorNode) // handles child nodes in paragraphs, e.g. LinkNode and HorizontalRule
+                                blockAtStart !== null &&
+                                blockAtStart.is(topLevelElement) // handles lists, where the block is a list item
                             ) {
                                 event.preventDefault();
                                 previousSibling.remove();
@@ -1260,13 +1255,6 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         return true;
                     }
 
-                    // delete selected card if we have one
-                    if (!isNested && selectedCardKey) {
-                        event.preventDefault();
-                        editor.dispatchCommand(DELETE_CARD_COMMAND, {cardKey: selectedCardKey, direction: 'forward'});
-                        return true;
-                    }
-
                     // handle card selection around card boundaries
                     const selection = $getSelection();
                     if ($isRangeSelection(selection)) {
@@ -1307,6 +1295,21 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         }
                     }
 
+                    return false;
+                },
+                COMMAND_PRIORITY_LOW
+            ),
+            // Lexical deletes a node selection with DELETE_CHARACTER_COMMAND, whichever
+            // key asked for it: Backspace, Delete, and Ctrl+H or Ctrl+D on macOS.
+            // Card editors pass their commands on to this editor, so a delete in a
+            // card that is being edited reaches here too and must not delete the card
+            editor.registerCommand(
+                DELETE_CHARACTER_COMMAND,
+                (isBackward, dispatchingEditor) => {
+                    if (dispatchingEditor === editor && !isNested && selectedCardKey) {
+                        editor.dispatchCommand(DELETE_CARD_COMMAND, {cardKey: selectedCardKey, direction: isBackward ? 'backward' : 'forward'});
+                        return true;
+                    }
                     return false;
                 },
                 COMMAND_PRIORITY_LOW
@@ -1583,8 +1586,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         // clicked on a decorator node, select it
                         // - only occurs when the padding above a card is clicked as our
                         //   cards have their own click handlers
-                        event.preventDefault();
                         const cardNode = $getNearestNodeFromDOMNode(event.target);
+                        if (!$isKoenigCard(cardNode)) {
+                            return false;
+                        }
+                        event.preventDefault();
                         $selectCard(editor, cardNode.getKey());
                         return true;
                     }
@@ -1652,6 +1658,22 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
     // merge list nodes of same type
     React.useEffect(() => {
         return registerDefaultTransforms(editor);
+    }, [editor]);
+
+    // Deleting a selection that runs from a card at the start of the document to
+    // a card at the end leaves Lexical's root empty from 0.22, with the cursor on
+    // the root and no paragraph to type into. Give the cursor a paragraph. A root
+    // loaded empty has no cursor and is left alone.
+    React.useEffect(() => {
+        return editor.registerNodeTransform(RootNode, (root) => {
+            const selection = $getSelection();
+            if (!root.isEmpty() || !$isRangeSelection(selection) || !$isRootNode(selection.anchor.getNode())) {
+                return;
+            }
+            const paragraph = $createParagraphNode();
+            root.append(paragraph);
+            paragraph.select();
+        });
     }, [editor]);
 
     return null;

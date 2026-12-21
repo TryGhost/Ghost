@@ -1,5 +1,5 @@
-import {$isTextNode, TextNode} from 'lexical';
-import type {DOMConversion, DOMConversionOutput, LexicalNode, SerializedTextNode} from 'lexical';
+import {$isTextNode, TEXT_TYPE_TO_FORMAT, TextNode} from 'lexical';
+import type {DOMConversionFn, DOMConversionMap, DOMConversionOutput, LexicalNode, SerializedTextNode, TextFormatType} from 'lexical';
 
 // Since the TextNode is foundational to all Lexical packages, including the
 // plain text use case. Handling any rich text logic is undesirable. This creates
@@ -8,10 +8,8 @@ import type {DOMConversion, DOMConversionOutput, LexicalNode, SerializedTextNode
 //
 // https://lexical.dev/docs/concepts/serialization#handling-extended-html-styling
 
-export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text)};
-
 export class ExtendedTextNode extends TextNode {
-    constructor(text: string, key?: string) {
+    constructor(text = '', key?: string) {
         super(text, key);
     }
 
@@ -23,24 +21,30 @@ export class ExtendedTextNode extends TextNode {
         return new ExtendedTextNode(node.__text, node.__key);
     }
 
-    static importDOM() {
-        const importers = TextNode.importDOM();
-        return {
-            ...importers,
+    static importDOM(): DOMConversionMap {
+        const conversions: DOMConversionMap = {
             span: () => ({
-                conversion: patchConversion(importers?.span, convertSpanElement),
+                conversion: convertSpanElement,
                 priority: 1 as const
             })
         };
+        for (const tag of TEXT_FORMAT_ELEMENTS) {
+            conversions[tag] = (element: HTMLElement) => {
+                const lexicalConversion = TextNode.importDOM?.()?.[tag]?.(element);
+                if (!lexicalConversion) {
+                    return null;
+                }
+                return {
+                    conversion: withoutCaseFormats(lexicalConversion.conversion),
+                    priority: 1 as const
+                };
+            };
+        }
+        return conversions;
     }
 
     static importJSON(serializedNode: SerializedTextNode): ExtendedTextNode {
-        const node = new ExtendedTextNode(serializedNode.text);
-        node.setFormat(serializedNode.format);
-        node.setDetail(serializedNode.detail);
-        node.setMode(serializedNode.mode);
-        node.setStyle(serializedNode.style);
-        return node;
+        return new ExtendedTextNode().updateFromJSON(serializedNode);
     }
 
     exportJSON() {
@@ -55,73 +59,100 @@ export class ExtendedTextNode extends TextNode {
             this.__mode === 0
         );
     }
-
-    isInline() {
-        return true;
-    }
 }
 
-type DOMConverterFn = ((node: HTMLElement) => DOMConversion | null) | undefined;
+export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text), withKlass: ExtendedTextNode};
 
-function patchConversion(originalDOMConverter: DOMConverterFn, convertFn: (lexicalNode: TextNode, domNode: HTMLElement) => TextNode) {
-    return (node: HTMLElement) => {
-        const original = originalDOMConverter?.(node);
-        if (!original) {
-            return null;
+// Lexical reads text-transform into uppercase, lowercase and capitalize
+// formats. Koenig's editors don't show these case formats and have no control
+// or shortcut to remove one, so the only way to fix the text would be to retype
+// it. HTML import and paste drop them.
+const CASE_FORMATS = (['uppercase', 'lowercase', 'capitalize'] satisfies TextFormatType[])
+    .reduce((mask, format) => mask | TEXT_TYPE_TO_FORMAT[format], 0);
+
+// The inline elements Lexical's own text node reads formats from, other than
+// spans, which Koenig converts itself
+const TEXT_FORMAT_ELEMENTS = ['b', 'code', 'em', 'i', 'mark', 's', 'strong', 'sub', 'sup', 'u'];
+
+// Runs Lexical's conversion for a text format element, then clears the case
+// formats from the text inside it
+function withoutCaseFormats(conversion: DOMConversionFn): DOMConversionFn {
+    return (element: HTMLElement) => {
+        const output = conversion(element);
+        const forChild = output?.forChild;
+        if (!output || !forChild) {
+            return output;
         }
-        const originalOutput = original.conversion(node) as DOMConversionOutput;
-
-        if (!originalOutput) {
-            return originalOutput;
-        }
-
         return {
-            ...originalOutput,
-            forChild: (lexicalNode: LexicalNode, parent: LexicalNode | null | undefined) => {
-                const originalForChild = originalOutput?.forChild ?? ((x: LexicalNode) => x);
-                const result = originalForChild(lexicalNode, parent);
-                if ($isTextNode(result)) {
-                    return convertFn(result, node);
+            ...output,
+            forChild: (lexicalNode, parentLexicalNode) => {
+                const node = forChild(lexicalNode, parentLexicalNode);
+                if ($isTextNode(node) && (node.getFormat() & CASE_FORMATS)) {
+                    node.setFormat(node.getFormat() & ~CASE_FORMATS);
                 }
-                return result;
+                return node;
             }
         };
     };
 }
 
-function convertSpanElement(lexicalNode: TextNode, domNode: HTMLElement) {
-    const span = domNode;
+// Lexical reads a span's formats from its style only. Word also marks
+// strikethrough and highlighted runs with classes, and puts formats such as a
+// heading style's italic on the paragraph around a run's spans, so Koenig's
+// span conversion reads a span's own style and classes and its parent's. It
+// replaces Lexical's own span conversion.
+function convertSpanElement(span: HTMLElement): DOMConversionOutput {
+    const formats = new Set([
+        ...elementFormats(span),
+        ...(span.parentElement ? elementFormats(span.parentElement) : [])
+    ]);
 
-    // Word uses span tags + font-weight for bold text
-    const hasBoldFontWeight = span.style.fontWeight === 'bold' || span.parentElement?.style.fontWeight === 'bold';
-    // Word uses span tags + font-style for italic text
-    const hasItalicFontStyle = span.style.fontStyle === 'italic' || span.parentElement?.style.fontStyle === 'italic';
-    // Word uses span tags + text-decoration for underline text
-    const hasUnderlineTextDecoration = span.style.textDecoration === 'underline' || span.parentElement?.style.textDecoration === 'underline';
-    // Word uses span tags + "Strikethrough" class for strikethrough text
-    const hasStrikethroughClass = span.classList.contains('Strikethrough') || span.parentElement?.classList.contains('Strikethrough');
-    // Word uses span tags + "Highlight" class for highlighted text
-    const hasHighlightClass = span.classList.contains('Highlight') || span.parentElement?.classList.contains('Highlight');
+    return {
+        node: null,
+        forChild: (lexicalNode: LexicalNode) => {
+            if (!$isTextNode(lexicalNode)) {
+                return lexicalNode;
+            }
+            for (const format of formats) {
+                if (!lexicalNode.hasFormat(format)) {
+                    lexicalNode.toggleFormat(format);
+                }
+            }
+            return lexicalNode;
+        }
+    };
+}
 
-    if (hasBoldFontWeight && !lexicalNode.hasFormat('bold')) {
-        lexicalNode = lexicalNode.toggleFormat('bold');
+function elementFormats(element: HTMLElement): TextFormatType[] {
+    const {fontWeight, fontStyle, verticalAlign} = element.style;
+    const textDecoration = element.style.textDecoration.split(' ');
+    const formats: TextFormatType[] = [];
+
+    // Word and Google Docs use font-weight for bold text
+    if (fontWeight === 'bold' || fontWeight === '700') {
+        formats.push('bold');
+    }
+    if (fontStyle === 'italic') {
+        formats.push('italic');
+    }
+    if (textDecoration.includes('underline')) {
+        formats.push('underline');
+    }
+    // Word also marks strikethrough text with a "Strikethrough" class
+    if (textDecoration.includes('line-through') || element.classList.contains('Strikethrough')) {
+        formats.push('strikethrough');
+    }
+    // Word marks highlighted text with a "Highlight" class
+    if (element.classList.contains('Highlight')) {
+        formats.push('highlight');
+    }
+    // Google Docs uses vertical-align for subscript and superscript
+    if (verticalAlign === 'sub') {
+        formats.push('subscript');
+    }
+    if (verticalAlign === 'super') {
+        formats.push('superscript');
     }
 
-    if (hasItalicFontStyle && !lexicalNode.hasFormat('italic')) {
-        lexicalNode = lexicalNode.toggleFormat('italic');
-    }
-
-    if (hasUnderlineTextDecoration && !lexicalNode.hasFormat('underline')) {
-        lexicalNode = lexicalNode.toggleFormat('underline');
-    }
-
-    if (hasStrikethroughClass && !lexicalNode.hasFormat('strikethrough')) {
-        lexicalNode = lexicalNode.toggleFormat('strikethrough');
-    }
-
-    if (hasHighlightClass && !lexicalNode.hasFormat('highlight')) {
-        lexicalNode = lexicalNode.toggleFormat('highlight');
-    }
-
-    return lexicalNode;
+    return formats;
 }

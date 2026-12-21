@@ -2,7 +2,7 @@ import {createHeadlessEditor} from '@lexical/headless';
 import {assertPrettifiesTo, createDocument, dom, html} from '../test-utils/index.js';
 import {$getRoot} from 'lexical';
 import type {LexicalEditor} from 'lexical';
-import {SignupNode, $createSignupNode, $isSignupNode, $createPaywallNode, type SignupData} from '../../src/index.js';
+import {SignupNode, $createSignupNode, $isSignupNode, type SignupData} from '../../src/index.js';
 import {$generateNodesFromDOM} from '@lexical/html';
 
 const editorNodes = [SignupNode];
@@ -469,7 +469,7 @@ describe('SignupNode', function () {
 
     describe('getTextContent', function () {
         it('returns contents', editorTest(function () {
-            const node = $createPaywallNode();
+            const node = $createSignupNode();
 
             // signup nodes don't have text content
             expect(node.getTextContent()).toBe('');

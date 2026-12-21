@@ -115,8 +115,8 @@ function usePlusCardMenu(editor) {
     React.useEffect(() => {
         return editor.registerUpdateListener(() => {
             updateButton();
-        }, [editor, updateButton]);
-    });
+        });
+    }, [editor, updateButton]);
 
     // hide the button as soon as there's any selection made outside of the
     // editor canvas - any click outside makes a selection so no need for

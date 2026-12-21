@@ -1,13 +1,12 @@
 import EmailCardIcon from '../assets/icons/kg-card-type-email.svg?react';
 import EmailIndicatorIcon from '../assets/icons/kg-indicator-email.svg?react';
 import {$canShowPlaceholderCurry} from '@lexical/text';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {BASIC_NODES, KoenigCardWrapper} from '../index.js';
 import {EmailNode as BaseEmailNode} from '@tryghost/kg-default-nodes';
 import {EmailNodeComponent} from './EmailNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_EMAIL_COMMAND = createCommand();
 
@@ -59,11 +58,9 @@ export class EmailNode extends BaseEmailNode {
         // convert nested editor instances back into HTML because their content may not
         // be automatically updated when the nested editor changes
         if (this.__htmlEditor) {
-            this.__htmlEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__htmlEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {removeCodeWrappers: false, allowBr: true});
-                json.html = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__htmlEditor);
+            const cleanedHtml = cleanBasicHtml(html, {removeCodeWrappers: false, allowBr: true});
+            json.html = cleanedHtml;
         }
 
         return json;

@@ -22,7 +22,6 @@ export function ToggleCard({
                             focusNext={contentEditor}
                             initialEditor={headingEditor}
                             initialEditorState={headingEditorInitialState}
-                            nodes='minimal'
                             placeholderClassName={'!font-heading !text-2xl !leading-[1.1] !font-bold !tracking-tight text-black dark:text-grey-50 opacity-40'}
                             placeholderText={headingPlaceholder}
                             singleParagraph={true}

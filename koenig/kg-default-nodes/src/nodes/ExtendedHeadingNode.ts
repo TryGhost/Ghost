@@ -1,6 +1,8 @@
 import {HeadingNode} from '@lexical/rich-text';
 import type {HeadingTagType, SerializedHeadingNode} from '@lexical/rich-text';
-import type {DOMConversion} from 'lexical';
+import type {DOMConversion, DOMConversionMap, LexicalUpdateJSON} from 'lexical';
+
+const HEADING_TAGS: readonly string[] = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
 // Since the HeadingNode is foundational to Lexical rich-text, only using a
 // custom HeadingNode is undesirable as it means every package would need to
@@ -10,10 +12,8 @@ import type {DOMConversion} from 'lexical';
 //
 // https://lexical.dev/docs/concepts/serialization#handling-extended-html-styling
 
-export const extendedHeadingNodeReplacement = {replace: HeadingNode, with: (node: HeadingNode) => new ExtendedHeadingNode(node.__tag)};
-
 export class ExtendedHeadingNode extends HeadingNode {
-    constructor(tag: HeadingTagType, key?: string) {
+    constructor(tag: HeadingTagType = 'h1', key?: string) {
         super(tag, key);
     }
 
@@ -25,20 +25,24 @@ export class ExtendedHeadingNode extends HeadingNode {
         return new ExtendedHeadingNode(node.__tag, node.__key);
     }
 
-    static importDOM() {
-        const importers = HeadingNode.importDOM();
+    // Lexical's HeadingNode, which Koenig registers alongside, imports h1-h6
+    // and Google Docs titles.
+    static importDOM(): DOMConversionMap {
         return {
-            ...importers,
-            p: patchParagraphConversion(importers?.p)
+            p: convertWordHeadingParagraph
         };
     }
 
     static importJSON(serializedNode: SerializedHeadingNode): ExtendedHeadingNode {
-        const node = new ExtendedHeadingNode(serializedNode.tag);
-        node.setFormat(serializedNode.format);
-        node.setIndent(serializedNode.indent);
-        node.setDirection(serializedNode.direction);
-        return node;
+        return new ExtendedHeadingNode().updateFromJSON(serializedNode);
+    }
+
+    // Lexical loads a tag other than h1-h6 as h1. Ghost renders a heading with
+    // an unknown tag as h2, so it loads as one too. Stored `heading` nodes reach
+    // this through the node replacement.
+    updateFromJSON(serializedNode: LexicalUpdateJSON<SerializedHeadingNode>): this {
+        const tag = HEADING_TAGS.includes(serializedNode.tag) ? serializedNode.tag : 'h2';
+        return super.updateFromJSON({...serializedNode, tag});
     }
 
     exportJSON() {
@@ -48,38 +52,20 @@ export class ExtendedHeadingNode extends HeadingNode {
     }
 }
 
-type DOMConverterFn = ((node: HTMLElement) => DOMConversion | null) | undefined;
+export const extendedHeadingNodeReplacement = {replace: HeadingNode, with: (node: HeadingNode) => new ExtendedHeadingNode(node.__tag), withKlass: ExtendedHeadingNode};
 
-function patchParagraphConversion(originalDOMConverter: DOMConverterFn) {
-    return (node: HTMLElement) => {
-        // Original matches Google Docs p node to a null conversion so it's
-        // child span is parsed as a heading. Don't prevent that here
-        const original = originalDOMConverter?.(node);
-        if (original) {
-            return original;
-        }
-
-        const p = node;
-
-        // Word uses paragraphs with role="heading" to represent headings
-        // and an aria-level="x" to represent the heading level
-        const hasAriaHeadingRole = p.getAttribute('role') === 'heading';
-        const hasAriaLevel = p.getAttribute('aria-level');
-
-        if (hasAriaHeadingRole && hasAriaLevel) {
-            const level = parseInt(hasAriaLevel, 10);
-            if (level > 0 && level < 7) {
-                return {
-                    conversion: () => {
-                        return {
-                            node: new ExtendedHeadingNode(`h${level}` as HeadingTagType)
-                        };
-                    },
-                    priority: 1 as const
-                };
-            }
-        }
-
+// Word uses paragraphs with role="heading" to represent headings and an
+// aria-level="x" to represent the heading level
+function convertWordHeadingParagraph(p: HTMLElement): DOMConversion | null {
+    const level = p.getAttribute('role') === 'heading' ? parseInt(p.getAttribute('aria-level') ?? '', 10) : NaN;
+    if (!(level > 0 && level < 7)) {
         return null;
+    }
+
+    return {
+        conversion: () => ({
+            node: new ExtendedHeadingNode(`h${level}` as HeadingTagType)
+        }),
+        priority: 1 as const
     };
 }

@@ -1,4 +1,4 @@
-import {assertHTML, focusEditor, html, initialize} from '../../utils/e2e';
+import {assertHTML, ctrlOrCmd, focusEditor, html, initialize} from '../../utils/e2e';
 import {test} from '@playwright/test';
 
 test.describe('Text transforms > Headings', async () => {
@@ -22,25 +22,25 @@ test.describe('Text transforms > Headings', async () => {
             html: html`<h1><br /></h1>`
         }, {
             text: '# Test',
-            html: html`<h1 dir="ltr"><span data-lexical-text="true">Test</span></h1>`
+            html: html`<h1><span data-lexical-text="true">Test</span></h1>`
         }, {
             text: '## Test',
-            html: html`<h2 dir="ltr"><span data-lexical-text="true">Test</span></h2>`
+            html: html`<h2><span data-lexical-text="true">Test</span></h2>`
         }, {
             text: '### Test',
-            html: html`<h3 dir="ltr"><span data-lexical-text="true">Test</span></h3>`
+            html: html`<h3><span data-lexical-text="true">Test</span></h3>`
         }, {
             text: '#### Test',
-            html: html`<h4 dir="ltr"><span data-lexical-text="true">Test</span></h4>`
+            html: html`<h4><span data-lexical-text="true">Test</span></h4>`
         }, {
             text: '##### Test',
-            html: html`<h5 dir="ltr"><span data-lexical-text="true">Test</span></h5>`
+            html: html`<h5><span data-lexical-text="true">Test</span></h5>`
         }, {
             text: '###### Test',
-            html: html`<h6 dir="ltr"><span data-lexical-text="true">Test</span></h6>`
+            html: html`<h6><span data-lexical-text="true">Test</span></h6>`
         }, {
             text: '####### Test',
-            html: html`<p dir="ltr"><span data-lexical-text="true">####### Test</span></p>`
+            html: html`<p><span data-lexical-text="true">####### Test</span></p>`
         }];
 
         BASIC_TRANSFORMS.forEach((testCase) => {
@@ -50,13 +50,23 @@ test.describe('Text transforms > Headings', async () => {
                 await assertHTML(page, testCase.html);
             });
         });
+
+        test('undo turns the heading back into the typed shortcut', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## ');
+            await assertHTML(page, html`<h2><br /></h2>`);
+
+            await page.keyboard.press(`${ctrlOrCmd(page)}+z`);
+
+            await assertHTML(page, html`<p><span data-lexical-text="true">## </span></p>`);
+        });
     });
 
     test.describe('on paragraph with text', function () {
         test('"# " before plain text converts to heading', async function () {
             await focusEditor(page);
             await page.keyboard.type('existing text');
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">existing text</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">existing text</span></p>`);
 
             // move caret to beginning of line via mouse
             const pHandle = await page.locator('div[contenteditable="true"] p');
@@ -65,14 +75,14 @@ test.describe('Text transforms > Headings', async () => {
 
             // type `# ` at beginning to convert to heading
             await page.keyboard.type('# ');
-            await assertHTML(page, html`<h1 dir="ltr"><span data-lexical-text="true">existing text</span></h1>`);
+            await assertHTML(page, html`<h1><span data-lexical-text="true">existing text</span></h1>`);
         });
 
         test('"# " before formatted text converts to heading', async function () {
             await focusEditor(page);
             await page.keyboard.type('existing **formatted** text');
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">existing</span>
                     <strong data-lexical-text="true">formatted</strong>
                     <span data-lexical-text="true">text</span>
@@ -87,7 +97,7 @@ test.describe('Text transforms > Headings', async () => {
             // type `# ` at beginning to convert to heading
             await page.keyboard.type('# ');
             await assertHTML(page, html`
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">existing</span>
                     <strong data-lexical-text="true">formatted</strong>
                     <span data-lexical-text="true">text</span>
@@ -101,7 +111,7 @@ test.describe('Text transforms > Headings', async () => {
             await focusEditor(page);
             await page.keyboard.type('# existing h1');
             await assertHTML(page, html`
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">existing h1</span>
                 </h1>
             `);
@@ -114,7 +124,7 @@ test.describe('Text transforms > Headings', async () => {
             // type `# ` at beginning to convert to heading
             await page.keyboard.type('# ');
             await assertHTML(page, html`
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">existing h1</span>
                 </h1>
             `);
@@ -124,7 +134,7 @@ test.describe('Text transforms > Headings', async () => {
             await focusEditor(page);
             await page.keyboard.type('## existing h2');
             await assertHTML(page, html`
-                <h2 dir="ltr">
+                <h2>
                     <span data-lexical-text="true">existing h2</span>
                 </h2>
             `);
@@ -137,7 +147,7 @@ test.describe('Text transforms > Headings', async () => {
             // type `# ` at beginning to convert to heading
             await page.keyboard.type('# ');
             await assertHTML(page, html`
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">existing h2</span>
                 </h1>
             `);
@@ -147,7 +157,7 @@ test.describe('Text transforms > Headings', async () => {
             await focusEditor(page);
             await page.keyboard.type('# existing h1');
             await assertHTML(page, html`
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">existing h1</span>
                 </h1>
             `);
@@ -160,7 +170,7 @@ test.describe('Text transforms > Headings', async () => {
             // type `## ` at beginning to convert to heading
             await page.keyboard.type('## ');
             await assertHTML(page, html`
-                <h2 dir="ltr">
+                <h2>
                     <span data-lexical-text="true">existing h1</span>
                 </h2>
             `);
@@ -174,7 +184,7 @@ test.describe('Text transforms > Headings', async () => {
             await page.keyboard.type('- list item');
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">list item</span></li>
+                    <li><span data-lexical-text="true">list item</span></li>
                 </ul>
             `);
 
@@ -186,7 +196,7 @@ test.describe('Text transforms > Headings', async () => {
             // type `# ` at beginning to convert to heading
             await page.keyboard.type('# ');
             await assertHTML(page, html`
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">list item</span>
                 </h1>
             `);
@@ -210,6 +220,19 @@ test.describe('Text transforms > Headings', async () => {
             await page.keyboard.type('# ');
             await assertHTML(page, html`
                 <h1><br /></h1>
+            `);
+        });
+
+        test('"## " at beginning of populated blockquote converts it to h2', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('> Quoted');
+            for (let i = 0; i < 'Quoted'.length; i++) {
+                await page.keyboard.press('ArrowLeft');
+            }
+
+            await page.keyboard.type('## ');
+            await assertHTML(page, html`
+                <h2><span data-lexical-text="true">Quoted</span></h2>
             `);
         });
 

@@ -156,7 +156,6 @@ export function CalloutCard({
                     defaultKoenigEnterBehaviour={true}
                     initialEditor={textEditor}
                     initialEditorState={textEditorInitialState}
-                    nodes='minimal'
                     placeholderClassName={`font-body text-body font-normal tracking-wide text-grey-500 dark:text-grey-800`}
                     placeholderText={'Callout text...'}
                     singleParagraph={true}

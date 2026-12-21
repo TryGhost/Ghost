@@ -94,7 +94,7 @@ test.describe('Video card', async () => {
                                   spellcheck="true"
                                   data-lexical-editor="true"
                                 >
-                                  <p dir="ltr">
+                                  <p>
                                     <span data-lexical-text="true">This is a caption</span>
                                   </p>
                                 </div>
@@ -542,7 +542,7 @@ test.describe('Video card', async () => {
                 <div data-kg-card-editing="true" data-kg-card-selected="true" data-kg-card="video">
                 </div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+            <p><span data-lexical-text="true">Testing</span></p>
         `, {ignoreCardContents: true});
     });
 
@@ -619,7 +619,7 @@ test.describe('Video card', async () => {
                                   spellcheck="true"
                                   data-lexical-editor="true"
                                 >
-                                  <p dir="ltr">
+                                  <p>
                                     <span data-lexical-text="true">Test caption</span>
                                   </p>
                                 </div>

@@ -3,7 +3,7 @@ import jsdom from 'jsdom';
 import prettier from '@prettier/sync';
 import startCase from 'lodash/startCase.js';
 import {E2E_PORT} from '../../playwright.config';
-import {expect} from '@playwright/test';
+import {expect, test} from '@playwright/test';
 
 const {JSDOM} = jsdom;
 const browserCtrlOrCmdMap = new WeakMap();
@@ -60,6 +60,17 @@ async function exposeLexicalEditor(page) {
     });
 }
 
+// Lexical reads a caret move on the browser's selectionchange event, which
+// Chrome dispatches a few milliseconds after the move. From Lexical 0.47
+// Backspace and Delete measure what to delete from the caret Lexical last read
+// (facebook/lexical#8774), so a test that deletes straight after moving the
+// caret waits for the move to be read first, as a person's next key would.
+export async function waitForSelectionRead(page) {
+    await page.evaluate(() => new Promise((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve));
+    }));
+}
+
 export async function focusEditor(page, parentSelector = '.koenig-lexical') {
     const selector = `${parentSelector} div[contenteditable="true"]`;
     await page.focus(selector);
@@ -79,7 +90,10 @@ export async function assertHTML(
         ignoreCardToolbarContents = false,
         ignoreDragDropAttrs = true,
         ignoreDataTestId = true,
-        ignoreCardCaptionContents = false
+        ignoreCardCaptionContents = false,
+        ignoreAutoDirection = true,
+        ignoreManagedLineBreaks = true,
+        ignoreDecoratorBoundaryAnchors = true
     } = {}
 ) {
     const actualHtml = await page.$eval(selector, e => e.innerHTML);
@@ -93,7 +107,10 @@ export async function assertHTML(
         ignoreCardToolbarContents,
         ignoreDragDropAttrs,
         ignoreDataTestId,
-        ignoreCardCaptionContents
+        ignoreCardCaptionContents,
+        ignoreAutoDirection,
+        ignoreManagedLineBreaks,
+        ignoreDecoratorBoundaryAnchors
     });
     const expected = prettifyHTML(expectedHtml.replace(/\n/gm, ''), {
         ignoreClasses,
@@ -105,7 +122,10 @@ export async function assertHTML(
         ignoreCardToolbarContents,
         ignoreDragDropAttrs,
         ignoreDataTestId,
-        ignoreCardCaptionContents
+        ignoreCardCaptionContents,
+        ignoreAutoDirection,
+        ignoreManagedLineBreaks,
+        ignoreDecoratorBoundaryAnchors
     });
     expect(actual).toEqual(expected);
 }
@@ -164,6 +184,25 @@ export function prettifyHTML(string, options = {}) {
         output = output.replace(/\sstyle="([^"]*)"/g, '');
     }
 
+    // Lexical renders every top-level block whose direction isn't set with
+    // dir="auto", so the browser works out each block's direction
+    if (options.ignoreAutoDirection) {
+        output = output.replace(/\sdir="auto"/g, '');
+    }
+
+    // From Lexical 0.46 the line break the editor adds to keep an empty block
+    // selectable carries data-lexical-managed-linebreak
+    if (options.ignoreManagedLineBreaks) {
+        output = output.replace(/\sdata-lexical-managed-linebreak="true"/g, '');
+    }
+
+    // From Lexical 0.50 the editor puts a zero-size <img> outside a card that
+    // is the first or last block, so browsers keep painting a selection that
+    // ends next to it (facebook/lexical#8922). It is no part of the document.
+    if (options.ignoreDecoratorBoundaryAnchors) {
+        output = output.replace(/<img (?:[^>]+ )?data-lexical-decorator-boundary="true"(?: [^>]+)?>/g, '');
+    }
+
     return prettier
         .format(output, {
             attributeGroups: ['$DEFAULT', '^data-'],
@@ -207,6 +246,14 @@ export async function assertSelection(page, expected) {
     const selection = await page.evaluate(() => {
         const rootElement = document.querySelector('div[contenteditable="true"]');
 
+        // Lexical's decorator boundary anchors (see prettifyHTML) take a place
+        // among the DOM's children but are no part of the document, so paths
+        // and element offsets don't count them
+        const anchorsBefore = (parent, index) => Array.from(parent.childNodes)
+            .slice(0, index)
+            .filter(child => child.nodeType === Node.ELEMENT_NODE && child.hasAttribute('data-lexical-decorator-boundary'))
+            .length;
+
         const getPathFromNode = (node) => {
             const path = [];
             if (node === rootElement) {
@@ -217,18 +264,23 @@ export async function assertSelection(page, expected) {
                 if (parent === null || node === rootElement) {
                     break;
                 }
-                path.push(Array.from(parent.childNodes).indexOf(node));
+                const index = Array.from(parent.childNodes).indexOf(node);
+                path.push(index - anchorsBefore(parent, index));
                 node = parent;
             }
             return path.reverse();
         };
 
+        const getOffset = (node, offset) => {
+            return node && node.nodeType === Node.ELEMENT_NODE ? offset - anchorsBefore(node, offset) : offset;
+        };
+
         const {anchorNode, anchorOffset, focusNode, focusOffset} = window.getSelection();
 
         return {
-            anchorOffset,
+            anchorOffset: getOffset(anchorNode, anchorOffset),
             anchorPath: getPathFromNode(anchorNode),
-            focusOffset,
+            focusOffset: getOffset(focusNode, focusOffset),
             focusPath: getPathFromNode(focusNode)
         };
     }, expected);
@@ -280,34 +332,39 @@ export async function assertRootChildren(page, expectedState) {
     const state = await getEditorStateJSON(page);
     const actualState = JSON.stringify(JSON.parse(state).root.children);
 
-    const actual = prettifyJSON(actualState);
-    const expected = prettifyJSON(expectedState);
+    // key order is no part of the document, and Lexical changes it between versions
+    const actual = JSON.parse(prettifyJSON(actualState));
+    const expected = JSON.parse(prettifyJSON(expectedState));
 
     expect(actual).toEqual(expected);
 }
 
-export async function paste(page, data) {
-    const setDataCommands = Object.keys(data).map((mimeType) => {
-        return `
-            dataTransfer.setData('${mimeType}', ${JSON.stringify(data[mimeType])});
-        `;
-    });
-
-    const pasteCommand = `
-        const dataTransfer = new DataTransfer();
-
-        ${setDataCommands.join('\n')};
-
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData: dataTransfer,
+// Firefox ignores the clipboardData passed to the ClipboardEvent constructor
+// and gives the event an empty one of its own, so the test's data goes into
+// the event's clipboardData after the event is made
+async function dispatchPaste(page, data = {}, fileTransfer = null) {
+    await page.evaluate(({textData, files}) => {
+        const event = new ClipboardEvent('paste', {
+            clipboardData: new DataTransfer(),
             bubbles: true,
             cancelable: true
-        }));
+        });
 
-        dataTransfer.clearData();
-    `;
+        for (const file of files?.files ?? []) {
+            event.clipboardData.items.add(file);
+        }
+        Object.keys(textData).forEach((mimeType) => {
+            event.clipboardData.setData(mimeType, textData[mimeType]);
+        });
 
-    await page.evaluate(pasteCommand);
+        document.activeElement.dispatchEvent(event);
+
+        event.clipboardData.clearData();
+    }, {textData: data, files: fileTransfer});
+}
+
+export async function paste(page, data) {
+    await dispatchPaste(page, data);
 }
 
 export async function pasteText(page, content) {
@@ -323,35 +380,11 @@ export async function pasteLexical(page, content) {
 }
 
 export async function pasteFiles(page, files) {
-    const dataTransfer = await createDataTransfer(page, files);
-
-    await page.evaluate(async (clipboardData) => {
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData,
-            bubbles: true,
-            cancelable: true
-        }));
-
-        clipboardData.clearData();
-    }, dataTransfer);
+    await dispatchPaste(page, {}, await createDataTransfer(page, files));
 }
 
 export async function pasteFilesWithText(page, files, text = {}) {
-    const dataTransfer = await createDataTransfer(page, files);
-
-    await page.evaluate(async ({clipboardData, textData}) => {
-        Object.keys(textData).forEach((mimeType) => {
-            clipboardData.setData(mimeType, textData[mimeType]);
-        });
-
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData,
-            bubbles: true,
-            cancelable: true
-        }));
-
-        clipboardData.clearData();
-    }, {clipboardData: dataTransfer, textData: text});
+    await dispatchPaste(page, text, await createDataTransfer(page, files));
 }
 
 export async function dragMouse(
@@ -397,10 +430,49 @@ export async function dragMouse(
     }
 }
 
+// Chromium needs permission for a page to read the clipboard. Firefox has no
+// such permission and refuses to grant it.
+export async function grantClipboardPermissions(context) {
+    if (context.browser()?.browserType().name() === 'chromium') {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    }
+}
+
 export function isMac() {
     // issue https://github.com/microsoft/playwright/issues/12168
     return process.platform === 'darwin';
 }
+
+// Firefox on macOS keeps the Mac's keys: Home scrolls the page, and Cmd+Left
+// moves the caret to the start of the line
+export async function moveToLineStart(page) {
+    const firefoxOnMac = isMac() && page.context().browser()?.browserType().name() === 'firefox';
+    await page.keyboard.press(firefoxOnMac ? 'Meta+ArrowLeft' : 'Home');
+}
+
+// The Firefox project (`pnpm test:acceptance:firefox`) runs every test that
+// isn't for Chrome. A test that can't run in Firefox calls skipInFirefox, and
+// one that fails there calls fixmeInFirefox, each with the reason, so the run
+// stays green and each mark names something to fix.
+export function skipInFirefox(reason: string) {
+    test.skip(test.info().project.name === 'firefox', reason);
+}
+
+export function fixmeInFirefox(reason: string) {
+    test.fixme(test.info().project.name === 'firefox', reason);
+}
+
+// Why tests fail in Firefox. Each reason fails tests in Firefox at Lexical
+// 0.13.1 too, before the upgrade.
+export const FIREFOX_FAILURES = {
+    codeCardShortcut: 'Playwright’s Firefox leaves a code card made with ``` out of edit mode, so its code editor never opens. Firefox 161 run through the moz-firefox channel opens it.',
+    captionFocus: 'In Playwright’s Firefox the caption of a new image card takes focus a moment late, so the first character typed is lost.',
+    arrowsLeaveCardEditor: 'In Firefox, ArrowUp and ArrowDown at the edge of a card’s editor or a paragraph don’t move between the card and the text around it.',
+    atLink: 'In Firefox, typing @ doesn’t start a link search: AtLinkPlugin reads the editor state on the browser’s input event, and in Firefox Lexical hasn’t read the typed @ into the state by then.',
+    mouseDrag: 'In Firefox, the mouse drags these tests make select or drop somewhere other than where Chrome does.',
+    fileChooser: 'In Playwright’s Firefox, clicking the image card’s placeholder doesn’t open a file chooser.',
+    notInvestigated: 'Fails in Firefox at Lexical 0.13.1 too. The cause hasn’t been investigated.'
+};
 
 export function ctrlOrCmd(page) {
     if (!page) {

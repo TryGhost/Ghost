@@ -1,12 +1,11 @@
 import CalloutCardIcon from '../assets/icons/kg-card-type-callout.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import MINIMAL_NODES from './MinimalNodes';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {CalloutNode as BaseCalloutNode} from '@tryghost/kg-default-nodes';
 import {CalloutNodeComponent} from './CalloutNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_CALLOUT_COMMAND = createCommand();
 
@@ -46,11 +45,9 @@ export class CalloutNode extends BaseCalloutNode {
         // convert nested editor instance back into HTML because `text` may not
         // be automatically updated when the nested editor changes
         if (this.__calloutTextEditor) {
-            this.__calloutTextEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__calloutTextEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
-                json.calloutText = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__calloutTextEditor);
+            const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
+            json.calloutText = cleanedHtml;
         }
 
         return json;

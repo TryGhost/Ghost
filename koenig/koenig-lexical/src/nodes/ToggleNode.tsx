@@ -1,12 +1,11 @@
 import ToggleCardIcon from '../assets/icons/kg-card-type-toggle.svg?react';
 import {$canShowPlaceholderCurry} from '@lexical/text';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {BASIC_NODES, KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {ToggleNode as BaseToggleNode} from '@tryghost/kg-default-nodes';
 import {ToggleNodeComponent} from './ToggleNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_TOGGLE_COMMAND = createCommand();
 
@@ -64,19 +63,14 @@ export class ToggleNode extends BaseToggleNode {
         // convert nested editor instances back into HTML because their content may not
         // be automatically updated when the nested editor changes
         if (this.__headingEditor) {
-            this.__headingEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__headingEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-                json.heading = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__headingEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
+            json.heading = cleanedHtml;
         }
         if (this.__contentEditor) {
-            this.__contentEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__contentEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
-
-                json.content = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__contentEditor);
+            const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
+            json.content = cleanedHtml;
         }
 
         return json;

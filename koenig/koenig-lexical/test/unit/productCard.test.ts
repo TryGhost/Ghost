@@ -1,5 +1,5 @@
 import {$createProductNode, ProductNode} from '../../src/nodes/ProductNode';
-const {createHeadlessEditor} = require('@lexical/headless');
+import {createHeadlessEditor} from '@lexical/headless';
 
 const editorNodes = [ProductNode];
 

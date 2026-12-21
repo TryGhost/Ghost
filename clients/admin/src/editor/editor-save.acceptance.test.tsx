@@ -10,6 +10,8 @@ import {
   fakeAdminEndpoint,
   fakeEditorChrome,
   fakeEditorPost,
+  fakeImage,
+  fakeLabels,
   post,
   renderAdminApp,
   staffRole,
@@ -168,6 +170,39 @@ function recordStatuses(): string[] {
   return statuses;
 }
 
+// The documents kg-lexical-html-renderer keeps as Koenig on Lexical 0.13.1 saved them.
+const STORED_DOCUMENTS = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<Record<string, unknown>>(
+      [
+        '../../../../koenig/kg-lexical-html-renderer/test/fixtures/stored-documents/*.json',
+        '!**/*.resaved.json',
+        '!**/render-options.json',
+      ],
+      { eager: true, import: 'default' },
+    ),
+  ).map(([path, document]) => [path.split('/').at(-1)?.replace('.json', '') ?? path, document]),
+);
+
+/** The text of the last text node in a stored document. */
+function lastTextIn(document: Record<string, unknown>): string {
+  let last = '';
+  const visit = (node: unknown) => {
+    if (typeof node !== 'object' || node === null) {
+      return;
+    }
+    const { text, children } = node as { text?: unknown; children?: unknown };
+    if (typeof text === 'string' && text.trim()) {
+      last = text;
+    }
+    if (Array.isArray(children)) {
+      children.forEach(visit);
+    }
+  };
+  visit(document.root);
+  return last;
+}
+
 function bodyElement(): Element | null {
   return document.querySelector(`[data-testid="${editorBody}"]`);
 }
@@ -266,6 +301,36 @@ describe('Post editor saving', () => {
     await expect.poll(() => submittedBody(saveApi)).toContain(' edited');
     expect(submittedBody(saveApi)).not.toContain('#123456');
   });
+
+  // Documents as Koenig on Lexical 0.13.1 saved them. Opening one rewrites its
+  // card editors' HTML (each paragraph gains a dir) and copies a paragraph's
+  // first text format into textFormat, in both editor instances.
+  it.each(Object.entries(STORED_DOCUMENTS))(
+    'opens a post saved by an older editor without marking it changed (%s)',
+    async (_name, document) => {
+      const saveApi = fakeSavablePost({ lexical: JSON.stringify(document) });
+      // The email CTA card loads labels, and image cards load their images.
+      fakeLabels([]);
+      fakeImage('https://example.com/image.jpg');
+      fakeImage('https://ghost.org/images/meta/ghost.png');
+      const statuses = recordStatuses();
+      await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
+
+      const lastText = lastTextIn(document);
+      await expect.element(editorScreen.body().getByText(lastText).last()).toBeVisible();
+      await expect
+        .element(editorScreen.secondaryInstance().getByText(lastText).last())
+        .toBeInTheDocument();
+      await editorScreen.titleInput().click();
+      // Ten times the autosave delay, for a change to be saved if there were one.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 500);
+      });
+      expect(saveApi.requests).toHaveLength(0);
+      await expect.poll(unsavedChangesGuarded).toBe(false);
+      expect(statuses).toEqual(['Draft - Saved']);
+    },
+  );
 
   it('creates a new post on the first edit and swaps the URL without remounting', async () => {
     fakeEditorChrome();

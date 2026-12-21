@@ -13,7 +13,8 @@ const ghost = fixupPluginRules(ghostPlugin);
 const tailwindConfigPath = fileURLToPath(new URL('./tailwind.config.cjs', import.meta.url));
 
 export default [
-    {ignores: ['dist/**', 'build/**', '.storybook/**', '**/*.d.ts']},
+    // Lexical's tests, copied unchanged; see test/lexical-suite/README.md.
+    {ignores: ['dist/**', 'build/**', '.storybook/**', '**/*.d.ts', 'test/lexical-suite/upstream/**']},
     eslint.configs.recommended,
     reactPlugin.configs.flat.recommended,
     reactPlugin.configs.flat['jsx-runtime'],

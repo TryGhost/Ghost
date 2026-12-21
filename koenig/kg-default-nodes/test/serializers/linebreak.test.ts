@@ -89,6 +89,8 @@ describe('Serializers: linebreak', function () {
             }));
         });
 
+        // The editor has no list nodes, so Lexical imports each list as a
+        // paragraph holding the list's text.
         describe('Between lists and paragraphs', function () {
             it('(non GDoc) default conversion for linebreaks between unordered list and paragraph', editorTest(function () {
                 const htmlString = '<p>Paragraph></p><br><ul><li>Item</li></ul><br><p>Paragraph></p>';
@@ -98,7 +100,7 @@ describe('Serializers: linebreak', function () {
                 expect(nodes.length).toBe(5);
                 expect(nodes[0].getType()).toBe('paragraph');
                 expect(nodes[1].getType()).toBe('linebreak');
-                expect(nodes[2].getType()).toBe('extended-text');
+                expect(nodes[2].getType()).toBe('paragraph');
                 expect(nodes[3].getType()).toBe('linebreak');
                 expect(nodes[4].getType()).toBe('paragraph');
             }));
@@ -110,7 +112,7 @@ describe('Serializers: linebreak', function () {
 
                 expect(nodes.length).toBe(3);
                 expect(nodes[0].getType()).toBe('paragraph');
-                expect(nodes[1].getType()).toBe('extended-text');
+                expect(nodes[1].getType()).toBe('paragraph');
                 expect(nodes[2].getType()).toBe('paragraph');
             }));
 
@@ -122,7 +124,7 @@ describe('Serializers: linebreak', function () {
                 expect(nodes.length).toBe(5);
                 expect(nodes[0].getType()).toBe('paragraph');
                 expect(nodes[1].getType()).toBe('linebreak');
-                expect(nodes[2].getType()).toBe('extended-text');
+                expect(nodes[2].getType()).toBe('paragraph');
                 expect(nodes[3].getType()).toBe('linebreak');
                 expect(nodes[4].getType()).toBe('paragraph');
             }));
@@ -134,7 +136,7 @@ describe('Serializers: linebreak', function () {
 
                 expect(nodes.length).toBe(3);
                 expect(nodes[0].getType()).toBe('paragraph');
-                expect(nodes[1].getType()).toBe('extended-text');
+                expect(nodes[1].getType()).toBe('paragraph');
                 expect(nodes[2].getType()).toBe('paragraph');
             }));
 
@@ -146,7 +148,7 @@ describe('Serializers: linebreak', function () {
                 expect(nodes.length).toBe(5);
                 expect(nodes[0].getType()).toBe('paragraph');
                 expect(nodes[1].getType()).toBe('linebreak');
-                expect(nodes[2].getType()).toBe('extended-text');
+                expect(nodes[2].getType()).toBe('paragraph');
                 expect(nodes[3].getType()).toBe('linebreak');
                 expect(nodes[4].getType()).toBe('paragraph');
             }));
@@ -158,7 +160,7 @@ describe('Serializers: linebreak', function () {
 
                 expect(nodes.length).toBe(3);
                 expect(nodes[0].getType()).toBe('paragraph');
-                expect(nodes[1].getType()).toBe('extended-text');
+                expect(nodes[1].getType()).toBe('paragraph');
                 expect(nodes[2].getType()).toBe('paragraph');
             }));
         });

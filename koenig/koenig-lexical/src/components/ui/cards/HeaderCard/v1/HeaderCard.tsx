@@ -110,7 +110,6 @@ export function HeaderCard({isEditing,
                             hasSettingsPanel={true}
                             initialEditor={headerTextEditor}
                             initialEditorState={headerTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!text-center !font-bold !leading-[1.1] !tracking-tight opacity-50',
                                 (size === 'small') && 'text-3xl sm:text-4xl md:text-5xl',
@@ -136,7 +135,6 @@ export function HeaderCard({isEditing,
                             hasSettingsPanel={true}
                             initialEditor={subheaderTextEditor}
                             initialEditorState={subheaderTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!text-center !font-medium !leading-snug !tracking-tight opacity-50',
                                 (size === 'small') && 'text-lg sm:text-xl',

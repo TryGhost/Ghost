@@ -80,7 +80,7 @@
         {
           "type": "callout",
           "version": 1,
-          "calloutText": "<p><span style=\"white-space: pre-wrap;\">Heads up</span></p>",
+          "calloutText": "<p dir=\"ltr\"><span style=\"white-space: pre-wrap;\">Heads up</span></p>",
           "calloutEmoji": "💡",
           "backgroundColor": "blue",
           "visibility": {

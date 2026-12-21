@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, ctrlOrCmd, focusEditor, html, initialize} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertToggleCard(page) {
@@ -29,7 +29,7 @@ test.describe('Toggle card', async () => {
                 children: [{
                     type: 'toggle',
                     heading: '<span><em>Heading</em></span>', // heading shouldn't have wrapper element like <p> or <h4>
-                    content: '<p dir="ltr"><span>Content</span></p>'
+                    content: '<p><span>Content</span></p>'
                 }],
                 direction: null,
                 format: '',
@@ -51,13 +51,11 @@ test.describe('Toggle card', async () => {
                                         <div data-kg="editor">
                                             <div
                                                 contenteditable="false"
-                                                role="textbox"
                                                 spellcheck="true"
                                                 data-lexical-editor="true"
-                                                aria-autocomplete="none"
-                                                aria-readonly="true"
+                                                tabindex="-1"
                                             >
-                                                <p dir="ltr"><em data-lexical-text="true">Heading</em></p>
+                                                <p><em data-lexical-text="true">Heading</em></p>
                                             </div>
                                         </div>
                                     </div>
@@ -72,13 +70,11 @@ test.describe('Toggle card', async () => {
                                     <div data-kg="editor">
                                         <div
                                             contenteditable="false"
-                                            role="textbox"
                                             spellcheck="true"
                                             data-lexical-editor="true"
-                                            aria-autocomplete="none"
-                                            aria-readonly="true"
+                                            tabindex="-1"
                                         >
-                                            <p dir="ltr"><span data-lexical-text="true">Content</span></p>
+                                            <p><span data-lexical-text="true">Content</span></p>
                                         </div>
                                     </div>
                                 </div>
@@ -190,6 +186,7 @@ test.describe('Toggle card', async () => {
     });
 
     test('renders in display mode when unfocused', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertToggleCard(page);
 
@@ -222,6 +219,7 @@ test.describe('Toggle card', async () => {
     });
 
     test('is removed when left empty', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertToggleCard(page);
 
