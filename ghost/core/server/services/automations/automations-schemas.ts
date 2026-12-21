@@ -5,7 +5,7 @@ import { automationTriggerRuleInputSchema } from './trigger-rules';
 
 const MAX_AUTOMATION_ACTIONS = 50;
 const MAX_TRIGGER_RULES = 100;
-const MAX_WAIT_HOURS = 720; // 30 days
+const MAX_WAIT_HOURS = 1440; // 60 days
 
 const objectIdSchema = z.string().refine((value) => ObjectId.isValid(value));
 

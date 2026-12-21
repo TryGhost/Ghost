@@ -12,7 +12,7 @@ import {
 import { Box, Stack } from '@tryghost/shade/primitives';
 import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 
-const MAX_WAIT_DAYS = 30;
+const MAX_WAIT_DAYS = 60;
 const WAIT_VALIDATION_MESSAGE = `Enter a wait up to ${formatNumber(MAX_WAIT_DAYS)} days`;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 const NON_DIGITS_PATTERN = /\D/g;

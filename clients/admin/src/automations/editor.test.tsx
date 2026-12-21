@@ -1839,7 +1839,7 @@ describe('AutomationEditor', () => {
 
       expect(waitInput).toHaveAttribute('aria-invalid', 'false');
       expect(
-        within(card).queryByText('Enter a delay between 1 and 30 days'),
+        within(card).queryByText('Enter a delay between 1 and 60 days'),
       ).not.toBeInTheDocument();
 
       fireEvent.blur(waitInput);
