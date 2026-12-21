@@ -676,8 +676,8 @@ catalogs:
       specifier: 4.18.1
       version: 4.18.1
     lru-cache:
-      specifier: 11.6.0
-      version: 11.6.0
+      specifier: 11.6.2
+      version: 11.6.2
     lucide-react:
       specifier: 1.94.0
       version: 1.94.0
@@ -2273,7 +2273,7 @@ importers:
         version: 2.0.4
       lru-cache:
         specifier: 'catalog:'
-        version: 11.6.0
+        version: 11.6.2
       temporal-polyfill:
         specifier: 'catalog:'
         version: 0.3.2
@@ -2697,7 +2697,7 @@ importers:
         version: 4.18.1
       lru-cache:
         specifier: 'catalog:'
-        version: 11.6.0
+        version: 11.6.2
       luxon:
         specifier: 3.7.2
         version: 3.7.2
@@ -12977,8 +12977,8 @@ packages:
   lru-cache@10.4.3:
     resolution: {integrity: sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==}
 
-  lru-cache@11.6.0:
-    resolution: {integrity: sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==}
+  lru-cache@11.6.2:
+    resolution: {integrity: sha512-dc+TJW5SVJQK/tHLKO5WjtqdXQi0VJkBrBHAqC14pcPGlVO1XT5XXv7YhXJfJD+vz6ZLtALz4DHgoj7CfSkLBw==}
     engines: {node: 20 || >=22}
 
   lru-cache@5.1.1:
@@ -16495,14 +16495,14 @@ snapshots:
       '@csstools/css-color-parser': 4.2.8(@csstools/css-parser-algorithms@4.0.3(@csstools/css-tokenizer@4.0.3))(@csstools/css-tokenizer@4.0.3)
       '@csstools/css-parser-algorithms': 4.0.3(@csstools/css-tokenizer@4.0.3)
       '@csstools/css-tokenizer': 4.0.3
-      lru-cache: 11.6.0
+      lru-cache: 11.6.2
 
   '@asamuzakjp/dom-selector@10.0.9':
     dependencies:
       bidi-js: 1.1.0
       css-tree: 3.2.1
       is-potential-custom-element-name: 1.0.1
-      lru-cache: 11.6.0
+      lru-cache: 11.6.2
 
   '@augment-vir/assert@32.9.0':
     dependencies:
@@ -20417,7 +20417,7 @@ snapshots:
     dependencies:
       cheerio: 1.2.0
       lodash: 4.18.1
-      lru-cache: 11.6.0
+      lru-cache: 11.6.2
       moment: 2.31.0
       moment-timezone: 0.6.6
       remark: 15.0.1(supports-color@10.2.2)
@@ -24372,7 +24372,7 @@ snapshots:
       decimal.js: 10.6.0
       html-encoding-sniffer: 7.0.0(@noble/hashes@2.5.1)
       is-potential-custom-element-name: 1.0.1
-      lru-cache: 11.6.0
+      lru-cache: 11.6.2
       parse5: 8.1.1
       saxes: 6.0.0
       tough-cookie: 6.1.1
@@ -24756,7 +24756,7 @@ snapshots:
 
   lru-cache@10.4.3: {}
 
-  lru-cache@11.6.0: {}
+  lru-cache@11.6.2: {}
 
   lru-cache@5.1.1:
     dependencies:
@@ -26130,7 +26130,7 @@ snapshots:
 
   path-scurry@3.0.3:
     dependencies:
-      lru-cache: 11.6.0
+      lru-cache: 11.6.2
       minipass: 7.1.3
 
   path-scurry@4.1.3: {}
