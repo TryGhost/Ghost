@@ -766,8 +766,8 @@ catalogs:
       specifier: 3.0.2
       version: 3.0.2
     snakecase-keys:
-      specifier: 9.0.2
-      version: 9.0.2
+      specifier: 9.0.3
+      version: 9.0.3
     sonner:
       specifier: 2.0.8
       version: 2.0.8
@@ -2769,7 +2769,7 @@ importers:
         version: 1.4.0
       snakecase-keys:
         specifier: 'catalog:'
-        version: 9.0.2
+        version: 9.0.3
       stoppable:
         specifier: 1.1.0
         version: 1.1.0
@@ -15120,8 +15120,8 @@ packages:
   snake-case@3.0.4:
     resolution: {integrity: sha512-LAOh4z89bGQvl9pFfNF8V146i7o7/CqFPbqzYgP+yYzDIDeS9HaNFtXABamRW+AQzEVODcvE79ljJ+8a9YSdMg==}
 
-  snakecase-keys@9.0.2:
-    resolution: {integrity: sha512-Tr4gONsDj1Pa6HJH9D3b411r6tuRyCGgb1l7YpzDFp/thjVSWs7rcbNjyTyRqJi5SUV23sFpzf9epIJRbLR6Yw==}
+  snakecase-keys@9.0.3:
+    resolution: {integrity: sha512-XqpRX+Sca7mt+EwkdCZ7NYn5dGV4DHTgW5cSC+UWkfgF937cTk4K331vS4Z0CIPaEgT8jA6ylN626yqHh4VV/A==}
     engines: {node: '>=22'}
 
   sonner@2.0.8:
@@ -15639,10 +15639,6 @@ packages:
   type-fest@3.13.1:
     resolution: {integrity: sha512-tLq3bSNx+xSpwvAJnzrK0Ep5CLNWjvFTOp71URMaAEWBfRb9nnJiBoUe0tF8bI4ZFO3omgBR6NvnbzVUT3Ly4g==}
     engines: {node: '>=14.16'}
-
-  type-fest@4.41.0:
-    resolution: {integrity: sha512-TeTSQ6H5YHvpqVwBRcnLDCBnDOHWYu7IvGbHT6N8AOymcr9PJGjc1GTtiWZTYg0NCgYwvnYWEkVChQAr9bjfwA==}
-    engines: {node: '>=16'}
 
   type-fest@5.10.0:
     resolution: {integrity: sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA==}
@@ -27386,11 +27382,11 @@ snapshots:
       dot-case: 3.0.4
       tslib: 2.9.1
 
-  snakecase-keys@9.0.2:
+  snakecase-keys@9.0.3:
     dependencies:
       change-case: 5.4.4
       map-obj: 5.0.2
-      type-fest: 4.41.0
+      type-fest: 5.10.0
 
   sonner@2.0.8(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
@@ -27989,8 +27985,6 @@ snapshots:
   type-fest@2.19.0: {}
 
   type-fest@3.13.1: {}
-
-  type-fest@4.41.0: {}
 
   type-fest@5.10.0:
     dependencies:

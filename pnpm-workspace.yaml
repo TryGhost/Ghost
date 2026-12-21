@@ -223,7 +223,7 @@ catalog:
   sharp: 0.35.6
   sinon: 22.1.0
   sirv: 3.0.2
-  snakecase-keys: 9.0.2
+  snakecase-keys: 9.0.3
   sonner: 2.0.8
   storybook: 10.6.11
   stylelint: 18.2.0
