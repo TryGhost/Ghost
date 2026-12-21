@@ -1,8 +1,7 @@
 import CenterAlignIcon from '../../../assets/icons/kg-align-center.svg?react';
-import KoenigNestedEditor from '../../KoenigNestedEditor';
+import KoenigCardField from '../../KoenigCardField';
 import LeftAlignIcon from '../../../assets/icons/kg-align-left.svg?react';
 import PropTypes from 'prop-types';
-import ReplacementStringsPlugin from '../../../plugins/ReplacementStringsPlugin';
 import {Button} from '../Button';
 import {ButtonGroupSetting, DropdownSetting, InputSetting, InputUrlSetting, SettingsPanel, ToggleSetting} from '../SettingsPanel';
 import {CardVisibilityMessage} from '../CardVisibilityMessage.jsx';
@@ -13,8 +12,6 @@ export function EmailCtaCard({
     buttonText = '',
     buttonUrl = '',
     handleSegmentChange,
-    htmlEditor,
-    htmlEditorInitialState,
     isEditing = false,
     segment = 'status:free',
     showDividers = true,
@@ -71,17 +68,14 @@ export function EmailCtaCard({
                 {showDividers && <hr className="not-kg-prose mb-12 block border-t-grey-300 dark:border-t-grey-900" data-testid="top-divider" />}
 
                 {/* HTML content */}
-                <KoenigNestedEditor
+                <KoenigCardField
                     autoFocus={true}
                     hasSettingsPanel={true}
-                    initialEditor={htmlEditor}
-                    initialEditorState={htmlEditorInitialState}
+                    name="html"
                     placeholderClassName={`bg-transparent whitespace-normal font-body text-body !text-grey-500 !dark:text-grey-800 ` }
                     placeholderText="Email only text... (optional)"
                     textClassName={`w-full bg-transparent whitespace-normal font-body text-body text-grey-900 dark:text-grey-200 ${alignment === 'left' ? 'text-left' : 'text-center mx-auto [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left'} ` }
-                >
-                    <ReplacementStringsPlugin />
-                </KoenigNestedEditor>
+                />
 
                 {/* Button */}
                 { (showButton && (isEditing || (buttonText && buttonUrl))) &&
@@ -169,6 +163,4 @@ EmailCtaCard.propTypes = {
     toggleDividers: PropTypes.func,
     suggestedUrls: PropTypes.array,
     handleSegmentChange: PropTypes.func,
-    htmlEditor: PropTypes.object,
-    htmlEditorInitialState: PropTypes.object
 };

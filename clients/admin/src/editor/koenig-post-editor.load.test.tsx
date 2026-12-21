@@ -91,7 +91,7 @@ async function settled(reports: () => number): Promise<void> {
 describe('KoenigPostEditor load', () => {
   afterEach(cleanup);
 
-  it.each(DOCUMENTS)('%s never reads as changed while it loads', async (_name, lexical) => {
+  async function expectLoadsUnchanged(lexical: string | null, editorCardFields: boolean) {
     const id = lexical === null ? null : POST_ID;
     const tracker = createChangeTracker();
     tracker.load(
@@ -108,7 +108,7 @@ describe('KoenigPostEditor load', () => {
 
     render(
       <KoenigPostEditor
-        cardConfig={{} as PostCardConfig}
+        cardConfig={{ feature: { editorCardFields } } as PostCardConfig}
         darkMode={false}
         initialLexical={lexical}
         placeholder="Begin writing your post..."
@@ -132,5 +132,18 @@ describe('KoenigPostEditor load', () => {
 
     expect(reasons).toEqual([]);
     expect(tracker.verdict().dirty).toBe(false);
+  }
+
+  it.each(DOCUMENTS)('%s never reads as changed while it loads', async (_name, lexical) => {
+    await expectLoadsUnchanged(lexical, false);
   });
+
+  // The editorCardFields flag moves the text fields of cards into the main
+  // document, in the visible instance and in the baseline alike.
+  it.each(DOCUMENTS)(
+    '%s never reads as changed while it loads with card fields in the document',
+    async (_name, lexical) => {
+      await expectLoadsUnchanged(lexical, true);
+    },
+  );
 });

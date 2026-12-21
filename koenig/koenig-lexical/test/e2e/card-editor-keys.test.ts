@@ -27,7 +27,8 @@ async function selectBackwardsInCardEditor(page, cardName: string, count: number
     }
     // Lexical reads the selection when Chrome reports it, after the key press
     await expect.poll(() => page.evaluate((name) => {
-        const editor = document.querySelector(`[data-kg-card="${name}"] [data-lexical-editor]`).__lexicalEditor;
+        // a card field's selection is the main editor's
+        const editor = document.querySelector(`[data-kg-card="${name}"] [data-lexical-editor]`)?.__lexicalEditor ?? window.lexicalEditor;
         return editor.getEditorState().read(() => editor.getEditorState()._selection?.getTextContent());
     }, cardName)).toHaveLength(count);
 }

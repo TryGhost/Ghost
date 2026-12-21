@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, assertSelection, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, assertSelection, cardFieldSelector, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Selection behaviour', async () => {
@@ -88,7 +88,7 @@ test.describe('Selection behaviour', async () => {
         await page.keyboard.type('Heading');
         await page.keyboard.press('Enter');
         // the toggle's heading editor comes first, then its content editor
-        const content = page.locator('[data-kg-card="toggle"] [data-lexical-editor]').nth(1);
+        const content = page.locator(`[data-kg-card="toggle"] ${cardFieldSelector()}`).nth(1);
         await page.keyboard.type('First paragraph');
         await page.keyboard.press('Enter');
         await page.keyboard.type('Second paragraph');

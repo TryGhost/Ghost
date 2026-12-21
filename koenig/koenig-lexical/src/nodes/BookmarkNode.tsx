@@ -1,16 +1,14 @@
 import BookmarkCardIcon from '../assets/icons/kg-card-type-bookmark.svg?react';
+import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import {BookmarkNode as BaseBookmarkNode} from '@tryghost/kg-default-nodes';
 import {BookmarkNodeComponent} from './BookmarkNodeComponent';
-import {KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
+import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_BOOKMARK_COMMAND = createCommand();
 
-export class BookmarkNode extends BaseBookmarkNode {
-    __captionEditor;
-    __captionEditorInitialState;
+export class BookmarkNode extends withCardFields(BaseBookmarkNode, {caption: captionField()}) {
     __createdWithUrl;
 
     static kgMenu = [{
@@ -32,39 +30,6 @@ export class BookmarkNode extends BaseBookmarkNode {
         super(dataset, key);
 
         this.__createdWithUrl = !!dataset.url && !dataset.metadata;
-
-        // set up nested editor instances
-        setupNestedEditor(this, '__captionEditor', {editor: dataset.captionEditor, nodes: MINIMAL_NODES});
-
-        // populate nested editors on initial construction
-        if (!dataset.captionEditor && dataset.caption) {
-            populateNestedEditor(this, '__captionEditor', `${dataset.caption}`); // we serialize with no wrapper
-        }
-    }
-
-    getDataset() {
-        const dataset = super.getDataset();
-
-        // client-side only data properties such as nested editors
-        const self = this.getLatest();
-        dataset.captionEditor = self.__captionEditor;
-        dataset.captionEditorInitialState = self.__captionEditorInitialState;
-
-        return dataset;
-    }
-
-    exportJSON() {
-        const json = super.exportJSON();
-
-        // convert nested editor instances back into HTML because their content may not
-        // be automatically updated when the nested editor changes
-        if (this.__captionEditor) {
-            const html = generateNestedEditorHtml(this.__captionEditor);
-            const cleanedHtml = cleanBasicHtml(html);
-            json.caption = cleanedHtml;
-        }
-
-        return json;
     }
 
     decorate() {
@@ -72,8 +37,6 @@ export class BookmarkNode extends BaseBookmarkNode {
             <KoenigCardWrapper nodeKey={this.getKey()}>
                 <BookmarkNodeComponent
                     author={this.author}
-                    captionEditor={this.__captionEditor}
-                    captionEditorInitialState={this.__captionEditorInitialState}
                     createdWithUrl={this.__createdWithUrl}
                     description={this.description}
                     icon={this.icon}

@@ -1,14 +1,10 @@
 import ArrowDownIcon from '../../../assets/icons/kg-toggle-arrow.svg?react';
-import KoenigNestedEditor from '../../KoenigNestedEditor';
+import KoenigCardField from '../../KoenigCardField';
 import PropTypes from 'prop-types';
 import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
 
 export function ToggleCard({
-    contentEditor,
-    contentEditorInitialState,
     contentPlaceholder = 'Collapsible content',
-    headingEditor,
-    headingEditorInitialState,
     headingPlaceholder = 'Toggle header',
     isEditing = false
 }) {
@@ -17,14 +13,11 @@ export function ToggleCard({
             <div className='rounded-md border border-grey/40 px-6 py-4 dark:border-grey/30'>
                 <div className='flex cursor-text items-start justify-between'>
                     <div className="mr-2 w-full">
-                        <KoenigNestedEditor
+                        <KoenigCardField
                             autoFocus={true}
-                            focusNext={contentEditor}
-                            initialEditor={headingEditor}
-                            initialEditorState={headingEditorInitialState}
+                            name="heading"
                             placeholderClassName={'!font-heading !text-2xl !leading-[1.1] !font-bold !tracking-tight text-black dark:text-grey-50 opacity-40'}
                             placeholderText={headingPlaceholder}
-                            singleParagraph={true}
                             textClassName={'koenig-lexical-heading heading-xsmall whitespace-normal text-black dark:text-grey-50 opacity-100'}
                         />
                     </div>
@@ -33,9 +26,8 @@ export function ToggleCard({
                     </div>
                 </div>
                 <div className={'!mt-2 w-full'}>
-                    <KoenigNestedEditor
-                        initialEditor={contentEditor}
-                        initialEditorState={contentEditorInitialState}
+                    <KoenigCardField
+                        name="content"
                         placeholderClassName={'font-body text-body font-normal !leading-[var(--kg-font-body-line-height,1.6em)] text-grey-900 dark:text-grey-100 opacity-40'}
                         placeholderText={contentPlaceholder}
                         textClassName={'whitespace-normal font-body text-body font-normal text-grey-900 dark:text-grey-100 opacity-100'}
@@ -48,11 +40,7 @@ export function ToggleCard({
 }
 
 ToggleCard.propTypes = {
-    contentEditor: PropTypes.object,
     contentPlaceholder: PropTypes.string,
-    headingEditor: PropTypes.object,
     headingPlaceholder: PropTypes.string,
-    isEditing: PropTypes.bool,
-    contentEditorInitialState: PropTypes.object,
-    headingEditorInitialState: PropTypes.object
+    isEditing: PropTypes.bool
 };

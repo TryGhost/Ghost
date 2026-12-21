@@ -22,13 +22,7 @@ export function ProductNodeComponent({
     imgWidth,
     isButtonEnabled,
     isRatingEnabled,
-    starRating,
-    title,
-    titleEditor,
-    titleEditorInitialState,
-    descriptionEditor,
-    descriptionEditorInitialState,
-    description
+    starRating
 }) {
     const [editor] = useLexicalComposerContext();
     const {visibilitySettings, showVisibilitySettings} = useCardVisibilitySettings(nodeKey);
@@ -136,9 +130,6 @@ export function ProductNodeComponent({
             <ProductCard
                 buttonText={buttonText}
                 buttonUrl={buttonUrl}
-                description={description}
-                descriptionEditor={descriptionEditor}
-                descriptionEditorInitialState={descriptionEditorInitialState}
                 imgAlt={imgAlt}
                 imgDragHandler={imgDragHandler}
                 imgHeight={imgHeight}
@@ -153,9 +144,6 @@ export function ProductNodeComponent({
                 openImageEditor={openImageEditor}
                 rating={starRating}
                 showVisibilitySettings={showVisibilitySettings}
-                title={title}
-                titleEditor={titleEditor}
-                titleEditorInitialState={titleEditorInitialState}
                 visibilitySettings={visibilitySettings}
                 onButtonTextChange={handleButtonTextChange}
                 onButtonToggle={handleButtonToggle}

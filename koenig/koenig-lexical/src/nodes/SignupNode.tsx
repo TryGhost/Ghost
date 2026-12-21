@@ -2,21 +2,23 @@ import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import MINIMAL_NODES from './MinimalNodes';
 import SignupCardIcon from '../assets/icons/kg-card-type-signup.svg?react';
 import SignupNodeComponent from './SignupNodeComponent';
-import {$canShowPlaceholderCurry} from '@lexical/text';
+import {$isCardFieldEmpty} from '../utils/card-fields';
 import {SignupNode as BaseSignupNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_SIGNUP_COMMAND = createCommand();
 
-export class SignupNode extends BaseSignupNode {
-    __disclaimerTextEditor;
-    __disclaimerTextEditorInitialState;
-    __headerTextEditor;
-    __headerTextEditorInitialState;
-    __subheaderTextEditor;
-    __subheaderTextEditorInitialState;
+// one paragraph of text, saved without its <p>
+const SIGNUP_TEXT = {nodes: MINIMAL_NODES, html: {firstChildInnerContent: true, allowBr: true}, singleParagraph: true};
+
+// Enter moves down the card's three fields and then leaves the card
+export class SignupNode extends withCardFields(BaseSignupNode, {
+    // the heading is bold already
+    header: {...SIGNUP_TEXT, enter: {focusField: 'subheader'}, hiddenFormats: ['bold']},
+    subheader: {...SIGNUP_TEXT, enter: {focusField: 'disclaimer'}},
+    disclaimer: {...SIGNUP_TEXT, enter: 'leaveCard'}
+}) {
 
     static kgMenu = {
         label: 'Signup',
@@ -41,66 +43,8 @@ export class SignupNode extends BaseSignupNode {
         return SignupCardIcon;
     }
 
-    constructor(dataset = {}, key) {
-        super(dataset, key);
-
-        setupNestedEditor(this, '__headerTextEditor', {editor: dataset.headerTextEditor, nodes: MINIMAL_NODES});
-        setupNestedEditor(this, '__subheaderTextEditor', {editor: dataset.subheaderTextEditor, nodes: MINIMAL_NODES});
-        setupNestedEditor(this, '__disclaimerTextEditor', {editor: dataset.disclaimerTextEditor, nodes: MINIMAL_NODES});
-
-        // populate nested editors on initial construction
-        if (!dataset.headerTextEditor && dataset.header) {
-            populateNestedEditor(this, '__headerTextEditor', `${dataset.header}`);
-        }
-
-        // populate nested editors on initial construction
-        if (!dataset.subheaderTextEditor && dataset.subheader) {
-            populateNestedEditor(this, '__subheaderTextEditor', `${dataset.subheader}`);
-        }
-
-        // populate nested editors on initial construction
-        if (!dataset.disclaimerTextEditor && dataset.disclaimer) {
-            populateNestedEditor(this, '__disclaimerTextEditor', `${dataset.disclaimer}`);
-        }
-    }
-
-    exportJSON() {
-        const json = super.exportJSON();
-
-        if (this.__disclaimerTextEditor) {
-            const html = generateNestedEditorHtml(this.__disclaimerTextEditor);
-            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-            json.disclaimer = cleanedHtml;
-        }
-
-        if (this.__headerTextEditor) {
-            const html = generateNestedEditorHtml(this.__headerTextEditor);
-            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-            json.header = cleanedHtml;
-        }
-
-        if (this.__subheaderTextEditor) {
-            const html = generateNestedEditorHtml(this.__subheaderTextEditor);
-            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-            json.subheader = cleanedHtml;
-        }
-
-        return json;
-    }
-
     createDOM() {
         return document.createElement('div');
-    }
-
-    getDataset() {
-        const dataset = super.getDataset();
-        const self = this.getLatest();
-
-        dataset.disclaimerTextEditor = self.__disclaimerTextEditor;
-        dataset.headerTextEditor = self.__headerTextEditor;
-        dataset.subheaderTextEditor = self.__subheaderTextEditor;
-
-        return dataset;
     }
 
     getCardWidth(): CardWidth | undefined {
@@ -119,40 +63,26 @@ export class SignupNode extends BaseSignupNode {
                     buttonColor={this.buttonColor}
                     buttonText={this.buttonText}
                     buttonTextColor={this.buttonTextColor}
-                    disclaimer={this.disclaimer}
-                    disclaimerTextEditor={this.__disclaimerTextEditor}
-                    disclaimerTextEditorInitialState={this.__disclaimerTextEditorInitialState}
-                    header={this.header}
-                    headerTextEditor={this.__headerTextEditor}
-                    headerTextEditorInitialState={this.__headerTextEditorInitialState}
                     isSwapped={this.swapped}
                     labels={this.labels}
                     layout={this.layout}
                     nodeKey={this.getKey()}
-                    subheader={this.subheader}
-                    subheaderTextEditor={this.__subheaderTextEditor}
-                    subheaderTextEditorInitialState={this.__subheaderTextEditorInitialState}
                     textColor={this.textColor}
                 />
             </KoenigCardWrapper>
         );
     }
 
-    // override the default `isEmpty` check because we need to check the nested editors
-    // rather than the data properties themselves
+    // a signup card with nothing in it is removed when it is deselected
     isEmpty() {
-        const isHeaderEmpty = this.__headerTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isSubheaderEmpty = this.__subheaderTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isDisclaimerEmpty = this.__disclaimerTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-
         return !this.__backgroundColor &&
             !this.__backgroundImageSrc &&
             !this.__buttonColor &&
             !this.__buttonText &&
-            isDisclaimerEmpty &&
-            isHeaderEmpty &&
+            $isCardFieldEmpty(this, 'disclaimer') &&
+            $isCardFieldEmpty(this, 'header') &&
             !this.__labels.length &&
-            isSubheaderEmpty;
+            $isCardFieldEmpty(this, 'subheader');
     }
 }
 

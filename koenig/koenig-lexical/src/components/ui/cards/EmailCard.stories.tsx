@@ -1,9 +1,7 @@
 import EmailIndicatorIcon from '../../../assets/icons/kg-indicator-email.svg?react';
-import populateEditor from '../../../utils/storybook/populate-storybook-editor';
-import {BASIC_NODES} from '../../../index.js';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from '../CardWrapper';
 import {EmailCard} from './EmailCard';
-import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -39,17 +37,16 @@ const story = {
 export default story;
 
 const Template = ({display, html, ...args}) => {
-    const editor = createNestedEditor(BASIC_NODES);
-    populateEditor({editor, initialHtml: `${html}`});
-
     return (
-        <div className="kg-prose">
-            <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
-                <CardWrapper IndicatorIcon={EmailIndicatorIcon} wrapperStyle='wide' {...display} {...args}>
-                    <EmailCard {...display} {...args} htmlEditor={editor} />
-                </CardWrapper>
+        <CardNodeStory node={{type: 'email', html}} {...display}>
+    <div className="kg-prose">
+                <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
+                    <CardWrapper IndicatorIcon={EmailIndicatorIcon} wrapperStyle='wide' {...display} {...args}>
+                        <EmailCard {...display} {...args} />
+                    </CardWrapper>
+                </div>
             </div>
-        </div>
+        </CardNodeStory>
     );
 };
 

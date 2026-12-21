@@ -7,6 +7,7 @@ import {CardWrapper} from './ui/CardWrapper';
 import {EDIT_CARD_COMMAND, SELECT_CARD_COMMAND, SHOW_CARD_VISIBILITY_SETTINGS_COMMAND} from '../plugins/KoenigBehaviourPlugin';
 import {cardHasEditMode, isCardVisibilityAvailable} from '../utils/visibility';
 import {isDocumentEditable, useIsDocumentEditable} from '../hooks/useIsDocumentEditable';
+import {isInOpenCardField} from '../utils/card-fields';
 import {mergeRegister} from '@lexical/utils';
 import {useKoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
@@ -103,6 +104,15 @@ const KoenigCardWrapper = ({nodeKey, width, wrapperStyle, IndicatorIcon, childre
                         // a click in one of the card's own editors, such as its caption,
                         // selects the card and leaves the click to that editor
                         if (dispatchingEditor !== editor) {
+                            if (!isSelected) {
+                                editor.dispatchCommand(SELECT_CARD_COMMAND, {cardKey: nodeKey, focusEditor: false});
+                            }
+                            return false;
+                        }
+
+                        // so does a click in one of its fields that is open while the card
+                        // isn't being edited, such as a caption kept in a slot
+                        if (!isEditing && isInOpenCardField(editor, event.target)) {
                             if (!isSelected) {
                                 editor.dispatchCommand(SELECT_CARD_COMMAND, {cardKey: nodeKey, focusEditor: false});
                             }

@@ -1,6 +1,6 @@
 import EmojiPickerPortal from '../EmojiPickerPortal';
+import KoenigCardField from '../../KoenigCardField';
 import KoenigComposerContext from '../../../context/KoenigComposerContext.jsx';
-import KoenigNestedEditor from '../../KoenigNestedEditor';
 import PropTypes from 'prop-types';
 import React from 'react';
 import {ColorOptionSetting, SettingsPanel, ToggleSetting} from '../SettingsPanel';
@@ -93,8 +93,6 @@ export function CalloutCard({
     handleColorChange,
     changeEmoji,
     calloutEmoji = '💡',
-    textEditor,
-    textEditorInitialState,
     nodeKey,
     toggleEmojiPicker,
     showEmojiPicker
@@ -151,14 +149,11 @@ export function CalloutCard({
                         }
                     </>}
                 </div>
-                <KoenigNestedEditor
+                <KoenigCardField
                     autoFocus={true}
-                    defaultKoenigEnterBehaviour={true}
-                    initialEditor={textEditor}
-                    initialEditorState={textEditorInitialState}
+                    name="calloutText"
                     placeholderClassName={`font-body text-body font-normal tracking-wide text-grey-500 dark:text-grey-800`}
                     placeholderText={'Callout text...'}
-                    singleParagraph={true}
                     textClassName={`!my-0 w-full whitespace-normal bg-transparent font-body text-body font-normal ${CALLOUT_TEXT_COLORS[color]}`}
                 />
             </div>
@@ -193,8 +188,6 @@ CalloutCard.propTypes = {
     toggleEmoji: PropTypes.func,
     handleColorChange: PropTypes.func,
     changeEmoji: PropTypes.func,
-    textEditor: PropTypes.object,
-    textEditorInitialState: PropTypes.object,
     nodeKey: PropTypes.string,
     toggleEmojiPicker: PropTypes.func,
     showEmojiPicker: PropTypes.bool

@@ -1,20 +1,19 @@
+import BASIC_NODES from './BasicNodes';
+import KoenigCardWrapper from '../components/KoenigCardWrapper';
+import MINIMAL_NODES from './MinimalNodes';
 import ToggleCardIcon from '../assets/icons/kg-card-type-toggle.svg?react';
-import {$canShowPlaceholderCurry} from '@lexical/text';
-import {BASIC_NODES, KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
+import {$isCardFieldEmpty} from '../utils/card-fields';
 import {ToggleNode as BaseToggleNode} from '@tryghost/kg-default-nodes';
 import {ToggleNodeComponent} from './ToggleNodeComponent';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_TOGGLE_COMMAND = createCommand();
 
-export class ToggleNode extends BaseToggleNode {
-    __headingEditor;
-    __headingEditorInitialState;
-    __contentEditor;
-    __contentEditorInitialState;
-
+export class ToggleNode extends withCardFields(BaseToggleNode, {
+    heading: {nodes: MINIMAL_NODES, html: {firstChildInnerContent: true, allowBr: true}, singleParagraph: true, enter: {focusField: 'content'}},
+    content: {nodes: BASIC_NODES, html: {allowBr: true}}
+}) {
     static kgMenu = [{
         label: 'Toggle',
         desc: 'Add collapsible content',
@@ -29,74 +28,17 @@ export class ToggleNode extends BaseToggleNode {
         return ToggleCardIcon;
     }
 
-    constructor(dataset = {}, key) {
-        super(dataset, key);
-
-        setupNestedEditor(this, '__headingEditor', {editor: dataset.headingEditor, nodes: MINIMAL_NODES});
-        setupNestedEditor(this, '__contentEditor', {editor: dataset.contentEditor, nodes: BASIC_NODES});
-
-        // populate nested editors on initial construction
-        if (!dataset.headingEditor && dataset.heading) {
-            populateNestedEditor(this, '__headingEditor', `${dataset.heading}`);
-        }
-        if (!dataset.contentEditor && dataset.content) {
-            populateNestedEditor(this, '__contentEditor', dataset.content);
-        }
-    }
-
-    getDataset() {
-        const dataset = super.getDataset();
-
-        // client-side only data properties such as nested editors
-        const self = this.getLatest();
-        dataset.headingEditor = self.__headingEditor;
-        dataset.headingEditorInitialState = self.__headingEditorInitialState;
-        dataset.contentEditor = self.__contentEditor;
-        dataset.contentEditorInitialState = self.__contentEditorInitialState;
-
-        return dataset;
-    }
-
-    exportJSON() {
-        const json = super.exportJSON();
-
-        // convert nested editor instances back into HTML because their content may not
-        // be automatically updated when the nested editor changes
-        if (this.__headingEditor) {
-            const html = generateNestedEditorHtml(this.__headingEditor);
-            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-            json.heading = cleanedHtml;
-        }
-        if (this.__contentEditor) {
-            const html = generateNestedEditorHtml(this.__contentEditor);
-            const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
-            json.content = cleanedHtml;
-        }
-
-        return json;
-    }
-
     decorate() {
         return (
             <KoenigCardWrapper nodeKey={this.getKey()}>
-                <ToggleNodeComponent
-                    contentEditor={this.__contentEditor}
-                    contentEditorInitialState={this.__contentEditorInitialState}
-                    headingEditor={this.__headingEditor}
-                    headingEditorInitialState={this.__headingEditorInitialState}
-                    nodeKey={this.getKey()}
-                />
+                <ToggleNodeComponent nodeKey={this.getKey()} />
             </KoenigCardWrapper>
         );
     }
 
-    // override the default `isEmpty` check because we need to check the nested editors
-    // rather than the data properties themselves
+    // a toggle with nothing in either field is removed when it is deselected
     isEmpty() {
-        const isHeadingEmpty = this.__headingEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isContentEmpty = this.__contentEditor.getEditorState().read($canShowPlaceholderCurry(false));
-
-        return isHeadingEmpty && isContentEmpty;
+        return $isCardFieldEmpty(this, 'heading') && $isCardFieldEmpty(this, 'content');
     }
 }
 

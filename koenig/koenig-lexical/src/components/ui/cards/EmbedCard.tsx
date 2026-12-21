@@ -14,7 +14,7 @@ import {
 } from '../../../utils/embed-renderer';
 import {UrlInput} from '../UrlInput';
 
-export function EmbedCard({captionEditor, captionEditorInitialState, html, isSelected, rendererUrl, url, urlInputValue, urlPlaceholder, urlError, isLoading, handleUrlChange, handleUrlSubmit, handleRetry, handlePasteAsLink, handleClose}) {
+export function EmbedCard({html, isSelected, rendererUrl, url, urlInputValue, urlPlaceholder, urlError, isLoading, handleUrlChange, handleUrlSubmit, handleRetry, handlePasteAsLink, handleClose}) {
     if (html) {
         return (
             <div>
@@ -34,8 +34,6 @@ export function EmbedCard({captionEditor, captionEditorInitialState, html, isSel
                     <div className="absolute inset-0 z-50 mt-0"></div>
                 </div>
                 <CardCaptionEditor
-                    captionEditor={captionEditor}
-                    captionEditorInitialState={captionEditorInitialState}
                     captionPlaceholder="Type caption for embed (optional)"
                     dataTestId="embed-caption"
                     isSelected={isSelected}
@@ -290,8 +288,6 @@ EmbedCard.propTypes = {
     handleRetry: PropTypes.func,
     handlePasteAsLink: PropTypes.func,
     handleClose: PropTypes.func,
-    captionEditor: PropTypes.object,
-    captionEditorInitialState: PropTypes.object
 };
 
 EmbedIframe.propTypes = {

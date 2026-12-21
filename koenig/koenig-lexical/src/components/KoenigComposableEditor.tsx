@@ -9,6 +9,7 @@ import MarkdownPastePlugin from '../plugins/MarkdownPastePlugin.jsx';
 import MarkdownShortcutPlugin from '../plugins/MarkdownShortcutPlugin';
 import React from 'react';
 import TKPlugin from '../plugins/TKPlugin.jsx';
+import {CardFieldPlugin} from '../plugins/CardFieldPlugin';
 import {ContentEditable} from '@lexical/react/LexicalContentEditable';
 import {EditorPlaceholder} from './ui/EditorPlaceholder';
 import {ExternalControlPlugin} from '../plugins/ExternalControlPlugin';
@@ -19,6 +20,7 @@ import {LinkPlugin} from '@lexical/react/LexicalLinkPlugin';
 import {OnChangePlugin} from '@lexical/react/LexicalOnChangePlugin';
 import {RestrictContentPlugin} from '../index.js';
 import {RichTextPlugin} from '@lexical/react/LexicalRichTextPlugin';
+import {getCardFieldMode} from '../utils/card-fields';
 import {useCollaborationContext} from '@lexical/react/LexicalCollaborationContext';
 import {useIsDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
@@ -54,6 +56,7 @@ const KoenigComposableEditor = ({
     const isEditable = useIsDocumentEditable();
 
     const isNested = !!editor._parentEditor;
+    const hasCardFieldSlots = getCardFieldMode(editor) === 'slots';
     const isDragReorderEnabled = isDragEnabled && !readOnly && !isNested;
 
     const {onChange: sharedOnChange} = useSharedOnChangeContext();
@@ -109,6 +112,8 @@ const KoenigComposableEditor = ({
             <LinkPlugin />
             <OnChangePlugin ignoreHistoryMergeTagChange={false} ignoreSelectionChange={true} onChange={_onChange} />
             {!isCollabActive && <HistoryPlugin externalHistoryState={historyState} />} {/* adds undo/redo, in multiplayer that's handled by yjs */}
+            {/* card fields kept in slots are part of the main document, so the main editor runs them */}
+            {hasCardFieldSlots && <CardFieldPlugin />}
             <KoenigBehaviourPlugin containerElem={editorContainerRef} cursorDidExitAtTop={cursorDidExitAtTop} isNested={isNested} />
             <MarkdownShortcutPlugin transformers={markdownTransformers} />
             {/* formatting changes the document, which a read-only editor must not offer */}

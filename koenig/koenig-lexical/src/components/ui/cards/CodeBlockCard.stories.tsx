@@ -1,8 +1,6 @@
-import populateEditor from '../../../utils/storybook/populate-storybook-editor';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from './../CardWrapper';
 import {CodeBlockCard} from './CodeBlockCard';
-import {MINIMAL_NODES} from '../../../index.js';
-import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -38,17 +36,16 @@ const story = {
 export default story;
 
 const Template = ({display, caption, ...args}) => {
-    const captionEditor = createNestedEditor(MINIMAL_NODES);
-    populateEditor({editor: captionEditor, initialHtml: `${caption}`});
-
     return (
-        <div className="kg-prose">
-            <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
-                <CardWrapper wrapperStyle='code-card' {...display} {...args}>
-                    <CodeBlockCard captionEditor={captionEditor} updateCode={() => {}} {...display} {...args} />
-                </CardWrapper>
+        <CardNodeStory node={{type: 'codeblock', caption}} {...display}>
+            <div className="kg-prose">
+                <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
+                    <CardWrapper wrapperStyle='code-card' {...display} {...args}>
+                        <CodeBlockCard updateCode={() => {}} {...display} {...args} />
+                    </CardWrapper>
+                </div>
             </div>
-        </div>
+        </CardNodeStory>
     );
 };
 

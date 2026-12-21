@@ -136,8 +136,6 @@ export function ImageCard({
     isSelected,
     src,
     onFileChange,
-    captionEditor,
-    captionEditorInitialState,
     altText,
     setAltText,
     setFigureRef,
@@ -181,8 +179,6 @@ export function ImageCard({
                 <CardCaptionEditor
                     altText={altText || ''}
                     altTextPlaceholder="Type alt text for image (optional)"
-                    captionEditor={captionEditor}
-                    captionEditorInitialState={captionEditorInitialState}
                     captionPlaceholder="Type caption for image (optional)"
                     dataTestId="image-caption-editor"
                     isSelected={isSelected}
@@ -230,8 +226,6 @@ ImageCard.propTypes = {
     isSelected: PropTypes.bool,
     src: PropTypes.string,
     onFileChange: PropTypes.func,
-    captionEditor: PropTypes.object,
-    captionEditorInitialState: PropTypes.object,
     altText: PropTypes.string,
     setAltText: PropTypes.func,
     setFigureRef: PropTypes.func,

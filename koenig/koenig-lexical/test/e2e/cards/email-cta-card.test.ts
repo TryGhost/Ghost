@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, cardFieldSelector, createSnippet, fixmeInFirefox, focusEditor, html, initialize, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertEmailCard(page) {
@@ -74,9 +74,7 @@ test.describe('Email card', async () => {
                         <div>Hidden on website and paid newsletter</div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                    <p><span data-lexical-text="true">Hello</span></p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p><span data-lexical-text="true">Hello</span></p>`, {blocks: true})}
                             </div>
                         </div>
                         <div></div>
@@ -119,9 +117,7 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                    <p><span data-lexical-text="true">Hello</span></p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p><span data-lexical-text="true">Hello</span></p>`, {blocks: true})}
                             </div>
                         </div>
                         <hr />
@@ -166,9 +162,7 @@ test.describe('Email card', async () => {
                         <div
                             class="koenig-lexical kg-inherit-styles w-full bg-transparent whitespace-normal font-body text-body text-grey-900 dark:text-grey-200 text-center mx-auto [&amp;:has(.placeholder)]:w-fit [&amp;:has(.placeholder)]:text-left">
                             <div data-kg="editor">
-                                <div class="kg-prose" contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                    <p><span data-lexical-text="true">Hello</span></p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p><span data-lexical-text="true">Hello</span></p>`, {blocks: true, proseClass: true})}
                             </div>
                         </div>
                         <div class="absolute top-0 z-10 !m-0 size-full cursor-default p-0"></div>
@@ -212,9 +206,7 @@ test.describe('Email card', async () => {
                         <div>Hidden on website and paid newsletter</div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                    <p><span data-lexical-text="true">Hello</span></p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p><span data-lexical-text="true">Hello</span></p>`, {blocks: true})}
                             </div>
                         </div>
                         <div>
@@ -326,9 +318,7 @@ test.describe('Email card', async () => {
                     <hr />
                     <div>
                         <div data-kg="editor">
-                            <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                <p><br /></p>
-                            </div>
+                            ${cardFieldHtml('html', html`<p><br /></p>`, {editable: true, blocks: true})}
                         </div>
                         <div><div>Email only text... (optional)</div></div>
                     </div>
@@ -458,7 +448,7 @@ test.describe('Email card', async () => {
         // Create a list
         await page.keyboard.type('- List item 1');
 
-        const emailCard = page.locator('[data-kg-card="email-cta"] > div > div.koenig-lexical > div > div > ul > li:first-child');
+        const emailCard = page.locator(`[data-kg-card="email-cta"] > div > div.koenig-lexical > div > ${cardFieldSelector('html')} ul > li:first-child`);
         await expect(emailCard).toHaveText('List item 1');
     });
 
@@ -540,15 +530,7 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                    <p>
-                                        <span data-lexical-text="true">testing </span>
-                                        <code spellcheck="false" data-lexical-text="true">
-                                            <span>{this}</span>
-                                        </code>
-                                        <span data-lexical-text="true">?</span>
-                                    </p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p> <span data-lexical-text="true">testing </span> <code spellcheck="false" data-lexical-text="true"> <span>{this}</span> </code> <span data-lexical-text="true">?</span> </p>`, {blocks: true})}
                             </div>
                         </div>
                         <hr />
@@ -575,11 +557,7 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                    <p>
-                                        <span data-lexical-text="true">testing {this</span>
-                                    </p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p> <span data-lexical-text="true">testing {this</span> </p>`, {blocks: true})}
                             </div>
                         </div>
                         <hr />

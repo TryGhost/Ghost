@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, createSnippet, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, createSnippet, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertToggleCard(page) {
@@ -49,14 +49,7 @@ test.describe('Toggle card', async () => {
                                 <div class="mr-2 w-full">
                                     <div class="koenig-lexical-heading">
                                         <div data-kg="editor">
-                                            <div
-                                                contenteditable="false"
-                                                spellcheck="true"
-                                                data-lexical-editor="true"
-                                                tabindex="-1"
-                                            >
-                                                <p><em data-lexical-text="true">Heading</em></p>
-                                            </div>
+                                            ${cardFieldHtml('heading', html`<p><em data-lexical-text="true">Heading</em></p>`)}
                                         </div>
                                     </div>
                                 </div>
@@ -68,14 +61,7 @@ test.describe('Toggle card', async () => {
                             <div class="mt-2 w-full visible">
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="false"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                            tabindex="-1"
-                                        >
-                                            <p><span data-lexical-text="true">Content</span></p>
-                                        </div>
+                                        ${cardFieldHtml('content', html`<p><span data-lexical-text="true">Content</span></p>`, {blocks: true})}
                                     </div>
                                 </div>
                             </div>
@@ -98,14 +84,7 @@ test.describe('Toggle card', async () => {
                             <div class="mr-2 w-full">
                                 <div class="koenig-lexical-heading">
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                        >
-                                            <p><br /></p>
-                                        </div>
+                                        ${cardFieldHtml('heading', html`<p><br /></p>`, {editable: true})}
                                     </div>
                                     <div><div>Toggle header</div></div>
                                 </div>
@@ -118,14 +97,7 @@ test.describe('Toggle card', async () => {
                         <div class="mt-2 w-full visible">
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="true"
-                                        role="textbox"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                    >
-                                        <p><br /></p>
-                                    </div>
+                                    ${cardFieldHtml('content', html`<p><br /></p>`, {editable: true, blocks: true})}
                                 </div>
                                 <div><div>Collapsible content</div></div>
                             </div>
