@@ -1,6 +1,7 @@
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import * as fs from 'node:fs';
+import * as module from 'node:module';
+import * as path from 'node:path';
+import * as url from 'node:url';
 
 import { dts } from 'rolldown-plugin-dts';
 import { defineConfig, type Plugin, type UserConfig } from 'vite';
@@ -32,15 +33,25 @@ const tidyRegionComments: Plugin = {
 // plugin looks for it as `typescript`, which is the TypeScript 6 shim here, so it is pointed at
 // `@typescript/native`.
 async function bundleDeclarations(): Promise<Plugin[]> {
-  const typescript = createRequire(import.meta.url).resolve('@typescript/native/package.json');
+  const typescript = module
+    .createRequire(import.meta.url)
+    .resolve('@typescript/native/package.json');
   const { default: getExePath } = (await import(
-    pathToFileURL(join(dirname(typescript), 'lib/getExePath.js')).href
-  )) as { default: () => string };
+    url.pathToFileURL(path.join(path.dirname(typescript), 'lib/getExePath.js')).href
+  )) as {
+    default: (modules: {
+      fs: typeof fs;
+      module: typeof module;
+      path: typeof path;
+      url: typeof url;
+    }) => string;
+  };
   return [
     // Typed as Rolldown plugins, whose `resolveId` options Vite's own type for them narrows.
     ...(dts({
       generator: 'tsgo',
-      tsgo: { path: getExePath() },
+      // Since TypeScript 7.1, the caller passes in the Node modules it uses.
+      tsgo: { path: getExePath({ fs, module, path, url }) },
       cwd: import.meta.dirname,
       tsconfig: 'tsconfig.json',
       // A declaration map would point into src/, which the package doesn't publish.
