@@ -98,7 +98,7 @@ catalog:
   '@storybook/react-vite': 10.6.11
   '@tailwindcss/postcss': 4.3.5
   '@tailwindcss/vite': 4.3.5
-  '@tanstack/react-query': 5.108.8
+  '@tanstack/react-query': 5.108.9
   '@tanstack/react-virtual': 3.15.3
   '@testing-library/dom': 10.4.2
   '@testing-library/jest-dom': 8.0.0
