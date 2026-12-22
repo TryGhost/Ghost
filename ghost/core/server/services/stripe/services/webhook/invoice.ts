@@ -37,11 +37,15 @@ export async function recordInvoicePayment(
     return { result: 'handled' };
   }
   const { api, memberRepository, eventRepository, productRepository } = deps;
+  // Before Stripe is asked for the subscription, so a failing request can't fail a repeated event.
+  if (await eventRepository.hasPaymentForInvoice(invoiceId)) {
+    return { result: 'handled' };
+  }
   const subscription = await api.getSubscription(subscriptionId);
 
   const member = await memberRepository.get({ customer_id: subscription.customer });
   if (member) {
-    if (amountPaid === 0 || (await eventRepository.hasPaymentForInvoice(invoiceId))) {
+    if (amountPaid === 0) {
       return { result: 'handled' };
     }
     try {

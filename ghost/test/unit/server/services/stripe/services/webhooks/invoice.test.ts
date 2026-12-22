@@ -36,6 +36,16 @@ function duplicateEntry(index: string): Error {
 }
 
 describe('recordInvoicePayment', function () {
+  it('answers handled for an invoice already recorded, without asking Stripe for its subscription', async function () {
+    const deps = depsFailingToSave(new Error('saved the payment again'));
+    deps.eventRepository.hasPaymentForInvoice = async (invoiceId) => invoiceId === 'in_1';
+    deps.api.getSubscription = async () => {
+      throw new Error('Stripe is unavailable');
+    };
+
+    assert.deepEqual(await recordInvoicePayment(deps, invoice), { result: 'handled' });
+  });
+
   // The webhook outcome tests deliver one event at a time, so they can't make two deliveries of an
   // invoice both pass the check for a recorded one.
   it('answers handled when another delivery saved the same invoice first', async function () {
