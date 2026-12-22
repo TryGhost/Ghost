@@ -584,6 +584,10 @@
   dir: koenig/kg-markdown-html-renderer
   intents:
     - wet-bats-tell
+"@tryghost/kg-markdown-html-renderer@7.2.17":
+  dir: koenig/kg-markdown-html-renderer
+  intents:
+    - smooth-icons-try
 "@tryghost/kg-markdown-html-renderer@7.2.4":
   dir: koenig/kg-markdown-html-renderer
   intents:
@@ -660,6 +664,10 @@
   intents:
     - fast-eels-kick
     - smart-seas-hug
+"@tryghost/kg-unsplash-selector@0.4.19":
+  dir: koenig/kg-unsplash-selector
+  intents:
+    - weak-mugs-dress
 "@tryghost/kg-unsplash-selector@0.4.4":
   dir: koenig/kg-unsplash-selector
   intents:
@@ -914,6 +922,13 @@
   intents:
     - fast-eels-kick
     - smart-seas-hug
+"@tryghost/koenig-lexical@2.5.6":
+  dir: koenig/koenig-lexical
+  intents:
+    - famous-insects-wash
+    - lucky-moons-kiss
+    - sharp-boats-bathe
+    - weak-mugs-dress
 "@tryghost/metafield-types@0.1.1":
   dir: packages/metafield-types
   intents:
