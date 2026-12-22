@@ -2439,6 +2439,57 @@ describe('Stripe webhook outcomes', function () {
       },
     );
 
+    it('records an invoice’s payment once when Stripe sends its event again, and shows it once in the member’s activity', async function () {
+      const { customer, subscription } = await paidMember();
+      const member = await memberByEmail(customer.email);
+      const before = await paymentsOf(customer.id);
+      const invoice = invoiceFor(subscription);
+
+      await pinOutcome(
+        { type: paid, object: invoice },
+        {
+          // Stripe sends an event again whenever Ghost doesn't acknowledge it in time.
+          attempts: 2,
+          status: 200,
+          writes: async () => {
+            assert.deepEqual(await paymentsAddedSince(customer.id, before), [
+              { amount: 375, currency: 'usd' },
+            ]);
+            const filter = `type:payment_event+data.member_id:'${member.id}'`;
+            const { body } = await adminAgent
+              .get(`/members/events?filter=${encodeURIComponent(filter)}`)
+              .expectStatus(200);
+            const shown = body.events.filter(
+              ({ data }: { data: { stripe_invoice_id: string | null } }) =>
+                data.stripe_invoice_id === invoice.id,
+            );
+            assert.equal(shown.length, 1);
+          },
+          webhook: span({ type: paid, kind: 'invoice', result: 'handled' }),
+          checkout: null,
+        },
+      );
+    });
+
+    it('records both payments when a member pays two invoices of the same amount', async function () {
+      const { customer, subscription } = await paidMember();
+      const before = await paymentsOf(customer.id);
+
+      for (const invoicesPaid of [1, 2]) {
+        await pinOutcome(
+          { type: paid, object: invoiceFor(subscription) },
+          {
+            status: 200,
+            writes: async () => {
+              assert.equal((await paymentsAddedSince(customer.id, before)).length, invoicesPaid);
+            },
+            webhook: span({ type: paid, kind: 'invoice', result: 'handled' }),
+            checkout: null,
+          },
+        );
+      }
+    });
+
     it('responds with 200 and records no payment for a $0 invoice, such as the start of a trial', async function () {
       const { customer, subscription } = await paidMember();
       const before = await paymentsOf(customer.id);

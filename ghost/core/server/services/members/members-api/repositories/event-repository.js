@@ -180,6 +180,20 @@ module.exports = class EventRepository {
     };
   }
 
+  /**
+   * Whether a payment is already recorded for a Stripe invoice.
+   *
+   * @param {string} invoiceId
+   * @returns {Promise<boolean>}
+   */
+  async hasPaymentForInvoice(invoiceId) {
+    const existing = await this._MemberPaymentEvent.findOne(
+      { stripe_invoice_id: invoiceId },
+      { require: false },
+    );
+    return !!existing;
+  }
+
   async registerPayment(data) {
     await this._MemberPaymentEvent.add({
       ...data,
