@@ -263,7 +263,7 @@ catalog:
   '@x402/core': 2.29.0
   '@x402/evm': 2.29.0
   '@x402/hono': 2.29.0
-  hono: 4.13.23
+  hono: 4.13.26
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
@@ -461,6 +461,8 @@ minimumReleaseAgeExclude:
   - node@26.15.1
   # mysql2 security advisories fixed in 3.26.x
   - mysql2@3.26.4
+  # Renovate security update: hono@4.13.26
+  - hono@4.13.26
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published
