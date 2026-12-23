@@ -619,8 +619,8 @@ catalogs:
       specifier: 11.13.0
       version: 11.13.0
     hono:
-      specifier: 4.13.23
-      version: 4.13.23
+      specifier: 4.13.26
+      version: 4.13.26
     html-minifier-next:
       specifier: 9.1.4
       version: 9.1.4
@@ -2526,7 +2526,7 @@ importers:
         version: 2.29.0(mppx@0.17.4)
       '@x402/hono':
         specifier: 'catalog:'
-        version: 2.29.0(hono@4.13.23)(mppx@0.17.4)
+        version: 2.29.0(hono@4.13.26)(mppx@0.17.4)
       archiver:
         specifier: 8.0.0
         version: 8.0.0(bare-buffer@3.7.4)
@@ -2643,7 +2643,7 @@ importers:
         version: 2.1.0
       hono:
         specifier: 'catalog:'
-        version: 4.13.23
+        version: 4.13.26
       html-to-text:
         specifier: 'catalog:'
         version: 10.0.1
@@ -2718,7 +2718,7 @@ importers:
         version: 0.6.6
       mppx:
         specifier: 'catalog:'
-        version: 0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.23)(viem@2.58.14)
+        version: 0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.26)(viem@2.58.14)
       multer:
         specifier: 2.5.0
         version: 2.5.0
@@ -12038,8 +12038,8 @@ packages:
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   hosted-git-info@7.0.2:
@@ -21247,11 +21247,11 @@ snapshots:
       - mppx
       - utf-8-validate
 
-  '@x402/hono@2.29.0(hono@4.13.23)(mppx@0.17.4)':
+  '@x402/hono@2.29.0(hono@4.13.26)(mppx@0.17.4)':
     dependencies:
       '@x402/core': 2.29.0
       '@x402/extensions': 2.29.0(mppx@0.17.4)
-      hono: 4.13.23
+      hono: 4.13.26
     transitivePeerDependencies:
       - bufferutil
       - ethers
@@ -23880,7 +23880,7 @@ snapshots:
     dependencies:
       react-is: 16.13.1
 
-  hono@4.13.23: {}
+  hono@4.13.26: {}
 
   hosted-git-info@7.0.2:
     dependencies:
@@ -25428,7 +25428,7 @@ snapshots:
 
   moment@2.31.0: {}
 
-  mppx@0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.23)(viem@2.58.14):
+  mppx@0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.26)(viem@2.58.14):
     dependencies:
       ox: 0.14.67
       structured-headers: 2.1.0
@@ -25436,9 +25436,9 @@ snapshots:
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
     optionalDependencies:
       '@x402/core': 2.29.0
-      '@x402/hono': 2.29.0(hono@4.13.23)(mppx@0.17.4)
+      '@x402/hono': 2.29.0(hono@4.13.26)(mppx@0.17.4)
       express: 4.22.3(supports-color@10.2.2)
-      hono: 4.13.23
+      hono: 4.13.26
 
   mrmime@2.0.1: {}
 
@@ -28492,7 +28492,7 @@ snapshots:
       ox: 0.16.7
       ws: 8.23.1
     optionalDependencies:
-      mppx: 0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.23)(viem@2.58.14)
+      mppx: 0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.26)(viem@2.58.14)
     transitivePeerDependencies:
       - bufferutil
       - fastslhdsa
