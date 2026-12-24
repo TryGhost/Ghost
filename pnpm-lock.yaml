@@ -703,8 +703,8 @@ catalogs:
       specifier: 2.0.0
       version: 2.0.0
     nodemailer:
-      specifier: 10.6.8
-      version: 10.6.8
+      specifier: 10.6.10
+      version: 10.6.10
     nx:
       specifier: 24.1.1
       version: 24.1.1
@@ -2733,7 +2733,7 @@ importers:
         version: 2.0.0
       nodemailer:
         specifier: 'catalog:'
-        version: 10.6.8
+        version: 10.6.10
       on-headers:
         specifier: 1.1.0
         version: 1.1.0
@@ -4582,7 +4582,7 @@ importers:
     dependencies:
       nodemailer:
         specifier: 'catalog:'
-        version: 10.6.8
+        version: 10.6.10
       parse-email-address:
         specifier: 'catalog:'
         version: 0.0.5
@@ -13661,8 +13661,8 @@ packages:
   nodemailer-stub-transport@1.1.0:
     resolution: {integrity: sha512-4fwl2f+647IIyuNuf6wuEMqK4oEU9FMJSYme8kPckVSr1rXIXcmI6BNcIWO+1cAK8XeexYKxYoFztam0jAwjkA==}
 
-  nodemailer@10.6.8:
-    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
+  nodemailer@10.6.10:
+    resolution: {integrity: sha512-/KBL4vgOhNpd+PHMs/OgZlRE/wcuMi1yQGqL4vewNNqmDxmnHF4QIx7fTdNEOsTpF/HWQPFVvuekno2YQNfA2Q==}
     engines: {node: '>=20.0.0'}
 
   nodemon@3.1.14:
@@ -20337,7 +20337,7 @@ snapshots:
       '@aws-sdk/client-sesv2': 3.1193.0
       '@tryghost/errors': 3.4.8
       '@tryghost/tpl': 2.3.22
-      nodemailer: 10.6.8
+      nodemailer: 10.6.10
       nodemailer-mailgun-transport: 2.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       nodemailer-stub-transport: 1.1.0
     transitivePeerDependencies:
@@ -25575,7 +25575,7 @@ snapshots:
 
   nodemailer-stub-transport@1.1.0: {}
 
-  nodemailer@10.6.8: {}
+  nodemailer@10.6.10: {}
 
   nodemon@3.1.14:
     dependencies:
