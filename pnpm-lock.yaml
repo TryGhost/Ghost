@@ -975,8 +975,8 @@ importers:
         specifier: 'catalog:'
         version: 3.5.2
       html2canvas-pro:
-        specifier: 2.6.8
-        version: 2.6.8
+        specifier: 2.6.9
+        version: 2.6.9
       react:
         specifier: 'catalog:'
         version: 18.3.1
@@ -12094,8 +12094,8 @@ packages:
       vitest:
         optional: true
 
-  html2canvas-pro@2.6.8:
-    resolution: {integrity: sha512-C+AXzqY46OP7YmdrMgn0wD7iY3nO1dB0PdAhOsl64taM2uOxJcylC+I6DHyyoACYiW0zgBE0H3U2xnrWJ2FdCA==}
+  html2canvas-pro@2.6.9:
+    resolution: {integrity: sha512-LL84pNW3YN/NMN4v/4i8T7oqXDPLog1Iq+syRWDV4LDNsSRbJR2APe9TQWPj6wbDGlkDFl1OPvyPziNRHK86WQ==}
 
   html5parser@2.0.2:
     resolution: {integrity: sha512-L0y+IdTVxHsovmye8MBtFgBvWZnq1C9WnI/SmJszxoQjmUH1psX2uzDk21O5k5et6udxdGjwxkbmT9eVRoG05w==}
@@ -23924,7 +23924,7 @@ snapshots:
       '@vitest/expect': 5.1.2
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.5.1))(msw@3.0.10(@types/node@22.20.8)(@typescript/typescript6@6.0.2)(supports-color@10.2.2)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
-  html2canvas-pro@2.6.8: {}
+  html2canvas-pro@2.6.9: {}
 
   html5parser@2.0.2:
     dependencies:
