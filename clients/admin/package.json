@@ -77,7 +77,7 @@
     "semver": "catalog:",
     "sonner": "catalog:",
     "temporal-polyfill": "catalog:",
-    "use-debounce": "10.1.1",
+    "use-debounce": "10.1.2",
     "validator": "catalog:",
     "zod": "catalog:"
   },

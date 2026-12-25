@@ -993,8 +993,8 @@ importers:
         specifier: 'catalog:'
         version: 2.0.8(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       use-debounce:
-        specifier: 10.1.1
-        version: 10.1.1(@types/react@18.3.33)(react@18.3.1)
+        specifier: 10.1.2
+        version: 10.1.2(@types/react@18.3.33)(react@18.3.1)
       zod:
         specifier: 'catalog:'
         version: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
@@ -1222,8 +1222,8 @@ importers:
         specifier: 'catalog:'
         version: 0.3.2
       use-debounce:
-        specifier: 10.1.1
-        version: 10.1.1(@types/react@18.3.33)(react@18.3.1)
+        specifier: 10.1.2
+        version: 10.1.2(@types/react@18.3.33)(react@18.3.1)
       validator:
         specifier: 'catalog:'
         version: 13.15.35
@@ -15903,8 +15903,8 @@ packages:
       '@types/react':
         optional: true
 
-  use-debounce@10.1.1:
-    resolution: {integrity: sha512-kvds8BHR2k28cFsxW8k3nc/tRga2rs1RHYCqmmGqb90MEeE++oALwzh2COiuBLO1/QXiOuShXoSN2ZpWnMmvuQ==}
+  use-debounce@10.1.2:
+    resolution: {integrity: sha512-q+nNvuiazCf7pr1OAj/pnQQC7fR/pusukkaH0X7cWyAWyqt6E4/Pz4YGeI+6RtGTWkrucat2AHT9Pa5BDOfyXA==}
     engines: {node: '>= 16.0.0'}
     peerDependencies:
       '@types/react': '*'
@@ -28297,7 +28297,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.33
 
-  use-debounce@10.1.1(@types/react@18.3.33)(react@18.3.1):
+  use-debounce@10.1.2(@types/react@18.3.33)(react@18.3.1):
     dependencies:
       react: 18.3.1
     optionalDependencies:

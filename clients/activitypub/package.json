@@ -38,7 +38,7 @@
     "react-hook-form": "7.94.0",
     "react-router": "catalog:",
     "sonner": "catalog:",
-    "use-debounce": "10.1.1",
+    "use-debounce": "10.1.2",
     "zod": "catalog:"
   },
   "devDependencies": {
