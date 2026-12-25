@@ -611,17 +611,25 @@
       automerge: true,
     },
 
-    // Docker tag changes can alter runtime/service behavior even without a
-    // manifest change. Keep those updates manual and visibly labelled; the
-    // controlled digest rule immediately below remains automergeable.
-    // ghost/traffic-analytics is excluded: see its own rule below.
+    // Docker images. An image pinned in a CI or local dev file only runs in
+    // CI tests or on developers' machines, so its updates automerge once CI
+    // passes. An image pinned anywhere else can ship to or run in production
+    // (Dockerfile.production, and its `docker/dockerfile` syntax image), so
+    // its updates wait for a person. The rules below set the automerge
+    // default for every Docker update, then "Docker updates outside CI and
+    // local dev need human review" takes it back for every file not on its
+    // list. A new Dockerfile or workflow therefore needs a person until it is
+    // added to that list.
+
+    // Non-major tag updates (MySQL 8.3 -> 8.4 for the CI test services, an
+    // aws-cli patch for local storage) automerge after CI passes. Majors stay
+    // manual: see "Require human review for Docker major updates" below.
     {
-      description: 'Require human review for Docker tag updates',
+      description: 'Automerge non-major Docker tag updates after CI passes',
       matchDatasources: ['docker'],
-      matchPackageNames: ['!ghost/traffic-analytics'],
-      matchUpdateTypes: ['major', 'minor', 'patch'],
-      automerge: false,
-      addLabels: ['needs:review'],
+      matchUpdateTypes: ['minor', 'patch'],
+      automerge: true,
+      automergeType: 'pr',
     },
 
     // We publish ghost/traffic-analytics, and Ghost's production image does
@@ -632,21 +640,11 @@
     // on the same weekend schedule as the digest group below. Its majors
     // stay manual and labelled, like every other Docker tag.
     {
-      description: 'Weekly automerge for ghost/traffic-analytics minor and patch tag updates',
+      description: 'Weekly schedule for ghost/traffic-analytics minor and patch tag updates',
       matchDatasources: ['docker'],
       matchPackageNames: ['ghost/traffic-analytics'],
       matchUpdateTypes: ['minor', 'patch'],
       schedule: ['* * * * 0,6'],
-      automerge: true,
-      automergeType: 'pr',
-    },
-    {
-      description: 'Require human review for ghost/traffic-analytics major tag updates',
-      matchDatasources: ['docker'],
-      matchPackageNames: ['ghost/traffic-analytics'],
-      matchUpdateTypes: ['major'],
-      automerge: false,
-      addLabels: ['needs:review'],
     },
 
     // The shared preset groups every github-actions manager update into the
@@ -654,7 +652,7 @@
     // images in workflows (MySQL, Redis). One reviewed image then held the
     // whole group back from automerge, as the MySQL 8.0 -> 8.3 move did in
     // #34036. Give each image its own PR. This comes before the "Docker
-    // image digests" group below, so the images listed there stay grouped.
+    // image digests" group below, so their digests still join that group.
     {
       description: 'Workflow container and service images get their own PR, not the GitHub Actions group',
       matchManagers: ['github-actions'],
@@ -662,10 +660,9 @@
       groupName: null,
     },
 
-    // Batch internal Docker digest pins into a single weekly PR and
-    // automerge after CI passes. Scoped to base images we control or
-    // pin purely for build reproducibility, so digest rotations don't
-    // change runtime behavior. Frequently-rotating upstream tags
+    // Batch Docker digest re-pins into a single weekly PR and automerge
+    // after CI passes. A digest re-pin keeps the same tag, so it only picks
+    // up the image's rebuild. Frequently-rotating upstream tags
     // (notably `tinybird-local:latest`) were opening ~5 individual PRs
     // per week, each running the full E2E lane (~70-150 job-min) for a
     // tweak with no runtime impact. A weekend-only `schedule` batches the
@@ -673,21 +670,14 @@
     // (all weekend, weekday evenings) lands it without human review. Sunday
     // stays in the window because updateNotScheduled: false skips
     // off-schedule branches before the automerge check.
-    // Digests for images not in this list (e.g. the pinned `redis` in
-    // ci.yml services) still open individually — they're rare and
-    // intentionally human-reviewed.
+    // This rule once listed seven images by name, so the MySQL and Redis
+    // digests fell through to the shared preset's "Docker digests" group
+    // (#34303) or their own PR (#34304), neither of which automerged. It now
+    // takes every Docker digest; the next rule moves digests outside CI and
+    // local dev back out of the group.
     {
-      description: 'Group + weekly-schedule internal Docker digest updates; automerge after CI passes',
+      description: 'Group + weekly-schedule Docker digest updates; automerge after CI passes',
       matchDatasources: ['docker'],
-      matchPackageNames: [
-        'ghost/traffic-analytics',
-        'tinybirdco/tinybird-local',
-        'python',
-        'ghcr.io/astral-sh/uv',
-        'axllent/mailpit',
-        'caddy',
-        'stripe/stripe-cli',
-      ],
       matchUpdateTypes: ['digest'],
       groupName: 'Docker image digests',
       schedule: ['* * * * 0,6'],
@@ -695,6 +685,45 @@
       automergeType: 'pr',
       // The group recurs under the same title; see the global recreateWhen.
       recreateWhen: 'auto',
+    },
+
+    // Docker tag changes can alter runtime/service behavior even without a
+    // manifest change, and a digest re-pin can too when the image ships.
+    // Keep every Docker update outside CI and local dev manual and visibly
+    // labelled, in its own PR, so it can't hold back the automerging digest
+    // group above. Only list files whose images run in CI tests or local
+    // dev: ci.yml's MySQL and Redis test services, tinybird.yml's Tinybird
+    // Local test service, the dev compose files, the dev and E2E runner
+    // Dockerfiles, and docker/tb-cli, which only deploys to Tinybird Local.
+    {
+      description: 'Docker updates outside CI and local dev need human review',
+      matchDatasources: ['docker'],
+      matchFileNames: [
+        '!.devcontainer/**',
+        '!.github/workflows/ci.yml',
+        '!.github/workflows/tinybird.yml',
+        '!compose.dev*.yaml',
+        '!docker/dev-gateway/**',
+        '!docker/dev-url-testing/**',
+        '!docker/fake-mailgun/**',
+        '!docker/fake-upgrades/**',
+        '!docker/ghost-dev/**',
+        '!docker/tb-cli/**',
+        '!e2e/**',
+      ],
+      groupName: null,
+      automerge: false,
+      addLabels: ['needs:review'],
+    },
+
+    // A major image update can change behavior or data formats (e.g.
+    // Redis 7 -> 8), so it waits for a person wherever the image runs.
+    {
+      description: 'Require human review for Docker major updates',
+      matchDatasources: ['docker'],
+      matchUpdateTypes: ['major'],
+      automerge: false,
+      addLabels: ['needs:review'],
     },
 
     // better-auth publishes several releases a week, so every soak-cleared
@@ -775,6 +804,18 @@
       matchJsonata: ['isVulnerabilityAlert = true'],
       automerge: true,
       automergeType: 'pr',
+    },
+
+    // The weekly "GitHub Actions" and "Test and lint tooling" groups recur
+    // under the same title, so the global recreateWhen: 'never' opened each
+    // week's PR with "Automerge: Disabled because a matching PR was
+    // automerged previously". Both groups come from the shared preset, so
+    // match them by their final group name. This stays last so every rule
+    // that sets or clears groupName has already run.
+    {
+      description: 'Keep the weekly GitHub Actions and Test and lint tooling groups automerging',
+      matchJsonata: ["groupName in ['GitHub Actions', 'Test and lint tooling']"],
+      recreateWhen: 'auto',
     },
   ],
 }
