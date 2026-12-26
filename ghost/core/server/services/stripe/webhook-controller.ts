@@ -3,6 +3,8 @@ import logging from '@tryghost/logging';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
+import { withTraceContext } from '../../lib/tracing/trace-context';
+import { checkoutTraceOf } from './checkout-trace';
 import type { StripeTracking, WebhookAttempt } from './tracking';
 import { classifyFailure, FAILURE_CODES, type Failure } from './failures';
 import {
@@ -182,7 +184,9 @@ export class WebhookController {
             'Ignored a Stripe webhook for a customer on stripeWebhookCustomerIgnoreList',
           );
         }
-        const handled = await run(this.#commands, event);
+        const handled = await withTraceContext(checkoutTraceOf(verified), () =>
+          run(this.#commands, event),
+        );
         if (handled.result === 'refused') {
           logRefusal(handled, envelope);
         }
