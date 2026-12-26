@@ -41,8 +41,12 @@ describe('isCustomSlug', () => {
     ['unicode-ttitle', 'Ünïcödé Ttitle', false],
     ['my-own-slug', 'Hello', true],
     ['hello-2', 'Hello', true],
-    ['whatever', DEFAULT_TITLE, false],
+    ['untitled', DEFAULT_TITLE, false],
     ['untitled-3', DEFAULT_TITLE, false],
+    ['whatever', DEFAULT_TITLE, true],
+    ['my-custom-url', DEFAULT_TITLE, true],
+    ['untitled-post', DEFAULT_TITLE, true],
+    ['untitled-', DEFAULT_TITLE, true],
     ['foo-copy-2', 'Foo (Copy)', false],
     ['anything', 'Foo (Copy)', false],
     ['anything', 'Foo (copy)', true],
@@ -108,6 +112,8 @@ describe('createSlugMachine', () => {
     it.each([
       ['new blank post', { slug: '', title: '' }, 'derived'],
       ['saved untitled post', { slug: 'untitled', title: DEFAULT_TITLE }, 'derived'],
+      ['deduplicated untitled post', { slug: 'untitled-2', title: DEFAULT_TITLE }, 'derived'],
+      ['untitled post with a custom slug', { slug: 'my-url', title: DEFAULT_TITLE }, 'custom'],
       ['derived slug', { slug: 'hello', title: 'Hello' }, 'derived'],
       ['custom slug', { slug: 'my-slug', title: 'Hello' }, 'custom'],
       ['deduped slug reads as custom', { slug: 'hello-2', title: 'Hello' }, 'custom'],
@@ -370,6 +376,22 @@ describe('createSlugMachine', () => {
       await expect(machine.titleCommitted('Real title')).resolves.toEqual({
         slug: 'real-title',
         source: 'generated',
+      });
+    });
+
+    it('keeps a slug typed while (Untitled) when a title is added after reload', async () => {
+      const { machine, generateSlug } = createHarness();
+      machine.loaded({ slug: 'my-custom-test-url', title: DEFAULT_TITLE });
+
+      await expect(machine.titleCommitted('Test headline')).resolves.toEqual({
+        slug: 'my-custom-test-url',
+        source: 'unchanged',
+        reason: 'custom',
+      });
+      expect(generateSlug).not.toHaveBeenCalled();
+      expect(machine.getState()).toMatchObject({
+        slug: 'my-custom-test-url',
+        mode: 'custom',
       });
     });
 
