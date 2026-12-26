@@ -363,12 +363,6 @@ html.theme-switching *::after {
   border-bottom-width: 0;
 }
 
-/* Once the header has stuck, its solid background is the edge on its own.
-   Transparent rather than gone, so the header doesn't shift as it sticks. */
-[data-large-title-header][data-condensed] [data-page-header='page-header'] {
-  border-bottom-color: transparent;
-}
-
 [data-large-title-header] [data-page-header='page-header'] ~ * {
   margin-top: 24px;
 }
@@ -407,6 +401,8 @@ html.theme-switching *::after {
   table:not([data-table-labels='pinned'] table)
   > thead
   tr {
+  /* Let sticky cells stack above the isolated body rows. */
+  isolation: auto;
   border-bottom-width: 0;
 }
 
@@ -433,18 +429,32 @@ html.theme-switching *::after {
    this utility (e.g. max-sm:shade-row-end) at the same breakpoint. */
 @utility shade-row-end {
   tr.shade-row > & {
-    padding-inline-end: 0;
+    padding-inline-end: var(--list-row-padding-inline);
   }
 
   tr.shade-row > &::before {
-    inset-inline-end: calc(-4 * var(--spacing));
-    border-start-end-radius: var(--radius-md);
-    border-end-end-radius: var(--radius-md);
+    inset-inline-end: calc(-1 * var(--list-row-overhang));
+    border-start-end-radius: var(--list-row-radius);
+    border-end-end-radius: var(--list-row-radius);
   }
 
   tr.shade-row-inset > &::before {
     inset-inline-end: 0;
   }
+}
+
+/* When table cells stack, inset and highlight the whole grid once. */
+@utility shade-row-stacked {
+  &:where([data-admin7-design='true'] *) {
+    --shade-row-cell-padding: 0px;
+    --shade-row-grid-fill: '';
+    --shade-row-cell-fill: none;
+    padding-inline: var(--list-row-padding-inline);
+  }
+}
+
+.shade-row:not(tr):where([data-admin7-design='true'] *) {
+  padding-inline: var(--list-row-padding-inline);
 }
 
 .shade-row {
@@ -458,9 +468,9 @@ tr.shade-row > :is(td, th)::before {
   content: '';
   display: block;
   position: absolute;
-  inset: 0 calc(-4 * var(--spacing));
+  inset: 0 calc(-1 * var(--list-row-overhang));
   z-index: -1;
-  border-radius: var(--radius-md);
+  border-radius: var(--list-row-radius);
   background-color: var(--table-row-hover);
   opacity: 0;
   pointer-events: none;
@@ -479,9 +489,8 @@ tr:is(
   pointer-events: inherit;
 }
 
-/* A native primary link/button stretches over blank row space and the side
- gutters. Its ancestors up to the row must be static; secondary controls sit
- above the transparent overlay with relative positioning and z-10. */
+/* A primary link or button covers the highlighted area. Keep its ancestors
+   static up to the row and position secondary controls above the overlay. */
 .shade-row .shade-row-primary:not(.absolute, .fixed, .sticky) {
   position: static;
 }
@@ -491,7 +500,7 @@ tr:is(
   content: '';
   display: block;
   position: absolute;
-  inset: 0 calc(-4 * var(--spacing));
+  inset: 0 calc(-1 * var(--list-row-overhang));
   z-index: 1;
 }
 
@@ -504,37 +513,37 @@ tr:is(
   background-color: var(--background);
 }
 
-/* The cell spacing between columns stays intact; only the outside inset is
- removed, including row headings used in the first column. */
+/* Keep header and body edges aligned without changing inter-column spacing. */
 .shade-row > :is(td, th):first-child {
-  padding-inline-start: 0;
+  padding-inline-start: var(--shade-row-cell-padding, var(--list-row-padding-inline));
 }
 
 .shade-row > :is(td, th):last-child {
-  padding-inline-end: 0;
+  padding-inline-end: var(--shade-row-cell-padding, var(--list-row-padding-inline));
 }
 
 /* Native table-row generated content becomes an anonymous column with a fixed
  colgroup, even when absolutely positioned. Paint inside the real cells. */
 tr.shade-row::before {
-  content: none;
+  content: var(--shade-row-grid-fill, none);
 }
 
 tr.shade-row > :is(td, th)::before {
+  content: var(--shade-row-cell-fill, '');
   inset-inline: 0;
   border-radius: 0;
 }
 
 tr.shade-row > :is(td, th):first-child::before {
-  inset-inline-start: calc(-4 * var(--spacing));
-  border-start-start-radius: var(--radius-md);
-  border-end-start-radius: var(--radius-md);
+  inset-inline-start: calc(-1 * var(--list-row-overhang));
+  border-start-start-radius: var(--list-row-radius);
+  border-end-start-radius: var(--list-row-radius);
 }
 
 tr.shade-row > :is(td, th):last-child::before {
-  inset-inline-end: calc(-4 * var(--spacing));
-  border-start-end-radius: var(--radius-md);
-  border-end-end-radius: var(--radius-md);
+  inset-inline-end: calc(-1 * var(--list-row-overhang));
+  border-start-end-radius: var(--list-row-radius);
+  border-end-end-radius: var(--list-row-radius);
 }
 
 tr.shade-row.shade-row-inset > :is(td, th)::before {

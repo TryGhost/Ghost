@@ -20,6 +20,7 @@ import {
   Recharts,
   abbreviateNumber,
   calculateYAxisWidth,
+  cn,
   formatDisplayDateWithRange,
   formatNumber,
   getYRange,
@@ -44,11 +45,12 @@ const formatKpi = (value: number) => {
 const CommentsKpis: React.FC<{
   stats: CommentsOverviewStats | undefined;
   range: number;
+  ruled: boolean;
   comparisonDays?: number;
   tab: CommentsAnalyticsTab;
   isLoading: boolean;
   onTabChange: (tab: CommentsAnalyticsTab) => void;
-}> = ({ stats, range, comparisonDays, tab, isLoading, onTabChange }) => {
+}> = ({ stats, range, ruled, comparisonDays, tab, isLoading, onTabChange }) => {
   const { label, color } = TABS[tab];
   // admin7Design charts are flat, like the newsletter analytics bars
   const { admin7Design } = useShade();
@@ -83,7 +85,15 @@ const CommentsKpis: React.FC<{
             ? getTrend(stats.totals[key], stats.previous_totals[key], range)
             : { direction: 'hidden' as const, value: '' };
           return (
-            <KpiTabTrigger key={key} className="h-auto p-4" value={key}>
+            <KpiTabTrigger
+              key={key}
+              className={
+                ruled
+                  ? 'group h-auto px-2 pt-6 pb-4 hover:bg-transparent hover:after:opacity-100 data-[state=inactive]:after:bg-border-strong [&:not(:last-child)]:border-r-0'
+                  : 'h-auto p-4'
+              }
+              value={key}
+            >
               <KpiTabValue
                 data-testid={`comments-analytics-kpi-${key}`}
                 diffDirection={trend.direction}
@@ -111,7 +121,7 @@ const CommentsKpis: React.FC<{
           );
         })}
       </TabsList>
-      <div className="mt-4 h-[200px] px-4">
+      <div className={cn('mt-4 h-[200px]', !ruled && 'px-4')}>
         {isLoading ? (
           <Inline className="size-full" justify="center">
             <BarChartLoadingIndicator />

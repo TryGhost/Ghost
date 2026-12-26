@@ -188,7 +188,7 @@ describe('Member detail custom fields', () => {
       const contentX = value.element().getBoundingClientRect().x;
       await action.hover();
 
-      expect(getComputedStyle(row, '::before').left).toBe('-16px');
+      expect(getComputedStyle(row, '::before').left).toBe(admin7Design ? '0px' : '-16px');
       expect(getComputedStyle(row, '::before').opacity).toBe('1');
       expect(getComputedStyle(row).borderBottomColor).toBe('rgba(0, 0, 0, 0)');
       expect(getComputedStyle(row.previousElementSibling!).borderBottomColor).toBe(

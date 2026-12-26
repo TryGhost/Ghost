@@ -8,8 +8,9 @@ import type { CommentsAnalytics } from './use-comments-analytics';
 
 const CommentsAnalyticsPanel: React.FC<{
   analytics: CommentsAnalytics;
+  ruled?: boolean;
   onFilter: (field: 'post' | 'author', id: string) => void;
-}> = ({ analytics, onFilter }) => {
+}> = ({ analytics, ruled = false, onFilter }) => {
   const { range, customRange, tab, setTab, overview, topPosts, topCommenters } = analytics;
   const period = customRange ? 'in the selected period' : getPeriodText(range);
   const comparisonDays = customRange
@@ -44,7 +45,7 @@ const CommentsAnalyticsPanel: React.FC<{
     <Stack
       aria-busy={queries.some(({ isFetching }) => isFetching)}
       data-testid="comments-analytics"
-      gap="lg"
+      gap={ruled ? 'xl' : 'lg'}
     >
       {failed ? (
         <Stack align="center" className="py-10 text-center" gap="md">
@@ -60,11 +61,15 @@ const CommentsAnalyticsPanel: React.FC<{
         </Stack>
       ) : (
         <>
-          <Card className="overflow-hidden pb-4">
+          <Card
+            className={ruled ? 'bg-transparent' : 'overflow-hidden pb-4'}
+            variant={ruled ? 'plain' : 'outline'}
+          >
             <CommentsKpis
               comparisonDays={comparisonDays}
               isLoading={overview.isLoading}
               range={range}
+              ruled={ruled}
               stats={overview.data?.stats[0]}
               tab={tab}
               onTabChange={setTab}
@@ -75,6 +80,7 @@ const CommentsAnalyticsPanel: React.FC<{
             description={`Posts with the most comments ${period}`}
             isLoading={topPosts.isLoading}
             rows={postRows}
+            ruled={ruled}
             title="Top posts"
             onSelect={({ id }) => onFilter('post', id)}
           />
@@ -83,6 +89,7 @@ const CommentsAnalyticsPanel: React.FC<{
             description={`Members who commented most ${period}`}
             isLoading={topCommenters.isLoading}
             rows={commenterRows}
+            ruled={ruled}
             title="Top commenters"
             onSelect={({ id }) => onFilter('author', id)}
           />

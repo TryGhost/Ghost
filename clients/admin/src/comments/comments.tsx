@@ -23,6 +23,7 @@ import { getSiteTimezone } from '@tryghost/admin-x-framework/utils/get-site-time
 import { serializeCommentFilters } from './comment-filter-query';
 import { shouldDelayCommentDateFilterHydration, useFilterState } from './hooks/use-filter-state';
 import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useCommentsAnalytics } from './analytics/use-comments-analytics';
 import { useSearchParams } from '@tryghost/admin-x-framework';
 import { useWideLayout } from './analytics/use-wide-layout';
@@ -46,6 +47,7 @@ const CommentsPage: React.FC<{
   const dislikesEnabled = true;
   const analyticsEnabled = !singleCommentId;
   const wideLayout = useWideLayout();
+  const admin7Design = useFeatureFlag('admin7Design');
   const [analyticsSheetOpen, setAnalyticsSheetOpen] = useState(false);
   // Narrow screens fetch nothing until the sheet first opens
   const [analyticsSheetOpened, setAnalyticsSheetOpened] = useState(false);
@@ -265,8 +267,12 @@ const CommentsPage: React.FC<{
                 {commentsBody}
               </Stack>
               {showAnalytics && (
-                <CommentsAnalyticsRail>
-                  <CommentsAnalyticsPanel analytics={analytics} onFilter={handleAnalyticsFilter} />
+                <CommentsAnalyticsRail ruled={admin7Design}>
+                  <CommentsAnalyticsPanel
+                    analytics={analytics}
+                    ruled={admin7Design}
+                    onFilter={handleAnalyticsFilter}
+                  />
                 </CommentsAnalyticsRail>
               )}
             </Inline>
