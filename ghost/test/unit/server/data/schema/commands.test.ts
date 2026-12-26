@@ -206,7 +206,7 @@ describe('schema commands', function () {
   // The database suites run on MySQL only, so this is what covers SQLite, which can only
   // declare a foreign key while creating the table.
   describe('a foreign key over several columns, on SQLite', function () {
-    let knex: ReturnType<typeof createKnex>;
+    let knex: Knex;
 
     beforeEach(async function () {
       knex = createKnex({
