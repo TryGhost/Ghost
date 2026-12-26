@@ -126,8 +126,8 @@ export const APP_READS: Partial<Record<string, Reads>> = {
   'newsletter:read': NEWSLETTERS,
   'post:read_stats': {
     // How an email's sending went, with whether opens, clicks and feedback were tracked at all,
-    // and the member events behind each count, counted but never read: which member, what they
-    // wrote, or who the email went to
+    // the links in it, and the member events behind each count, counted but never read: which
+    // member, what they wrote, or who the email went to
     columns: {
       emails: [
         'status',
@@ -147,6 +147,9 @@ export const APP_READS: Partial<Record<string, Reads>> = {
       members_feedback: ['score'],
       members_created_events: ['attribution_id', 'attribution_type', 'source'],
       members_subscription_created_events: ['attribution_id', 'attribution_type'],
+      // A link's clicks are the ones since it was last edited
+      members_click_events: ['created_at'],
+      redirects: ['from', 'to', 'created_at', 'updated_at'],
     },
     rows: [
       'emails',
@@ -410,10 +413,11 @@ export async function removeAppTokens(knex: Knex) {
 /**
  * Gives a post a newsletter and a paid tier, and that tier a benefit and a requirement whose
  * answer is saved into a member field, so each table a post's or a tier's record reads from
- * holds a row.
+ * holds a row. The fixtures' links get a destination that is a URL, as Ghost can't read theirs.
  */
 export async function seedRelations(knex: Knex, post: { id: string; newsletterId: string }) {
   const now = new Date();
+  await knex('redirects').update({ to: 'https://example.com/a-link/' });
   const tier = await knex('products').where({ type: 'paid' }).first('id');
   await knex('posts')
     .where({ id: post.id })

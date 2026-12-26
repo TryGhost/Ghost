@@ -163,6 +163,35 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     }
   });
 
+  it('returns a link its post, its addresses and its clicks, and reports any other field for staff', function () {
+    const link = { link_id: 'link-1', from: 'https://site.test/r/abc', to: 'https://example.com/' };
+    const response = () => ({
+      links: [
+        {
+          post_id: 'post-1',
+          member_id: 'member-1',
+          link: { ...link, edited: false, automationActionRevisionId: 'revision-1' },
+          count: { clicks: 2, members: ['member-1'] },
+        },
+      ],
+    });
+
+    for (const reader of [app, scopedStaff(['post:read', 'post:read_stats'])]) {
+      assert.deepEqual(stripToSchema(response(), responseSchema(reader), fail), {
+        links: [{ post_id: 'post-1', link: { ...link, edited: false }, count: { clicks: 2 } }],
+      });
+    }
+
+    const reported: string[] = [];
+    const kept = stripToSchema(response(), responseSchema(admin), (path) => reported.push(path));
+    assert.deepEqual(kept, response());
+    assert.deepEqual(reported, [
+      'links[].member_id',
+      'links[].link.automationActionRevisionId',
+      'links[].count.members',
+    ]);
+  });
+
   // The strip follows only objects, arrays, optional and nullable. An object under any other kind
   // is kept whole, so a record placed there would stop removing keys without any test failing.
   it('places every object an app reads where the strip follows it', function () {
