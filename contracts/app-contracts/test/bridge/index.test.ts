@@ -25,6 +25,7 @@ describe('the bridge entry point', () => {
       'OVERLAY_FRAME_NAME',
       'OVERLAY_TINTS',
       'OverlayOptionsSchema',
+      'PLACE_FEATURE_NAMES',
       'POST_FIELD_SCOPES',
       'PathMoveSchema',
       'PlaceSchema',

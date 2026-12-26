@@ -97,6 +97,7 @@ describe('the package', () => {
   it.each([
     ['index', ['@quilted/threads']],
     ['backend', ['jose', 'zod']],
+    ['scopes', []],
   ])('%s.js loads only %j, through every chunk it imports', (entry, packages) => {
     expect(reachableImports(code(entry))).toEqual(new Set(packages));
   });
@@ -136,6 +137,7 @@ describe('the package', () => {
       'backend',
       ['CHALLENGE_PATH', 'MANIFEST_PATH', 'handleChallenge', 'serveManifest', 'withGhostApp'],
     ],
+    ['scopes', ['describeScopes']],
     ['vite', ['ghostApp']],
   ])('%s.js exports %j', (entry, names) => {
     expect(exportsOf(code(entry))).toEqual(names);
@@ -144,6 +146,7 @@ describe('the package', () => {
   it.each([
     ['index', []],
     ['backend', []],
+    ['scopes', []],
     ['tooling', []],
     ['vite', ['"vite"']],
   ])(
@@ -233,6 +236,7 @@ describe('the package', () => {
         'withGhostApp',
       ],
     ],
+    ['scopes', ['AppPermissionKey', 'ScopeLine', 'describeScopes']],
     ['tooling', undefined],
   ])(
     'declares every type %s exports, with nothing missing',
