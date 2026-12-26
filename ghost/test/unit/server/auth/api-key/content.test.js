@@ -85,6 +85,25 @@ describe('Content API Key Auth', function () {
     return promise;
   });
 
+  it('passes a failed key lookup to the error handler unchanged', function () {
+    const { promise, resolve } = Promise.withResolvers();
+    const failure = Object.assign(new Error('Connection lost: The server closed the connection.'), {
+      code: 'PROTOCOL_CONNECTION_LOST',
+    });
+    apiKeyStub.withArgs({ secret: fakeApiKey.secret }).returns(Promise.reject(failure));
+    const req = {
+      query: {
+        key: fakeApiKey.secret,
+      },
+    };
+
+    authenticateContentApiKey(req, {}, function next(err) {
+      assert.equal(err, failure);
+      resolve();
+    });
+    return promise;
+  });
+
   it("shouldn't authenticate with invalid request", function () {
     const { promise, resolve } = Promise.withResolvers();
     const req = {
