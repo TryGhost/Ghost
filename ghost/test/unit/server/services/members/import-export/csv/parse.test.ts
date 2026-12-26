@@ -153,6 +153,31 @@ describe('parse', function () {
     }
   });
 
+  it('rejects a file with an unclosed quote instead of dropping the rows after it', async function () {
+    await assert.rejects(() => parse(csvPath + 'unclosed-quote.csv', DEFAULT_HEADER_MAPPING), {
+      errorType: 'ValidationError',
+      message:
+        'Row 3 of this file has a quotation mark that is unclosed or out of place. Please fix it and try again.',
+    });
+  });
+
+  it('rejects a file with a stray quote that joins two rows into one', async function () {
+    await assert.rejects(() => parse(csvPath + 'stray-quote.csv', DEFAULT_HEADER_MAPPING), {
+      errorType: 'ValidationError',
+      message:
+        'Row 2 of this file has a quotation mark that is unclosed or out of place. Please fix it and try again.',
+    });
+  });
+
+  it('reads escaped quotes and line breaks inside a quoted cell', async function () {
+    const result = await parse(csvPath + 'quoted-cells.csv', DEFAULT_HEADER_MAPPING);
+
+    assert.deepEqual(result, [
+      { email: 'jbloggs@example.com', name: 'Joe "JB" Bloggs' },
+      { email: 'test@example.com', name: 'Test\nMember' },
+    ]);
+  });
+
   it('rejects with error for non-existent file path', async function () {
     await assert.rejects(
       () => parse(csvPath + 'does-not-exist.csv', DEFAULT_HEADER_MAPPING),
