@@ -283,7 +283,12 @@ const commonTests = (method: 'add' | 'edit') => {
     });
   }
 
-  it.each([undefined, '24', -24, 0, 24.5, 721])(
+  it('accepts a 1440-hour wait', async () => {
+    const request = { ...payload, actions: [{ ...action, data: { wait_hours: 1440 } }] };
+    await expect(serializeInput(method, request)).resolves.toEqual(request);
+  });
+
+  it.each([undefined, '24', -24, 0, 24.5, 1441])(
     'rejects invalid wait hours: %j',
     async (wait_hours) => {
       await expect(
