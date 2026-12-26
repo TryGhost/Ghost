@@ -35,7 +35,7 @@ function serve() {
 
 const render = () =>
   renderAdminApp('/automations/first', {
-    labs: { automations: true, automationsLeadMagnets: true },
+    labs: { automations: true },
   });
 
 describe('Live automation label trigger', () => {
