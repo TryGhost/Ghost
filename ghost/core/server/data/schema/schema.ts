@@ -1225,6 +1225,7 @@ const schema = {
     // so we should decide whether we should reduce it down in the future
     currency: { type: 'string', maxlength: 191, nullable: false },
     source: { type: 'string', maxlength: 50, nullable: false },
+    stripe_invoice_id: { type: 'string', maxlength: 255, nullable: true, unique: true },
     created_at: { type: 'dateTime', nullable: false },
   },
   members_login_events: {
