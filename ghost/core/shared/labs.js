@@ -34,7 +34,6 @@ const GA_FEATURES = [
   'admin7EditorImprovements',
   'inAppSupport',
   'memberSegments',
-  'automationsLeadMagnets',
   'editorPresencePolling',
   'editorPresence',
   'editorLeaseV2',
