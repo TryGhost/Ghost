@@ -305,6 +305,34 @@ describe('Ghost(Pro) billing', () => {
       .toEqual({ query: 'routeUpdate', response: '/plans' });
   });
 
+  it('opens the subscribed legacy product checkout from the exceeded member limit banner', async () => {
+    await fakeFrameOrigin(BILLING_ORIGIN, billingStandIn(READY));
+    const messages = standInMessages();
+    await renderBilling('/pro');
+    await postFromBillingApp(messages, {
+      subscription: {
+        status: 'active',
+        meta: {
+          baseProduct: {
+            stripe_product_id: 'prod_LegacyBusiness',
+            stripe_price_id: 'price_legacy',
+            billing_period: 'month',
+          },
+        },
+      },
+      currentPrice: { legacy: true, stripe_price_id: 'price_legacy' },
+      exceededLimits: ['members'],
+      checkoutRoute: '/checkout/LegacyBusiness-month',
+    });
+    await billingAppSettled(messages);
+
+    await page.getByRole('link', { name: 'confirm pricing for this number of members' }).click();
+    await expect.poll(currentRoute).toBe('/pro/checkout/LegacyBusiness-month');
+    await expect
+      .poll(() => received(messages, 'query').at(-1))
+      .toEqual({ query: 'routeUpdate', response: '/checkout/LegacyBusiness-month' });
+  });
+
   it('opens plans from the exceeded member limit banner', async () => {
     await fakeFrameOrigin(BILLING_ORIGIN, billingStandIn(READY));
     const messages = standInMessages();

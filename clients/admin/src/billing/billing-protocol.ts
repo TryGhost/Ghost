@@ -15,6 +15,8 @@ export interface BillingAppMessage {
   route?: unknown;
   destination?: unknown;
   exceededLimits?: unknown;
+  currentPrice?: unknown;
+  checkoutRoute?: unknown;
 }
 
 type BillingSubscription = NonNullable<SubscriptionState['subscription']>;
@@ -174,7 +176,35 @@ export function activeDunning(
 
 export const EXCEEDED_ALERT_KEY = 'billing.exceeded';
 
-export const EXCEEDED_ALERT_HTML = `Your audience has grown! To continue publishing, the site owner must <a href="#${BILLING_ROUTE_ROOT}/plans">confirm pricing for this number of members</a>.`;
+const legacyCheckoutSchema = z.object({
+  currentPrice: z.object({ legacy: z.literal(true), stripe_price_id: z.string().min(1) }),
+  subscription: z.object({
+    meta: z.object({
+      baseProduct: z.object({
+        stripe_product_id: z.string().regex(/^prod_[A-Za-z0-9]+$/),
+        stripe_price_id: z.string(),
+        billing_period: z.enum(['month', 'year']),
+      }),
+    }),
+  }),
+});
+
+export function exceededAlertHtml(message: BillingAppMessage): string {
+  const legacy = legacyCheckoutSchema.safeParse(message);
+  let route = '/plans';
+  if (legacy.success) {
+    const product = legacy.data.subscription.meta.baseProduct;
+    const productId = product.stripe_product_id.slice('prod_'.length);
+    const checkout = `/checkout/${productId}-${product.billing_period}`;
+    if (
+      legacy.data.currentPrice.stripe_price_id === product.stripe_price_id &&
+      message.checkoutRoute === checkout
+    ) {
+      route = checkout;
+    }
+  }
+  return `Your audience has grown! To continue publishing, the site owner must <a href="#${billingAdminPath(route)}">confirm pricing for this number of members</a>.`;
+}
 
 export function billingAlerts(message: { exceededLimits?: unknown }): {
   exceeded: boolean;
