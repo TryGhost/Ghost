@@ -87,6 +87,18 @@ function isFallthroughFile(filePath) {
   return false;
 }
 
+/**
+ * Theme files are public, and browsers use fonts, module scripts and `crossorigin` files from
+ * another origin only with CORS. Every origin gets the same answer, in place of the one the site's
+ * CORS gives an origin it allows, so a cached copy suits every page that loads it.
+ *
+ * @param {import('http').ServerResponse} response
+ */
+function setPublicCorsHeader(response) {
+  response.setHeader('Access-Control-Allow-Origin', '*');
+  response.removeHeader('Access-Control-Allow-Credentials');
+}
+
 function forwardToExpressStatic(req, res, next, options = {}) {
   if (!themeEngine.getActive()) {
     return next();
@@ -96,6 +108,8 @@ function forwardToExpressStatic(req, res, next, options = {}) {
   // We also allow sitemap.xml and sitemap-:resource.xml to fall through so that we can serve our defaults if they're not found in the theme
   const fallthrough = isFallthroughFile(req.path);
 
+  const { setHeaders, ...rest } = options;
+
   express.serveStatic(
     themeEngine.getActive().path,
     Object.assign(
@@ -104,8 +118,12 @@ function forwardToExpressStatic(req, res, next, options = {}) {
         //        is specified in seconds. See https://github.com/expressjs/serve-static/issues/150 for more context
         maxAge: config.get('caching:theme:maxAge') * 1000,
         fallthrough,
+        setHeaders(response, filePath, stat) {
+          setPublicCorsHeader(response);
+          setHeaders?.(response, filePath, stat);
+        },
       },
-      options,
+      rest,
     ),
   )(req, res, next);
 }
