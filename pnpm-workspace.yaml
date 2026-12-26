@@ -206,7 +206,7 @@ catalog:
   msw: 3.0.11
   nock: 14.0.17
   node-html-markdown: 2.0.0
-  nx: 24.1.1
+  nx: 24.2.1
   oxfmt: 0.83.0
   '@oxlint/plugins': 1.98.0
   oxlint: 1.98.0
