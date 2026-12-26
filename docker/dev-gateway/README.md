@@ -22,6 +22,8 @@ Caddy uses environment variables (set in `compose.dev.yaml`) to configure proxy 
 - `ACTIVITYPUB_PROXY_TARGET` - _Optional:_ ActivityPub service (e.g., `host.docker.internal:8080`)
   - For developing with the [ActivityPub project](https://github.com/TryGhost/ActivityPub) running locally
   - Requires the ActivityPub docker-compose services to be running
+- `TELEMETRY_PROXY_TARGET` - _Optional:_ a telemetry ingest service (e.g., `host.docker.internal:4318`)
+  - Unset by default, which leaves the gateway without a telemetry route
 
 **Note:** Embedded React apps (activitypub) are served through the admin dev server so they don't need separate proxy entries.
 
@@ -36,6 +38,7 @@ The Caddyfile defines these routing rules:
 | Path Pattern                                                                                  | Target                             | Purpose                                                                                     |
 | --------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- |
 | `/ghost/api/*`                                                                                | Ghost backend                      | Ghost API (bypasses admin dev server)                                                       |
+| `/.ghost/telemetry/*`, also under a subdirectory                                              | `TELEMETRY_PROXY_TARGET`           | _Optional:_ telemetry ingest, prefix removed and `X-Ghost-Site-Id` set to `ghost-dev`       |
 | `/.ghost/activitypub/*`                                                                       | ActivityPub server (port 8080)     | _Optional:_ ActivityPub API (requires AP project running)                                   |
 | `/.well-known/webfinger`                                                                      | ActivityPub server (port 8080)     | _Optional:_ WebFinger for federation                                                        |
 | `/.well-known/nodeinfo`                                                                       | ActivityPub server (port 8080)     | _Optional:_ NodeInfo for federation                                                         |
