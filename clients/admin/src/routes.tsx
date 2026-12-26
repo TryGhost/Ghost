@@ -24,6 +24,7 @@ import {
   canManageApps,
   lazyAppDetailsScreen,
   lazyAppInstallScreen,
+  lazyAppOpenScreen,
   lazyAppPageScreen,
   lazyAppsBrowseScreen,
   lazyAppsScreen,
@@ -97,6 +98,11 @@ const appRoutes: RouteObject[] = [
     // Open to all staff, so those who can't install are told who can, not redirected.
     path: '/apps/install',
     lazy: lazyComponent(lazyAppInstallScreen),
+  },
+  {
+    path: '/apps/open/:appId',
+    handle: { requiresAccess: canManageApps } satisfies AccessRouteHandle,
+    lazy: lazyComponent(lazyAppOpenScreen),
   },
   {
     // `/apps/:id` is the app's own page, so details live under `/apps/details/`.

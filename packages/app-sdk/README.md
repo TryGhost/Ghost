@@ -67,6 +67,42 @@ Including a post's tags, authors, tiers or newsletter needs no scope. Each is
 returned with its `id`, `name` and `slug`. The rest of its fields are returned
 only when your app has the `read` scope for that resource, such as `tag:read`.
 
+## Opening another app
+
+```ts
+await ghost.open({ app: { id: 'org.ghost.logbook' } });
+```
+
+You can link to an app by its manifest ID without asking for permissions.
+Admin opens it or tells the publisher it isn't installed. The call doesn't
+tell you which happened.
+
+To decide whether to offer a link, check a specific app ID without navigating:
+
+```ts
+const logbook = { app: { id: 'org.ghost.logbook' } };
+const showOpen = await ghost.canOpen(logbook);
+```
+
+Without `app:read`, `canOpen` returns `true` for an available sibling with
+the same pinned identity key and `null` otherwise. With `app:read`, missing
+or unavailable destinations return `false`. A suspended app can open for review.
+
+Use `ghost.apps.read({ id: 'org.ghost.logbook' })` for a single record.
+Reading your own record is implicit. Other IDs require `app:read`.
+`ghost.apps.browse()` separately requires `app:browse` and lists visible
+installations, including private apps. Both return only `app_id`, `name`,
+`icon` and `status` for each app. A permitted read of a missing app returns `null`.
+
+With `app:request_install`, you can open Admin's install review in the same tab.
+Only the publisher can approve an installation.
+
+```ts
+await ghost.open({ install: { manifest_url: 'https://logbook.ghostapps.io/ghost-app.json' } });
+```
+
+These calls reject with `unsupported` on older versions of Admin.
+
 ## Signing the manifest
 
 Use the Vite plugin (`@tryghost/app-sdk/vite`) to sign your app's manifest

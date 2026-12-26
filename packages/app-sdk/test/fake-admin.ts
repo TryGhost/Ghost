@@ -82,6 +82,9 @@ export function hostExports(): HostMocks {
     titleChanged: vi.fn<HostExports['titleChanged']>(async () => {}),
     // Follows every move, as Admin does when the publisher isn't navigating elsewhere.
     pathChanged: vi.fn<HostExports['pathChanged']>(async (path) => normaliseAppPath(path)),
+    browseApps: vi.fn<HostExports['browseApps']>(async () => []),
+    readApp: vi.fn<HostExports['readApp']>(async () => null),
+    canOpen: vi.fn<HostExports['canOpen']>(async () => false),
     open: vi.fn<HostExports['open']>(async () => {}),
     overlayShown: vi.fn<HostExports['overlayShown']>(async () => {}),
     overlayHidden: vi.fn<HostExports['overlayHidden']>(async () => {}),
@@ -93,7 +96,10 @@ export class FakeAdmin {
   readonly channel = new MessageChannel();
   readonly thread: ThreadMessagePort<AppExports, Partial<HostExports>>;
 
-  constructor(readonly exports: Partial<HostExports> = hostExports()) {
+  constructor(
+    readonly exports: Partial<HostExports> = hostExports(),
+    readonly features: readonly string[] = [],
+  ) {
     this.thread = new ThreadMessagePort<AppExports, Partial<HostExports>>(this.channel.port1, {
       exports,
     });
@@ -103,7 +109,10 @@ export class FakeAdmin {
   /** Answers the hello: hands the page its end of the channel and lists Admin's exports. */
   connect(options: { source?: unknown; origin?: string } = {}) {
     postToPage({
-      data: { type: CONNECT_MESSAGE_TYPE, exports: Object.keys(this.exports) },
+      data: {
+        type: CONNECT_MESSAGE_TYPE,
+        exports: [...Object.keys(this.exports), ...this.features],
+      },
       ...options,
       ports: [this.channel.port2],
     });

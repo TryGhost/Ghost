@@ -12,6 +12,7 @@ export { useSidebarApps, type SidebarApp } from './lib/use-sidebar-apps';
 // `lazy:`, so static re-exports would pull the chunks into the shell bundle.
 export const lazyAppsScreen = () => import('./apps');
 export const lazyAppsBrowseScreen = () => import('./browse');
+export const lazyAppOpenScreen = () => import('./open');
 export const lazyAppInstallScreen = () => import('./install');
 export const lazyAppDetailsScreen = () => import('./app-details');
 export const lazyAppPageScreen = () => import('./app-page');

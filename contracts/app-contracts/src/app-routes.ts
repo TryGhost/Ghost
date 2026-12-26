@@ -37,6 +37,10 @@ export const APP_ROUTES = {
   'user:browse': ['GET /users', 'GET /search-index/users'],
   // Not `GET /users/email/:email`: a staff user's email is not a field apps read
   'user:read': ['GET /users/:id', 'GET /users/slug/:slug'],
+  // These scopes only grant bridge calls. Admin keeps control of the installation API.
+  'app:request_install': [],
+  'app:read': [],
+  'app:browse': [],
 } as const satisfies Record<AppPermissionKey, readonly string[]>;
 
 /**
