@@ -38,6 +38,7 @@ const mapStep = (overrides: Partial<typeof step>) =>
       'member changed status',
       'member changed tier',
       'member label removed',
+      'member left segment',
       'member unsubscribed',
     ].includes(overrides.status ?? '')
       ? 'exited_early'
@@ -197,6 +198,7 @@ describe('recorded run history presentation', () => {
     ['member changed status', 'Member changed subscription status', 'exited'],
     ['member changed tier', 'Member changed subscription tier', 'exited'],
     ['member label removed', 'Label removed', 'exited'],
+    ['member left segment', 'Left segment', 'exited'],
     ['member unsubscribed', 'Unsubscribed', 'exited'],
   ] as const)(
     'places the recorded %s reason and stop time in one event card',

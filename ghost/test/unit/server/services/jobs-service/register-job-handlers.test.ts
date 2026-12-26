@@ -20,6 +20,7 @@ const { Job } = require('../../../../../core/server/services/jobs-service/job');
 
 describe('register-job-handlers', function () {
   let jobsService: sinon.SinonStubbedInstance<JobsService>;
+  let automations: { enterMembersIntoSegmentAutomations: sinon.SinonStub };
   let mediaInliner: sinon.SinonStubbedInstance<ExternalMediaInliner>;
   let memberJobs: { cleanTokens: sinon.SinonStub; cleanExpiredComped: sinon.SinonStub };
   let giftService: { cleanup: sinon.SinonStub; processReminders: sinon.SinonStub };
@@ -51,6 +52,7 @@ describe('register-job-handlers', function () {
 
   beforeEach(function () {
     jobsService = sinon.createStubInstance(JobsService);
+    automations = { enterMembersIntoSegmentAutomations: sinon.stub().resolves() };
     mediaInliner = sinon.createStubInstance(ExternalMediaInliner);
     memberJobs = {
       cleanTokens: sinon.stub().resolves(0),
@@ -71,6 +73,7 @@ describe('register-job-handlers', function () {
 
     registerJobHandlers({
       gifts: { startFetch: sinon.stub().resolves() },
+      automations,
       automationAnalytics: { startFetch: sinon.stub().resolves() },
       newsletters: { startFetch: sinon.stub().resolves() },
       jobsService,
@@ -129,6 +132,16 @@ describe('register-job-handlers', function () {
     const error = new Error('email failed');
     siteImporter.executeImport.rejects(error);
     await assert.rejects(handlerFor(ContentImportJob.type)({}), (thrown) => thrown === error);
+  });
+
+  it('runs segment-entered-check with the injected automations service, one at a time', async function () {
+    await handlerFor('segment-entered-check')({});
+
+    assert.ok(automations.enterMembersIntoSegmentAutomations.calledOnce);
+    assert.deepEqual(registrationFor('segment-entered-check').args[2], {
+      queue: 'segment-entered-check',
+      concurrency: 1,
+    });
   });
 
   it('runs clean-gifts with the injected gift service', async function () {
