@@ -1,0 +1,13 @@
+{
+  "supported": true,
+  "availability": "ready",
+  "backupRequired": true,
+  "currentVersion": "6.68.0",
+  "oneClick": [],
+  "manual": [],
+  "activeJobId": null,
+  "pollAfterMs": 2000,
+  "checking": true,
+  "checkedAt": "2026-10-14T14:00:00Z",
+  "diagnostics": []
+}

@@ -57,6 +57,10 @@ export const upgradeStatusSchema = z.discriminatedUnion('supported', [
       manual: z.array(manualUpdateSchema).max(50).default([]),
       activeJobId: upgradeJobIdSchema.nullable().optional(),
       pollAfterMs: z.int().min(1000).max(60000).optional(),
+      // Present only when the host checks for updates on demand; true while a check runs.
+      checking: z.boolean().optional(),
+      // When the host last finished checking for updates, successfully or not.
+      checkedAt: timestamp.optional(),
       diagnostics: upgradeDiagnosticsSchema.optional(),
     })
     .refine((status) => status.availability !== 'ready' || status.backupRequired !== undefined, {

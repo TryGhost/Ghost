@@ -405,6 +405,50 @@ describe('HttpUpgradeAdapter', function () {
     });
   });
 
+  describe('checkForUpdates', function () {
+    it('posts a check and returns the status the host answers', async function () {
+      const checking = { ...status, checking: true, checkedAt: '2026-10-14T11:00:00.000Z' };
+      handler = () => ({ status: 202, body: checking });
+
+      const result = await new HttpUpgradeAdapter({ socketPath }).checkForUpdates();
+
+      assert.equal(result.supported && result.checking, true);
+      assert.equal(requests[0].method, 'POST');
+      assert.equal(requests[0].url, '/v1/checks');
+    });
+
+    it('treats a host without checks as unsupported', async function () {
+      // The default handler answers the supervisor's 404 body for unknown paths.
+      await assert.rejects(new HttpUpgradeAdapter({ socketPath }).checkForUpdates(), {
+        code: 'unsupported',
+      });
+
+      handler = () => ({ status: 404 });
+      await assert.rejects(new HttpUpgradeAdapter({ socketPath }).checkForUpdates(), {
+        code: 'unsupported',
+      });
+    });
+
+    it('maps host rejections, and a down host as unavailable', async function () {
+      const diagnostics = [
+        { source: 'ghost-docker', code: 'busy', severity: 'info', message: 'A job is running.' },
+      ];
+      handler = () => ({ status: 409, body: { error: { code: 'busy', diagnostics } } });
+      await assert.rejects(new HttpUpgradeAdapter({ socketPath }).checkForUpdates(), {
+        code: 'busy',
+        diagnostics,
+      });
+
+      handler = () => ({ status: 502 });
+      await assert.rejects(new HttpUpgradeAdapter({ socketPath }).checkForUpdates(), {
+        code: 'unavailable',
+      });
+
+      const down = new HttpUpgradeAdapter({ socketPath: path.join(dir, 'nope.sock') });
+      await assert.rejects(down.checkForUpdates(), { code: 'unavailable' });
+    });
+  });
+
   describe('getJob', function () {
     it('returns jobs and unknown or expired lookups', async function () {
       const adapter = new HttpUpgradeAdapter({ socketPath });

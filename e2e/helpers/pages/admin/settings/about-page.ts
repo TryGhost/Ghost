@@ -12,6 +12,8 @@ export class AboutPage extends BasePage {
   readonly job: Locator;
   readonly availabilityNotice: Locator;
   readonly reloadAdminButton: Locator;
+  readonly updateCheck: Locator;
+  readonly checkForUpdatesButton: Locator;
 
   constructor(page: Page) {
     super(page, '/ghost/#/settings/about');
@@ -25,6 +27,10 @@ export class AboutPage extends BasePage {
     this.job = this.updates.getByTestId('update-job');
     this.availabilityNotice = this.updates.getByTestId('update-availability');
     this.reloadAdminButton = this.job.getByRole('button', { name: 'Reload Admin' });
+    this.updateCheck = this.updates.getByTestId('update-check');
+    this.checkForUpdatesButton = this.updateCheck.getByRole('button', {
+      name: 'Check for updates',
+    });
   }
 
   async goto() {

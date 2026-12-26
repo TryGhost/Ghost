@@ -49,6 +49,17 @@ export const useReadUpgradeJob = createQueryWithId<UpgradeJobResponseType>({
   permissions,
 });
 
+// The host answers once the check has started; poll the status until `checking` is false.
+export const useCheckForUpgrades = createMutation<UpgradeStatusResponseType, void>({
+  method: 'POST',
+  path: () => '/upgrades/checks/',
+  retry: false,
+  updateQueries: {
+    dataType: 'UpgradeStatusResponseType',
+    update: (newData) => newData,
+  },
+});
+
 export const useRequestUpgrade = createMutation<UpgradeJobResponseType, UpgradeRequest>({
   method: 'POST',
   path: () => '/upgrades/',
