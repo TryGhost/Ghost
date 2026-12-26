@@ -48,8 +48,8 @@ export interface ExporterDeps {
 }
 
 interface BatchRelatedData {
-  tiersMap: Map<string, string>;
-  labelsMap: Map<string, string>;
+  tierIdsMap: Map<string, string[]>;
+  labelIdsMap: Map<string, string[]>;
   stripeCustomerMap: Map<string, string>;
   subscribedSet: Set<string>;
   giftIdMap: Map<string, string>;
@@ -114,6 +114,19 @@ type ExportCsvRow = {
   tiers: string;
   gift_id: string;
 } & Record<string, unknown>;
+
+function groupIdsByMember(pairs: Array<[memberId: string, id: string]>): Map<string, string[]> {
+  const idsByMember = new Map<string, string[]>();
+  for (const [memberId, id] of pairs) {
+    const ids = idsByMember.get(memberId);
+    if (ids) {
+      ids.push(id);
+    } else {
+      idsByMember.set(memberId, [id]);
+    }
+  }
+  return idsByMember;
+}
 
 function namesToCsv(items: Array<{ name: string }>): string {
   return items.map((item) => item.name).join(',');
@@ -381,15 +394,11 @@ export default class MembersCSVExporter {
   ): Promise<BatchRelatedData> {
     const [tiers, labels, stripeCustomers, subscriptions, gifts, metafieldValuesMap] =
       await Promise.all([
-        knex('members_products')
-          .select('member_id', knex.raw('GROUP_CONCAT(product_id) as tiers'))
-          .whereIn('member_id', memberIds)
-          .groupBy('member_id'),
+        // One row per tier or label rather than a GROUP_CONCAT, which MySQL silently cuts
+        // off at 1024 characters: a member's 42nd label onwards would be missing.
+        knex('members_products').select('member_id', 'product_id').whereIn('member_id', memberIds),
 
-        knex('members_labels')
-          .select('member_id', knex.raw('GROUP_CONCAT(label_id) as labels'))
-          .whereIn('member_id', memberIds)
-          .groupBy('member_id'),
+        knex('members_labels').select('member_id', 'label_id').whereIn('member_id', memberIds),
 
         knex('members_stripe_customers')
           .select('member_id', knex.raw('MIN(customer_id) as stripe_customer_id'))
@@ -409,11 +418,14 @@ export default class MembersCSVExporter {
       ]);
 
     return {
-      tiersMap: new Map(
-        tiers.map((row: { member_id: string; tiers: string }) => [row.member_id, row.tiers]),
+      tierIdsMap: groupIdsByMember(
+        tiers.map((row: { member_id: string; product_id: string }) => [
+          row.member_id,
+          row.product_id,
+        ]),
       ),
-      labelsMap: new Map(
-        labels.map((row: { member_id: string; labels: string }) => [row.member_id, row.labels]),
+      labelIdsMap: groupIdsByMember(
+        labels.map((row: { member_id: string; label_id: string }) => [row.member_id, row.label_id]),
       ),
       stripeCustomerMap: new Map(
         stripeCustomers.map((row: { member_id: string; stripe_customer_id: string }) => [
@@ -437,15 +449,19 @@ export default class MembersCSVExporter {
     related: BatchRelatedData,
     reference: ReferenceData,
   ): MemberExportRow[] {
-    const { tiersMap, labelsMap, stripeCustomerMap, subscribedSet, giftIdMap, metafieldValuesMap } =
-      related;
+    const {
+      tierIdsMap,
+      labelIdsMap,
+      stripeCustomerMap,
+      subscribedSet,
+      giftIdMap,
+      metafieldValuesMap,
+    } = related;
     const { allProducts, allLabels, activeMetafields } = reference;
 
     return members.map((row) => {
-      const tierConcat = tiersMap.get(row.id);
-      const tierIds = tierConcat ? tierConcat.split(',') : [];
-      const labelConcat = labelsMap.get(row.id);
-      const labelIds = labelConcat ? labelConcat.split(',') : [];
+      const tierIds = tierIdsMap.get(row.id) ?? [];
+      const labelIds = labelIdsMap.get(row.id) ?? [];
 
       return {
         ...row,
