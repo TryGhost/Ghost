@@ -5,6 +5,10 @@ type SettingsCache = {
   get: (key: 'is_private' | 'llms_enabled') => unknown;
 };
 
+type UrlUtils = {
+  urlFor: (context: { relativeUrl: string }) => string;
+};
+
 function appendHeaderValue(
   existingValue: http.OutgoingHttpHeader | undefined,
   newValue: string,
@@ -23,7 +27,13 @@ function appendHeaderValue(
   return raw.concat(newValue).join(', ');
 }
 
-export function createLlmsDiscovery({ settingsCache }: { settingsCache: SettingsCache }) {
+export function createLlmsDiscovery({
+  settingsCache,
+  urlUtils,
+}: {
+  settingsCache: SettingsCache;
+  urlUtils: UrlUtils;
+}) {
   function isDiscoveryEnabled() {
     return !settingsCache.get('is_private') && settingsCache.get('llms_enabled') !== false;
   }
@@ -42,14 +52,18 @@ export function createLlmsDiscovery({ settingsCache }: { settingsCache: Settings
         return;
       }
 
-      const linkHeader = appendHeaderValue(this.getHeader('Link'), '</llms.txt>; rel="llms-txt"');
+      // Sites installed in a subdirectory serve these files under it, not at the domain root
+      const llmsPath = urlUtils.urlFor({ relativeUrl: '/llms.txt' });
+      const llmsFullPath = urlUtils.urlFor({ relativeUrl: '/llms-full.txt' });
+
+      const linkHeader = appendHeaderValue(this.getHeader('Link'), `<${llmsPath}>; rel="llms-txt"`);
       this.setHeader(
         'Link',
-        appendHeaderValue(linkHeader, '</llms-full.txt>; rel="llms-full-txt"'),
+        appendHeaderValue(linkHeader, `<${llmsFullPath}>; rel="llms-full-txt"`),
       );
 
       if (!this.getHeader('X-Llms-Txt')) {
-        this.setHeader('X-Llms-Txt', '/llms.txt');
+        this.setHeader('X-Llms-Txt', llmsPath);
       }
     });
 

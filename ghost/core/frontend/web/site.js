@@ -87,7 +87,7 @@ module.exports = function setupSiteApp(routerConfig) {
     settingsCache,
   });
 
-  siteApp.use(createLlmsDiscovery({ settingsCache }));
+  siteApp.use(createLlmsDiscovery({ settingsCache, urlUtils }));
 
   // Serve site images using the storage adapter
   siteApp.use(
