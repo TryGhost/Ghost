@@ -8,7 +8,7 @@ import {
   SidebarInset,
   SidebarProvider,
 } from '@tryghost/shade/components';
-import { PageChromeProvider } from '@tryghost/shade/page-templates';
+import { PageChromeProvider, useResponsivePageChrome } from '@tryghost/shade/page-templates';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { isContributorUser } from '@tryghost/admin-x-framework/api/users';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
@@ -53,11 +53,8 @@ const networkPageChrome = {
 
 const pageChromeClassName = [
   '[&_.max-w-page]:max-w-(--content-width)',
-  '[&_[data-list-page=list-page]]:px-(--page-gutter)',
+  'list-page-chrome',
   '[&_[data-detail-page=detail-page]]:px-(--page-gutter)',
-  '[&_[data-list-page=header]]:-mx-(--page-gutter)',
-  '[&_[data-list-page=header]]:px-(--page-gutter)',
-  '[&_[data-list-page=header]]:pt-[28px]',
   '[&_[data-detail-page=header]]:pt-[28px]',
   '[&_[data-network-header=header]]:pt-[8px]',
   '[&_[data-page-header=main]]:flex-wrap',
@@ -108,21 +105,8 @@ const compactPageChromeClassName = [
  */
 const pinnedPageChromeClassName = '[--page-bleed-start:var(--floating-sidebar-gap)]';
 
-/*
- * Large titles follow the width of the page area, so they settle together as
- * the window narrows. It's worked out from the viewport because making the page
- * a size container would trap its fixed descendants.
- * - space above: the space beside the page's content, up to 100px, matching the
- *   gutter once the column can't reach its full width
- * - size: 44px from a 1400px page area, already smaller by the time the space
- *   has settled, and 28px from 1000px
- */
-const largeTitleClassName = [
-  '[--page-area-width:calc(100vw_-_2_*_var(--admin-frame-side)_-_var(--floating-sidebar-gap))]',
-  '[--large-title-space:clamp(var(--page-gutter),calc((var(--page-area-width)_-_var(--content-width))_/_2_+_var(--page-gutter)),100px)]',
-  '[--large-title-size:clamp(28px,calc(0.04_*_var(--page-area-width)_-_12px),44px)]',
-  '[--large-title-size-sm:max(20px,calc(var(--large-title-size)_*_8_/_11))]',
-].join(' ');
+const largeTitleClassName =
+  'large-page-titles [--page-area-width:calc(100vw_-_2_*_var(--admin-frame-side)_-_var(--floating-sidebar-gap))]';
 // The inset is the scrollport: its padding box is what clips. It stays put
 // while the page inside it slides, so a backdrop never shows an edge.
 const backdropInsetClassName = [
@@ -249,6 +233,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   // cleanups, so on dismissal inert is cleared before the overlay's cleanup
   // restores focus — focus() on a still-inert element is a silent no-op.
   const sidebarRef = React.useRef<HTMLDivElement>(null);
+  const pageViewport = React.useRef<HTMLDivElement>(null);
   const mainRef = React.useRef<HTMLElement>(null);
   const contributorMenuRef = React.useRef<HTMLDivElement>(null);
 
@@ -303,9 +288,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     return () => fade.cancel();
   }, [settingsNavigation]);
 
-  // Inside the full frame, list pages show their title large above their
-  // sticky header (Shade's ListPage)
-  const pageChrome = React.useMemo(() => ({ largeTitles: frameMode === 'full' }), [frameMode]);
+  const pageChrome = useResponsivePageChrome(mainRef, frameMode === 'full', pageViewport);
 
   // Crossing into or out of a full-screen screen inside the frame is no view
   // transition (ScreenTransitionProvider): the frame closes or opens around
@@ -360,8 +343,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const sidebarLayout = (
     <SidebarProvider
       className={cn(
-        sidebarVisible &&
-          'overflow-hidden [--content-width:1080px] [--page-gutter:20px] sidebar:[--page-gutter:40px] min-[1380px]:[--content-width:1280px] [&>main]:min-w-0',
+        sidebarVisible && 'admin-page-grid overflow-hidden [&>main]:min-w-0',
         // The floating capsule has its own surface
         sidebarVisible &&
           !floatingSidebar &&
@@ -433,6 +415,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               '[&_[data-view-site-preview]]:animate-[admin-frame-fade-in_500ms_ease-out_520ms_both]',
             'screen-exit-content',
           )}
+          data-responsive-page={frameMode === 'full' ? 'admin' : undefined}
         >
           <ActivityPubHostLayoutProvider value={sidebarVisible ? networkPageChrome : undefined}>
             {/* Only on Settings routes with their navigation: the floating
@@ -490,6 +473,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   // the viewport: the panel's, and in the frame its bezels and the panel's.
   const page = (
     <div
+      ref={pageViewport}
       className={cn(
         'h-full w-[max(100%,calc(100vw_-_var(--side-panel-width)_-_3_*_var(--admin-frame-side)))]',
         // Keeps the page's own stacking (sticky headers are z-50) under the

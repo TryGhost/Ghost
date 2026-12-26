@@ -2,26 +2,20 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Stack } from '@/components/primitives/stack';
 import { PageHeaderLargeTitleContext } from '@/components/patterns/page-header-large-title';
 import { cn } from '@/lib/utils';
-import {
-  LARGE_TITLE_HANDOVER,
-  LARGE_TITLE_HEADER_OVERLAP,
-  useLargeTitleCondense,
-  usePageChrome,
-  useScrolledPast,
-} from './large-page-title';
+import { useLargeTitleCondense, usePageChrome, useScrolledPast } from './large-page-title';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
 /** The list page's large title, for its header: on, and whether the header has stuck. */
 const ListPageLargeTitleState = createContext<{
   active: boolean;
-  condensed: boolean;
+  stuck: boolean;
+  showCompactTitle: boolean;
   headerRef?: (element: HTMLElement | null) => void;
-}>({ active: false, condensed: false });
+}>({ active: false, stuck: false, showCompactTitle: false });
 
 // Under a large title, the header is see-through until the title has handed
-// over, then solid (a layer the handover fades in), with its padding set by
-// LARGE_TITLE_HEADER_OVERLAP; overriding Admin's page chrome, hence important
+// over, then solid. Its padding overrides the standard Admin header padding.
 const LARGE_TITLE_HEADER_CLASS_NAME =
   'bg-none! pt-4! pb-0! backdrop-blur-none! before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-background';
 
@@ -41,9 +35,11 @@ function ListPageLargeTitleSlot({
   handoverMarkerRef: (element: HTMLElement | null) => void;
   stickMarkerRef: (element: HTMLElement | null) => void;
 }) {
+  const { showCompactTitle } = useContext(ListPageLargeTitleState);
   return (
     <div
       className="relative"
+      data-compact-title={showCompactTitle ? '' : undefined}
       data-list-page="large-title"
       hidden={hidden}
       style={{ paddingTop: 'var(--large-title-space)' }}
@@ -54,16 +50,11 @@ function ListPageLargeTitleSlot({
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0"
         data-large-title-marker=""
-        style={{
-          bottom: `calc(${LARGE_TITLE_HEADER_OVERLAP} - ${LARGE_TITLE_HANDOVER / 2}px)`,
-          height: LARGE_TITLE_HANDOVER,
-        }}
       />
       <div
         ref={hidden ? undefined : stickMarkerRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 h-px"
-        style={{ bottom: LARGE_TITLE_HEADER_OVERLAP }}
+        className="pointer-events-none absolute inset-x-0 bottom-(--large-title-header-overlap) h-px"
       />
     </div>
   );
@@ -80,8 +71,8 @@ function ListPageLargeTitleSlot({
  * Pass `sticky={false} blurredBackground={false}` to `PageHeader` when using
  * it here — stickiness and blur are handled by `ListPage.Header` instead.
  */
-function ListPageHeader({ className, children, style, ...rest }: ListPageProps) {
-  const { active, condensed, headerRef } = useContext(ListPageLargeTitleState);
+function ListPageHeader({ className, children, ...rest }: ListPageProps) {
+  const { active, stuck, showCompactTitle, headerRef } = useContext(ListPageLargeTitleState);
 
   return (
     <Stack
@@ -94,12 +85,11 @@ function ListPageHeader({ className, children, style, ...rest }: ListPageProps) 
         className,
         active && LARGE_TITLE_HEADER_CLASS_NAME,
       )}
-      data-condensed={active && condensed ? '' : undefined}
+      data-compact-title={active && showCompactTitle ? '' : undefined}
+      data-condensed={active && stuck ? '' : undefined}
       data-large-title-header={active ? '' : undefined}
       data-list-page="header"
       gap="lg"
-      // Pulled up beside the large title
-      style={active ? { marginTop: `calc(-1 * ${LARGE_TITLE_HEADER_OVERLAP})`, ...style } : style}
       {...rest}
     >
       {children}
@@ -143,10 +133,10 @@ type ListPageComponent = React.FC<ListPageProps> & {
  * With large titles on (PageChromeProvider), the header's PageHeader.Title
  * also shows large above the header, with generous space above it. The
  * header is pulled up beside it, see-through, and as the page scrolls the
- * large title fades out, the header turns solid and sticks, and its own small
- * title fades in. A separator sits under the header's first row, unless a
- * FilterBar follows it, which takes its place. A page without a
- * PageHeader.Title keeps the usual header.
+ * header turns solid. Its small title takes over when the header sticks or
+ * the large heading begins to clip.
+ * A separator sits under the header's first row unless a FilterBar follows
+ * it. A page without a PageHeader.Title keeps the usual header.
  */
 const ListPage: ListPageComponent = Object.assign(
   function ListPage({ className, children, style, ...rest }: ListPageProps) {
@@ -159,11 +149,12 @@ const ListPage: ListPageComponent = Object.assign(
     }, []);
     const active = largeTitles && titles > 0;
     const { markerRef: handoverMarkerRef } = useLargeTitleCondense();
-    const { scrolledPast, markerRef: stickMarkerRef } = useScrolledPast();
+    const { scrolledPast: stuck, markerRef: stickMarkerRef } = useScrolledPast();
+    const { scrolledPast: titleClipped, markerRef: titleStartRef } = useScrolledPast();
 
     const largeTitle = useMemo(
-      () => (largeTitles ? { slot, registerTitle } : null),
-      [largeTitles, slot, registerTitle],
+      () => (largeTitles ? { slot, registerTitle, titleStartRef } : null),
+      [largeTitles, slot, registerTitle, titleStartRef],
     );
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
@@ -186,8 +177,8 @@ const ListPage: ListPageComponent = Object.assign(
     }, [largeTitles, host, header]);
 
     const state = useMemo(
-      () => ({ active, condensed: scrolledPast, headerRef: setHeader }),
-      [active, scrolledPast],
+      () => ({ active, stuck, showCompactTitle: stuck || titleClipped, headerRef: setHeader }),
+      [active, stuck, titleClipped],
     );
 
     return (
