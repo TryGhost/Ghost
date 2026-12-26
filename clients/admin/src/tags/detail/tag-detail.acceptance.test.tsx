@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 import { deferred } from '@/utils/deferred';
 import {
@@ -34,6 +34,35 @@ function fakeTagWorld(t: Tag) {
 }
 
 describe('Tag detail', () => {
+  it('keeps long tag names at the medium title size across Admin 7 desktop widths', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1728, 900);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const news = tag({
+      name: 'News and announcements from independent publishers around the world',
+      slug: 'news',
+    });
+    fakeTagWorld(news);
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp(`/tags/${news.slug}`, { labs: { admin7Design: true } });
+    await expect.element(tagDetailScreen.title()).toMatchTextContent(news.name);
+    const title = tagDetailScreen.title().element();
+    function expectMediumTitle() {
+      const style = getComputedStyle(title);
+      expect(style.fontSize).toBe('28px');
+      expect(style.fontWeight).toBe('540');
+      expect(style.letterSpacing).toBe('-0.7px');
+      expect(style.lineHeight).toBe('35px');
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
+    }
+
+    expectMediumTitle();
+    await page.viewport(1280, 900);
+    expectMediumTitle();
+    expect(title.clientHeight).toBeGreaterThan(35);
+  });
+
   it('keeps the legacy code injection accordion without auto-scroll', async () => {
     const t = tag({
       name: 'News',

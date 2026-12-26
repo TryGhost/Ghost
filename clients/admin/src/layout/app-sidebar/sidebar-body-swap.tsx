@@ -47,6 +47,7 @@ interface SwapSnapshot {
   ghost: HTMLElement | null;
   /** The outgoing navigation's opacity. */
   opacity: number;
+  top: number;
   scrollOffsets: Array<[number, number]>;
 }
 
@@ -92,17 +93,27 @@ class BodySwapTransition extends React.Component<BodySwapTransitionProps> {
     }
     const opacity = Number(getComputedStyle(outgoing).opacity);
     if (capsuleClosed(outgoing) || !(opacity > 0)) {
-      return { ghost: null, opacity: 0, scrollOffsets: [] };
+      return { ghost: null, opacity: 0, top: 0, scrollOffsets: [] };
     }
 
     const ghost = outgoing.cloneNode(true) as HTMLElement;
+    // Back and Forward can reverse the swap while the rows are still entering.
+    // cloneNode loses those animations and would flash even the delayed rows.
+    if (this.animations.some((animation) => animation.playState !== 'finished')) {
+      const copies = topLevelRows(ghost);
+      topLevelRows(outgoing).forEach((row, index) => {
+        const style = getComputedStyle(row);
+        copies[index].style.opacity = style.opacity;
+        copies[index].style.transform = style.transform;
+      });
+    }
     const scrollOffsets: Array<[number, number]> = [];
     outgoing.querySelectorAll('*').forEach((element, index) => {
       if (element.scrollTop > 0) {
         scrollOffsets.push([index, element.scrollTop]);
       }
     });
-    return { ghost, opacity, scrollOffsets };
+    return { ghost, opacity, top: outgoing.getBoundingClientRect().top, scrollOffsets };
   }
 
   componentDidUpdate(
@@ -135,7 +146,7 @@ class BodySwapTransition extends React.Component<BodySwapTransitionProps> {
   private playOut(
     incoming: HTMLElement,
     ghost: HTMLElement,
-    snapshot: { opacity: number; scrollOffsets: Array<[number, number]> },
+    snapshot: SwapSnapshot,
     direction: number,
     reduceMotion: boolean,
   ) {
@@ -144,6 +155,9 @@ class BodySwapTransition extends React.Component<BodySwapTransitionProps> {
     ghost.inert = true;
     // Over the pane it copies, which shares the incoming pane's grid cell
     ghost.style.cssText = 'position:absolute;inset:0;z-index:20;pointer-events:none;';
+    // The header has already given up or reclaimed its space. Leave the copy
+    // where it was so the outgoing rows travel horizontally throughout.
+    ghost.style.top = `${snapshot.top - incoming.getBoundingClientRect().top}px`;
     incoming.parentElement?.append(ghost);
     this.ghost = ghost;
 

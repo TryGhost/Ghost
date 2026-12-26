@@ -126,6 +126,33 @@ describe('Admin 7 frame top bar', () => {
     expect(mrr.requests).toHaveLength(0);
   });
 
+  it('lets the browser open View site in a new tab without either toolbar', async () => {
+    const site = siteResponse();
+    site.site.url = 'https://example.com/blog';
+    fakeTags([]);
+    await renderAdminApp(
+      '/tags',
+      framed({ role: 'Editor', boot: { browseSite: { response: site } } }),
+    );
+    const link = adminFrameScreen.place('View site');
+    await expect.element(link).toHaveAttribute('href', 'https://example.com/blog/?admin_toolbar=0');
+
+    let prevented: boolean | undefined;
+    function observeClick(event: MouseEvent) {
+      prevented = event.defaultPrevented;
+      // Keep the browser from opening another tab in the test runner.
+      event.preventDefault();
+    }
+    document.addEventListener('click', observeClick);
+    try {
+      await link.click({ modifiers: ['ControlOrMeta'] });
+      expect(prevented).toBe(false);
+      expect(currentRoute()).toBe('/tags');
+    } finally {
+      document.removeEventListener('click', observeClick);
+    }
+  });
+
   it('switches between Ghost and View site with Option + 1 and Option + 2', async () => {
     const siteOrigin = new URL(String(siteResponse().site.url)).origin;
     await fakeFrameOrigin(siteOrigin, '<!doctype html>');

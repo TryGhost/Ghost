@@ -67,7 +67,12 @@ const MainContent: React.FC = () => {
         )}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain" id="settings-scroller">
           <div className="mx-auto max-w-5xl px-[5vmin] max-lg:max-w-none max-lg:px-(--page-gutter) tablet:mt-16 xl:mt-10">
-            <Text as="h1" className="mb-[5vmin] text-4xl" leading="supertight" weight="bold">
+            <Text
+              as="h1"
+              className="page-title mb-[5vmin] text-4xl"
+              leading="supertight"
+              weight="bold"
+            >
               Settings
             </Text>
             <Users highlight={false} keywords={EMPTY_KEYWORDS} />
