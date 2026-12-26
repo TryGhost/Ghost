@@ -356,6 +356,7 @@ const verifyIntegrityToken = async function verifyIntegrityToken(req, res, next)
     if (!token) {
       logging.warn('Request with missing integrity token.');
       if (shouldThrowForInvalidToken) {
+        membersService.tracking.integrityRefused('missing');
         throw new errors.BadRequestError();
       } else {
         return next();
@@ -366,6 +367,7 @@ const verifyIntegrityToken = async function verifyIntegrityToken(req, res, next)
     } else {
       logging.warn('Request with invalid integrity token.');
       if (shouldThrowForInvalidToken) {
+        membersService.tracking.integrityRefused('invalid');
         throw new errors.BadRequestError();
       } else {
         return next();

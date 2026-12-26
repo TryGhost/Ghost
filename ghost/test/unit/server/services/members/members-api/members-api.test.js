@@ -6,6 +6,21 @@ const MemberRepository = require('../../../../../../core/server/services/members
 const MemberBREADService = require('../../../../../../core/server/services/members/members-api/services/member-bread-service');
 const DomainEvents = require('@tryghost/domain-events');
 const { staticSigningKeys } = require('../../../../../utils/signing-keys');
+const { createMeter } = require('../../../../../../core/server/lib/tracing/create-meter');
+const { createTracer } = require('../../../../../../core/server/lib/tracing/create-tracer');
+const {
+  membersTracking: createMembersTracking,
+} = require('../../../../../../core/server/services/members/tracking');
+const {
+  stripeRefusalOf,
+} = require('../../../../../../core/server/services/stripe/stripe-refusals');
+
+const shipNothing = { transport: { metric: async () => null }, logging: { error() {} } };
+const membersTracking = createMembersTracking({
+  tracer: createTracer(shipNothing),
+  meter: createMeter(shipNothing),
+  stripeRefusalOf,
+});
 
 describe('MembersAPI', function () {
   const privateKey =
@@ -20,6 +35,7 @@ describe('MembersAPI', function () {
 
   const buildMembersAPI = () => {
     return MembersAPI({
+      membersTracking,
       tokenConfig: {
         issuer: 'ghost',
         signingKeys: staticSigningKeys(privateKey),

@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 // @ts-expect-error This module lacks type definitions.
 import MemberController from '../../../../../../../core/server/services/members/members-api/controllers/member-controller';
+import { createMeter } from '../../../../../../../core/server/lib/tracing/create-meter';
 import { createTracer } from '../../../../../../../core/server/lib/tracing/create-tracer';
 import { membersTracking } from '../../../../../../../core/server/services/members/tracking';
 import { stripeRefusalOf } from '../../../../../../../core/server/services/stripe/stripe-refusals';
 
+const shipNothing = { transport: { metric: async () => null }, logging: { error() {} } };
 const tracking = membersTracking({
-  tracer: createTracer({ transport: { metric: async () => null }, logging: { error() {} } }),
+  tracer: createTracer(shipNothing),
+  meter: createMeter(shipNothing),
   stripeRefusalOf,
 });
 
