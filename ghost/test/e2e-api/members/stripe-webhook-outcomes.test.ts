@@ -2188,6 +2188,118 @@ describe('Stripe webhook outcomes', function () {
     });
   });
 
+  describe('checkout.session.expired', function () {
+    const expired = 'checkout.session.expired';
+    const ExpiredCount = z.object({
+      value: z.number(),
+      labels: z.object({ type: z.string() }),
+    });
+
+    function expiredSession(
+      mode: 'subscription' | 'payment' | 'setup',
+      metadata: Record<string, string>,
+      id = stripeId('cs'),
+    ) {
+      return {
+        id,
+        object: 'checkout.session',
+        mode,
+        status: 'expired',
+        payment_status: mode === 'setup' ? 'no_payment_required' : 'unpaid',
+        created: now() - 60 * 60 * 24,
+        expires_at: now(),
+        livemode: false,
+        customer: null,
+        customer_details: null,
+        subscription: null,
+        payment_intent: null,
+        setup_intent: null,
+        metadata,
+      };
+    }
+
+    function expiredCheckoutsCounted() {
+      return metrics.tracked('stripe_checkout.expire').map((count) => ExpiredCount.parse(count));
+    }
+
+    async function started(mode: 'subscription' | 'payment', body: Record<string, unknown> = {}) {
+      const { sessionId, metadata } = await startCheckout({
+        customerEmail: `${stripeId('buyer')}@example.com`,
+        ...body,
+      });
+      return expiredSession(mode, metadata, sessionId);
+    }
+
+    async function thisSite() {
+      const { metadata } = await started('subscription');
+      return { ghost_site_uuid: metadata.ghost_site_uuid };
+    }
+
+    it.each([
+      ['subscription', () => started('subscription')],
+      ['donation', () => started('payment', { type: 'donation' })],
+      ['gift', () => started('payment', { type: 'gift' })],
+      ['setup', async () => expiredSession('setup', await thisSite())],
+    ] as const)(
+      'counts an expired %s checkout this site started, and writes nothing',
+      async (type, session) => {
+        await pinOutcome(
+          { type: expired, object: await session() },
+          {
+            status: 200,
+            writes: 'nothing',
+            webhook: span({ type: expired, kind: 'expired_checkout', result: 'handled' }),
+            checkout: null,
+          },
+        );
+
+        assert.deepEqual(expiredCheckoutsCounted(), [{ value: 1, labels: { type } }]);
+      },
+    );
+
+    it.each([
+      [
+        'a checkout another site started',
+        'another_site',
+        async () => expiredSession('subscription', { ghost_site_uuid: crypto.randomUUID() }),
+      ],
+      [
+        'a checkout no Ghost site started, such as a Payment Link’s',
+        'not_a_ghost_checkout',
+        async () => expiredSession('subscription', {}),
+      ],
+      [
+        'a preview of this site’s checkout settings',
+        'checkout_preview',
+        async () =>
+          expiredSession('subscription', {
+            ...(await thisSite()),
+            ghost_checkout_preview: 'true',
+          }),
+      ],
+      [
+        'the session Ghost reads the Stripe account’s branding from',
+        'checkout_preview',
+        async () => expiredSession('setup', { ghost_checkout_preview: 'true' }),
+      ],
+    ] as const)(
+      'responds with 200 to %s expiring, counts nothing and writes nothing',
+      async (_name, reason, session) => {
+        await pinOutcome(
+          { type: expired, object: await session() },
+          {
+            status: 200,
+            writes: 'nothing',
+            webhook: span({ type: expired, kind: 'ignored', result: 'ignored', reason }),
+            checkout: null,
+          },
+        );
+
+        assert.deepEqual(expiredCheckoutsCounted(), []);
+      },
+    );
+  });
+
   describe('customer.subscription.updated', function () {
     const updated = 'customer.subscription.updated';
 

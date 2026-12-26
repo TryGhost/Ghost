@@ -48,6 +48,7 @@ module.exports = class WebhookManager {
     'checkout.session.completed',
     'checkout.session.async_payment_succeeded',
     'checkout.session.async_payment_failed',
+    'checkout.session.expired',
     'customer.subscription.deleted',
     'customer.subscription.updated',
     'customer.subscription.created',
