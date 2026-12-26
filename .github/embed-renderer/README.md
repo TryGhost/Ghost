@@ -30,12 +30,22 @@ The renderer is versioned by its message protocol, not by Ghost release. Add
 request the version they were built against, so each deploy ships all of them.
 
 `_headers` lets any https page frame the renderer, and http pages on
-`localhost`, `*.localhost` and `127.0.0.1`, so Admin in local development can
-use it too. A page that frames it gains nothing of Ghost's: the renderer holds
+`localhost`, `*.localhost` and `127.0.0.1`, so a Ghost running locally can use
+it too. A page that frames it gains nothing of Ghost's: the renderer holds
 no data of its own and only shows html that its own ancestors send it. Version 2
 only renders for a window that heard its ready message. Code on the renderer's
 origin is never trusted, and renderer frames in one tab can reach each other, so
 never render anything there that another renderer frame shouldn't see.
+
+## Local development
+
+Ghost's development setups serve these files themselves, on
+`http://embed.localhost:<port>/` with the `Content-Security-Policy`,
+`Referrer-Policy` and `X-Content-Type-Options` headers from `_headers`, and
+point `security.embedPreviewUrl` at them: `pnpm dev` from Admin's dev server, at the
+checkout's port, and `pnpm dev:docker` from its gateway, at port `2368`.
+Admin's previews need a renderer that can load the site's files, which a public
+page can't do from Ghost on a private address.
 
 ## Rules for this domain
 
