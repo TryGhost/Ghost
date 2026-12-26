@@ -31,11 +31,13 @@ function row(data: Row) {
 }
 
 function createSuppressionModel() {
+  const destroy = sinon.stub().resolves();
   return {
     findOne: sinon.stub().resolves(null),
     findAll: sinon.stub().resolves({ models: [] }),
     add: sinon.stub().resolves(),
-    destroy: sinon.stub().resolves(),
+    where: sinon.stub().returns({ destroy }),
+    destroy,
   };
 }
 
@@ -214,9 +216,8 @@ describe('MailgunEmailSuppressionList', function () {
       sinon.assert.calledOnceWithExactly(apiClient.removeBounce, 'a@example.com');
       sinon.assert.calledOnceWithExactly(apiClient.removeComplaint, 'a@example.com');
       sinon.assert.calledOnceWithExactly(apiClient.removeUnsubscribe, 'a@example.com');
-      sinon.assert.calledOnceWithExactly(Suppression.destroy, {
-        destroyBy: { email: 'a@example.com' },
-      });
+      sinon.assert.calledOnceWithExactly(Suppression.where, { email: 'a@example.com' });
+      sinon.assert.calledOnceWithExactly(Suppression.destroy, { require: false });
       sinon.assert.callOrder(
         apiClient.removeBounce,
         apiClient.removeComplaint,
