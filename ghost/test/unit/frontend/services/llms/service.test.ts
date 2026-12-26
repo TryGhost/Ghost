@@ -230,6 +230,41 @@ describe('Unit: frontend/services/llms/service', function () {
     assert.match(llmsTxt, /\[Sitemap\]\(http:\/\/127\.0\.0\.1:\d+\/sitemap\.xml\)/);
   });
 
+  it('includes pages from the next API batch in both exports', async function () {
+    const pages = Array.from({ length: 101 }, (_, i) => ({
+      id: String(i),
+      title: `Page ${i}`,
+    }));
+    const urlMap = Object.fromEntries(pages.map(({ id }) => [id, `https://example.com/p${id}/`]));
+    const service = createService({ pages, urlMap });
+
+    assert.match(await service.getLlmsTxt(), /\[Page 100\]\(https:\/\/example\.com\/p100\.md\)/);
+    assert.match(await service.getLlmsFullTxt(), /^### Page 100$/m);
+  });
+
+  it('continues the full export when the first page batch has no public URLs', async function () {
+    const pages = Array.from({ length: 101 }, (_, i) => ({ id: String(i), title: `Page ${i}` }));
+    const service = createService({ pages, urlMap: { 100: 'https://example.com/visible/' } });
+
+    const full = await service.getLlmsFullTxt();
+    assert.match(full, /## Pages\n### Page 100/);
+  });
+
+  it('bounds the index by bytes when pages fill the budget', async function () {
+    const pages = Array.from({ length: 100 }, (_, i) => ({
+      id: String(i),
+      title: `Page ${i}`,
+      custom_excerpt: '界'.repeat(280),
+    }));
+    const urlMap = Object.fromEntries(pages.map(({ id }) => [id, `https://example.com/p${id}/`]));
+    const index = await createService({ pages, urlMap }).getLlmsTxt();
+
+    assert.match(index, /\[Page 20\]/);
+    assert.doesNotMatch(index, /\[Page 99\]/);
+    assert.ok(Buffer.byteLength(index) <= 50 * 1024);
+    assert.match(index, /\[Sitemap\]/);
+  });
+
   it('returns null when site is private', async function () {
     const service = createService({
       settingsOverrides: { is_private: true },
@@ -496,7 +531,7 @@ describe('Unit: frontend/services/llms/service', function () {
     assert.ok(postCall, 'expected postsPublic.browse to be called');
     assert.equal(pageCall.options.filter, 'status:published');
     assert.equal(postCall.options.filter, 'status:published');
-    assert.equal(pageCall.options.limit, 20);
+    assert.equal(pageCall.options.limit, 100);
     assert.equal(postCall.options.limit, 100);
     assert.equal(pageCall.options.order, 'id asc');
     assert.equal(postCall.options.order, 'published_at desc');
