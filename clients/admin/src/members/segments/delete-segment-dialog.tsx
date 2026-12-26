@@ -3,9 +3,11 @@ import {
   useDeleteSegment,
   useReadSegmentUsage,
 } from '@tryghost/admin-x-framework/api/segments';
+import { Link } from '@tryghost/admin-x-framework';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 import {
   AlertDialog,
+  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -15,7 +17,8 @@ import {
   Button,
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
-import { useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
+import { useSegmentAutomations } from '@/automations/api';
 import { type SegmentWriteFailure, segmentWriteFailure } from './segment-write-failure';
 import { type UsedByPost, UsedIn } from './used-in';
 
@@ -32,6 +35,52 @@ function SegmentInUse({ segment, posts }: { segment: Segment; posts: UsedByPost[
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Close</AlertDialogCancel>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+function SegmentTriggersAutomations({
+  segment,
+  automations,
+}: {
+  segment: Segment;
+  automations: { id: string; name: string }[];
+}) {
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Can&apos;t delete segment</AlertDialogTitle>
+        <AlertDialogDescription>
+          {automations.length === 1 ? (
+            <>
+              <strong>{segment.name}</strong> is the trigger for the active automation{' '}
+              <strong>{automations[0].name}</strong>. Turn off the automation to delete this
+              segment.
+            </>
+          ) : (
+            <>
+              <strong>{segment.name}</strong> is the trigger for the active automations{' '}
+              {automations.map(({ id, name }, index) => (
+                <Fragment key={id}>
+                  {index > 0 && (index === automations.length - 1 ? ' and ' : ', ')}
+                  <strong>{name}</strong>
+                </Fragment>
+              ))}
+              . Turn off these automations to delete this segment.
+            </>
+          )}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Close</AlertDialogCancel>
+        <AlertDialogAction asChild>
+          {automations.length === 1 ? (
+            <Link to={`/automations/${automations[0].id}`}>Go to automation</Link>
+          ) : (
+            <Link to="/automations">Go to automations</Link>
+          )}
+        </AlertDialogAction>
       </AlertDialogFooter>
     </>
   );
@@ -125,25 +174,36 @@ export function DeleteSegmentDialog({
   const [deleting, setDeleting] = useState(false);
   const usage = useReadSegmentUsage(props.segment.id, { defaultErrorHandler: false, gcTime: 0 });
   const usedBy = usage.data?.segments[0]?.usage?.posts ?? [];
+  const triggers = useSegmentAutomations({ segmentId: props.segment.id });
+
+  let content: ReactNode;
+  if (usedBy.length > 0) {
+    content = <SegmentInUse posts={usedBy} segment={props.segment} />;
+  } else if (triggers.automations.length > 0) {
+    content = (
+      <SegmentTriggersAutomations automations={triggers.automations} segment={props.segment} />
+    );
+  } else {
+    content = (
+      <ConfirmSegmentDelete
+        {...props}
+        usageLoading={usage.isFetching || triggers.isLoading}
+        onDeleting={(next) => {
+          setDeleting(next);
+          onDeleting(next);
+        }}
+        onOpenChange={onOpenChange}
+        onRefused={() => {
+          void usage.refetch();
+          void triggers.refetch();
+        }}
+      />
+    );
+  }
 
   return (
     <AlertDialog open onOpenChange={(next) => !deleting && onOpenChange(next)}>
-      <AlertDialogContent data-testid="delete-segment-dialog">
-        {usedBy.length > 0 ? (
-          <SegmentInUse posts={usedBy} segment={props.segment} />
-        ) : (
-          <ConfirmSegmentDelete
-            {...props}
-            usageLoading={usage.isFetching}
-            onDeleting={(next) => {
-              setDeleting(next);
-              onDeleting(next);
-            }}
-            onOpenChange={onOpenChange}
-            onRefused={() => void usage.refetch()}
-          />
-        )}
-      </AlertDialogContent>
+      <AlertDialogContent data-testid="delete-segment-dialog">{content}</AlertDialogContent>
     </AlertDialog>
   );
 }
