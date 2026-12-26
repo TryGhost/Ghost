@@ -14,6 +14,14 @@ export function appNotAllowed() {
   });
 }
 
+/** `APP_NOT_ALLOWED`: no app may send this in a request, whatever its scopes. */
+export function appInputNotAllowed(input: string) {
+  return new errors.NoPermissionError({
+    message: `Apps are not allowed to ${input}`,
+    code: 'APP_NOT_ALLOWED',
+  });
+}
+
 /** `APP_SCOPE_REQUIRED`: the app wasn't approved for the scope a permission check needs. */
 export function appScopeRequired(permissionKey: string) {
   return new errors.NoPermissionError({

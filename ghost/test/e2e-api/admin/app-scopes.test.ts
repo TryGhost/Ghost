@@ -91,7 +91,7 @@ describe.skipIf(!isBetterAuth)('An app’s token on a route not listed for apps'
   for (const [method, routePath] of [
     ['get', 'members/'],
     ['delete', 'db/'],
-    ['put', 'posts/bulk/'],
+    ['put', `emails/${new ObjectId().toHexString()}/retry/`],
     ['post', `posts/${new ObjectId().toHexString()}/copy/`],
     ['get', 'no-such-route/'],
     ['get', 'auth/get-session'],
