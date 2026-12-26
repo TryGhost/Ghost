@@ -1,5 +1,6 @@
 import type { ManifestChange } from '@tryghost/app-contracts';
 import { z } from 'zod';
+import type { MarketplaceProvider } from './marketplace';
 import { DbAppInstallation, DbAppInstallationManifest } from './schema';
 
 /** The installation's own columns that it's read with. */
@@ -18,6 +19,7 @@ export const InstallationFields = DbAppInstallation.pick({
 
 /** The approved manifest's columns that an installation is read with. */
 export const ApprovedManifestFields = DbAppInstallationManifest.pick({
+  source: true,
   manifest_url: true,
   manifest: true,
   icon_data_url: true,
@@ -27,10 +29,20 @@ export const ApprovedManifestFields = DbAppInstallationManifest.pick({
  * An installation joined with its approved manifest, as the repository reads it. Decoding
  * converts the dates, the status and the manifest JSON.
  */
-export const InstallationRow = z.object({
-  ...InstallationFields.shape,
-  ...ApprovedManifestFields.shape,
-});
+export const InstallationRow = z
+  .object({
+    ...InstallationFields.shape,
+    ...ApprovedManifestFields.shape,
+  })
+  .transform(({ source, ...installation }) => {
+    // Keep the approval source even when the operator removes or replaces the config.
+    // A formerly trusted provider must never turn into a publisher-approved installation.
+    const provider: z.infer<typeof MarketplaceProvider> | undefined =
+      source === 'provider_install' || source === 'provider_update'
+        ? { placement: 'marketplace', management: 'hidden' }
+        : undefined;
+    return { ...installation, ...(provider && { provider }) };
+  });
 
 /** An installation with its approved manifest. Loaded manifests are compared against it. */
 export type Installation = z.output<typeof InstallationRow>;

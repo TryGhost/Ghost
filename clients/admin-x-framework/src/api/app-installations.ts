@@ -1,34 +1,13 @@
-import type { AppManifest, ManifestChange } from '@tryghost/app-contracts';
+import {
+  AppManifestSchema,
+  ManifestChangeSchema,
+  type AppManifest,
+  type ManifestChange,
+} from '@tryghost/app-contracts/manifest';
 import { z } from 'zod';
 import { createMutation, createQuery, createQueryWithId } from '../utils/api/hooks';
 
 export type { AppManifest } from '@tryghost/app-contracts';
-
-/** `suspended` waits for an Administrator to approve changes to the app. */
-export type AppInstallationStatus = 'active' | 'suspended' | 'uninstalled';
-
-/** One site's approval of one app, with the manifest it was approved with. */
-export interface AppInstallation {
-  id: string;
-  app_id: string;
-  status: AppInstallationStatus;
-  /** Increments with every change to the installation's manifest or status. */
-  revision: number;
-  /**
-   * Increments with every change that ends the app's open sessions: a suspension, an uninstall,
-   * lifting a suspension, an approval that moves the app to another URL or page, any change to its
-   * scopes, or a session start that can't confirm the app is the one installed. A session is
-   * pinned to it.
-   */
-  session_revision: number;
-  manifest_url: string;
-  manifest: AppManifest;
-  icon_data_url: string | null;
-  created_at: string;
-  updated_at: string | null;
-  /** Newest first. Only included when read with `include=history`. */
-  history?: AppInstallationHistoryEntry[];
-}
 
 /**
  * `actor` is null when Ghost made the change itself.
@@ -37,18 +16,66 @@ export interface AppInstallation {
  * `resumed` means a suspended app reverted to its approved manifest, so the changes that were
  * waiting for approval are no longer pending.
  */
-export interface AppInstallationHistoryEntry {
-  id: string;
-  event: 'installed' | 'updated' | 'suspended' | 'resumed' | 'changes_approved' | 'uninstalled';
-  actor: { id: string; name: string | null } | null;
-  created_at: string;
+const AppInstallationHistoryEntrySchema = z.object({
+  id: z.string(),
+  event: z.enum([
+    'installed',
+    'updated',
+    'suspended',
+    'resumed',
+    'changes_approved',
+    'uninstalled',
+  ]),
+  actor: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
+  created_at: z.string(),
   /** The host the app moved to. Only set when an approval moved the app. */
-  moved_to?: string;
+  moved_to: z.string().optional(),
   /**
    * What the entry changed, as Ghost stored it with the manifest: fields, then scopes. A
    * suspension lists what waits for approval. Left out when nothing changed.
    */
-  changes?: ManifestChange[];
+  changes: z.array(ManifestChangeSchema).optional(),
+});
+
+export type AppInstallationHistoryEntry = z.infer<typeof AppInstallationHistoryEntrySchema>;
+
+/** `suspended` waits for an Administrator to approve changes to the app. */
+const AppInstallationStatusSchema = z.enum(['active', 'suspended', 'uninstalled']);
+export type AppInstallationStatus = z.infer<typeof AppInstallationStatusSchema>;
+
+/** One site's approval of one app, with the manifest it was approved with. */
+const AppInstallationSchema = z.object({
+  /** A placement supplied by the site operator, never by the manifest. */
+  provider: z
+    .object({ placement: z.literal('marketplace'), management: z.literal('hidden') })
+    .optional(),
+  // Admin uses the installation ID as a single route segment.
+  id: z.string().regex(/^[A-Za-z0-9_-]+$/),
+  app_id: AppManifestSchema.shape.id,
+  status: AppInstallationStatusSchema,
+  /** Increments with every change to the installation's manifest or status. */
+  revision: z.int().nonnegative(),
+  /**
+   * Increments with every change that ends the app's open sessions: a suspension, an uninstall,
+   * lifting a suspension, an approval that moves the app to another URL or page, any change to its
+   * scopes, or a session start that can't confirm the app is the one installed. A session is
+   * pinned to it.
+   */
+  session_revision: z.int().nonnegative(),
+  manifest_url: z.string(),
+  manifest: AppManifestSchema,
+  icon_data_url: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string().nullable(),
+  /** Newest first. Only included when read with `include=history`. */
+  history: z.array(AppInstallationHistoryEntrySchema).optional(),
+});
+
+export type AppInstallation = z.infer<typeof AppInstallationSchema>;
+
+// Hidden providers still have installation records for session checks.
+export function isManagedInApps(installation: AppInstallation): boolean {
+  return installation.provider?.management !== 'hidden';
 }
 
 /** What a publisher reviews before installing an app, or before approving changes to one. */
@@ -91,9 +118,25 @@ export type ApprovalPreview = AppInstallationPreview & {
   installation: PreviewedInstallation;
 };
 
-export interface AppInstallationsResponseType {
-  app_installations: AppInstallation[];
-}
+const AppInstallationsResponseSchema = z.object({
+  app_installations: z.array(AppInstallationSchema),
+  meta: z.object({ marketplace: z.boolean().optional() }).optional(),
+});
+
+export type AppInstallationsResponseType = z.infer<typeof AppInstallationsResponseSchema>;
+
+// A newer server may return a manifest this Admin cannot interpret. Keep the
+// rest of the list usable. Provisioning and session checks remain all-or-nothing.
+const BrowseResponseSchema = AppInstallationsResponseSchema.extend({
+  app_installations: z.array(z.unknown()).transform((rows) =>
+    rows.flatMap((row) => {
+      const result = AppInstallationSchema.safeParse(row);
+      return result.success ? [result.data] : [];
+    }),
+  ),
+});
+
+const parseInstallationsResponse = (data: unknown) => AppInstallationsResponseSchema.parse(data);
 
 /**
  * The token Admin sends the app's Admin API calls with, as `Authorization: Bearer`. It acts for
@@ -184,6 +227,16 @@ const changedDataTypes = { dataType: [dataType, 'ActionsResponseType'] };
 export const useBrowseAppInstallations = createQuery<AppInstallationsResponseType>({
   dataType,
   path: '/apps/installations/',
+  parseResponse: (data) => BrowseResponseSchema.parse(data),
+});
+
+export const useProvisionMarketplace = createMutation<AppInstallationsResponseType, 'marketplace'>({
+  method: 'POST',
+  path: (placement) => `/apps/providers/${placement}/`,
+  body: () => ({ app_installations: [{}] }),
+  parseResponse: parseInstallationsResponse,
+  invalidateQueries: { dataType },
+  retry: false,
 });
 
 /**

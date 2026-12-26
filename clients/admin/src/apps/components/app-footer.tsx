@@ -35,6 +35,10 @@ const DEVELOPMENT_CLASS_NAME = cn(
  */
 export const AppFooter: React.FC<{ app: AppIconSource }> = ({ app }) => {
   const { name, author, development } = app.manifest;
+  const placed = app.provider?.placement === 'marketplace';
+  if (placed && !development) {
+    return null;
+  }
   const support = supportLink(app.manifest);
   return (
     <footer
@@ -44,15 +48,17 @@ export const AppFooter: React.FC<{ app: AppIconSource }> = ({ app }) => {
       data-testid="app-footer"
     >
       <Inline align="center" className="min-w-0" gap="sm" justify="between">
-        <Inline align="center" className="min-w-0" gap="sm">
-          <AppNavIcon app={app} />
-          <Text as="p" className="min-w-0 break-words" size="sm" tone="secondary">
-            {name} by{' '}
-            <Link external={support.opensPage} href={support.href}>
-              {author.name}
-            </Link>
-          </Text>
-        </Inline>
+        {!placed && (
+          <Inline align="center" className="min-w-0" gap="sm">
+            <AppNavIcon app={app} />
+            <Text as="p" className="min-w-0 break-words" size="sm" tone="secondary">
+              {name} by{' '}
+              <Link external={support.opensPage} href={support.href}>
+                {author.name}
+              </Link>
+            </Text>
+          </Inline>
+        )}
         {development && (
           <Badge className="shrink-0" data-testid="app-development-badge" variant="default">
             Development

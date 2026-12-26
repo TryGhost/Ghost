@@ -8,6 +8,7 @@ function createBackgroundHarness(
   { keepsJobsUntilSettled = false } = {},
 ) {
   const emailAnalyticsJobs = { scheduleRecurringJobs: sinon.stub().resolves() };
+  const marketplace = sinon.stub().resolves();
   const recovery = sinon.stub().resolves();
   const giftRecovery = sinon.stub().resolves();
   const activity = sinon.stub().resolves();
@@ -36,6 +37,9 @@ function createBackgroundHarness(
       '@tryghost/logging': logging,
       './server/services/email-analytics/jobs': emailAnalyticsJobs,
       './server/services/themes': themes,
+      './server/services/app-installations': {
+        default: { service: { provisionMarketplaceInBackground: marketplace } },
+      },
       './server/services/email-service': { service: { resumeInterruptedSends: recovery } },
       './server/services/gifts': { recoverPendingDeliveries: giftRecovery },
       './server/services/gifts/jobs': giftJobs,
@@ -55,6 +59,7 @@ function createBackgroundHarness(
   return {
     init: (): Promise<void> => initBackgroundServices({ config: { get: () => true } }),
     themes,
+    marketplace,
     recovery,
     giftRecovery,
     activity,
@@ -101,6 +106,7 @@ const isolatedSteps: [string, (boot: BackgroundHarness) => sinon.SinonStub][] = 
 function backgroundSteps(boot: BackgroundHarness): sinon.SinonStub[] {
   return [
     boot.themes.loadInactiveThemes,
+    boot.marketplace,
     boot.recovery,
     boot.giftRecovery,
     boot.memberJobs.runExpiredCompCleanupJob,
@@ -126,12 +132,31 @@ for (const environment of ['test', 'testing', 'testing-mysql']) {
     await boot.init();
 
     sinon.assert.calledOnce(boot.themes.loadInactiveThemes);
+    sinon.assert.notCalled(boot.marketplace);
     sinon.assert.notCalled(boot.recovery);
     sinon.assert.notCalled(boot.giftRecovery);
     sinon.assert.notCalled(boot.activity);
     sinon.assert.notCalled(boot.milestones.initAndRun);
   });
 }
+
+it('runs Marketplace provisioning without delaying startup and logs failures', async function () {
+  const boot = createBackgroundHarness();
+  const pending = Promise.withResolvers<void>();
+  boot.marketplace.returns(pending.promise);
+  const startup = boot.init();
+  const failure = new Error('marketplace offline');
+  try {
+    await setImmediate();
+    sinon.assert.calledOnce(boot.marketplace);
+    sinon.assert.calledOnce(boot.milestones.initAndRun);
+  } finally {
+    pending.reject(failure);
+    await startup;
+    await setImmediate();
+  }
+  sinon.assert.calledOnceWithExactly(boot.logging.error, failure);
+});
 
 for (const environment of ['development', 'production']) {
   it(`waits for interrupted-send recovery before continuing background startup in ${environment}`, async function () {

@@ -60,9 +60,12 @@ export const installation = (overrides: Partial<AppInstallation> = {}): AppInsta
   ...overrides,
 });
 
-export function fakeInstallations(initial: AppInstallation[] = []) {
+export function fakeInstallations(initial: AppInstallation[] = [], marketplace = false) {
   let installed = initial;
-  fakeAdminEndpoint('GET', '/apps/installations/', () => ({ app_installations: installed }));
+  fakeAdminEndpoint('GET', '/apps/installations/', () => ({
+    app_installations: installed,
+    meta: { marketplace },
+  }));
   return {
     set: (next: AppInstallation[]) => {
       installed = next;

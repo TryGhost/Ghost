@@ -248,3 +248,28 @@ _Avoid_: audit log, activity
 The staff member who made a change in an installation's history. There is none
 for changes the re-check made.
 _Avoid_: author, user
+
+### Marketplace rollout and recovery
+
+Enable the provider after every replica understands provider approvals or excludes
+unrecognized approval sources. Older versions without either safeguard must not
+serve this database while it contains provider installations. Uninstall a manually
+installed Marketplace through Apps before turning on the provider.
+
+If the Marketplace entry is incomplete or invalid, Ghost logs the configuration
+error and leaves Browse disabled in lenient environments. Strict configuration
+validation still rejects the entry at startup.
+
+Keep one long-lived public key. To move the provider, configure the new manifest
+URL with the same app ID and key. Browse verifies the new origin before moving
+the installation and ending its sessions. Returning to a previously used URL
+requires explicit recovery so stale replicas cannot undo the move.
+
+For a new app ID, signer replacement or a return to a retired address, drain replicas with old
+configuration first. Check the target app ID, URL and public key independently.
+Start one replica with the new configuration and set
+`GHOST_REPLACE_MARKETPLACE_MANIFEST_ID` to the current manifest ID reported
+in the configuration conflict log. Remove the variable after that start.
+Confirm Browse opens the expected app. A new app ID or signer gets a fresh installation
+after verification. A move with the same app ID and signer keeps the installation.
+A stale ID or failed verification leaves the previous record intact.

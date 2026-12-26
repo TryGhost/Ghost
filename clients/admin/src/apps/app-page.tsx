@@ -44,6 +44,7 @@ import { editorReturnState } from '@/editor/api';
 import { usePageTitle } from '@/hooks/use-document-title';
 import { useThemeContext } from '@/providers/theme-context';
 import { AppCanvas } from './components/app-canvas';
+import { MissingAppActions } from './components/missing-app-actions';
 import { WithAppFooter } from './components/app-footer';
 import { AppOverlay } from './components/app-overlay';
 import { AppsGate } from './components/apps-gate';
@@ -705,14 +706,14 @@ const NoAppsAccess: React.FC = () => (
 );
 
 const NotInstalled: React.FC = () => {
-  const { fromApp, close } = useAppReturn();
+  const { fromApp, linkedAppId, close } = useAppReturn();
   // A linked app can disappear between resolving its ID and starting the session.
   return (
     <Centered testId="app-not-installed">
       <EmptyIndicator
         actions={
           fromApp ? (
-            <Button onClick={close}>Ignore</Button>
+            <MissingAppActions appId={linkedAppId} onIgnore={close} />
           ) : (
             <Button asChild>
               <Link to="/apps">Go to Apps</Link>

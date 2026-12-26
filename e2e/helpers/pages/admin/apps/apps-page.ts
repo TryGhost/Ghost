@@ -5,6 +5,7 @@ import { Locator, Page } from '@playwright/test';
 
 /** The Apps list, and the install link that opens a review over it. */
 export class AppsPage extends AdminPage {
+  readonly browseLink: Locator;
   readonly rows: Locator;
   /** On the row of an app waiting for approval. */
   readonly reviewChangesLink: Locator;
@@ -17,6 +18,7 @@ export class AppsPage extends AdminPage {
   constructor(page: Page) {
     super(page);
     this.pageUrl = '/ghost/#/apps';
+    this.browseLink = page.getByRole('link', { name: 'Browse apps', exact: true });
     this.rows = page.getByTestId(sel.appsListRow);
     this.reviewChangesLink = this.rows.getByRole('link', {
       name: sel.reviewChangesLink,
