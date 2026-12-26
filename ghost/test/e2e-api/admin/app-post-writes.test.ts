@@ -28,6 +28,13 @@ type Answer = {
 const IN_A_YEAR = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 const IN_TWO_YEARS = new Date(Date.now() + 2 * 365 * 24 * 60 * 60 * 1000).toISOString();
 
+const notAllowedTo = (what: string): [string, string] => [
+  'APP_NOT_ALLOWED',
+  `Apps are not allowed to ${what}`,
+];
+
+const NO_CODE_INJECTION = notAllowedTo('change code injection');
+
 const lacks = (scope: string): [string, string] => [
   'APP_SCOPE_REQUIRED',
   `This app was not approved for the ${scope} scope`,
@@ -739,6 +746,142 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       });
     });
 
+    describe(`The code injection of a ${one}`, function () {
+      const head = '<script>staff()</script>';
+
+      it('is not set, changed or cleared by an app', async function () {
+        const plain = await existing(resource);
+        const injected = await existing(resource, { codeinjection_head: head });
+
+        for (const [target, fields] of [
+          [plain, { codeinjection_head: '<script>app()</script>' }],
+          [plain, { codeinjection_foot: '<script>app()</script>' }],
+          [injected, { codeinjection_head: '<script>app()</script>' }],
+          [injected, { codeinjection_head: null }],
+        ] as const) {
+          const refused = await edit(['post:edit', 'post:set_status'], target, fields);
+          assert.equal(refused.status, 403);
+          assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+        }
+        const created = await create(['post:add'], {
+          codeinjection_head: '<script>app()</script>',
+        });
+        assert.equal(created.status, 403);
+        assert.deepEqual(created.refusal, NO_CODE_INJECTION);
+        assert.equal((await stored(injected.id)).get('codeinjection_head'), head);
+        assert.equal((await stored(plain.id)).get('codeinjection_head'), null);
+      });
+
+      it('can be sent back as it is', async function () {
+        const injected = await existing(resource, { codeinjection_head: head });
+
+        const edited = await edit(['post:edit'], injected, {
+          title: 'Retitled by an app',
+          codeinjection_head: head,
+          codeinjection_foot: null,
+        });
+
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        assert.equal((await stored(injected.id)).get('codeinjection_head'), head);
+      });
+
+      it('can be sent back as an app read it, when it links to the site', async function () {
+        const linked = `<script src="${configUtils.config.get('url')}/assets/staff.js"></script>`;
+        const injected = await existing(resource, { codeinjection_head: linked });
+
+        const read = await answer(agent.get(`${resource}/${injected.id}/`), ['post:read']);
+        const edited = await edit(['post:edit'], injected, {
+          title: 'Retitled by an app',
+          codeinjection_head: read.body[resource][0].codeinjection_head,
+        });
+
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        assert.equal((await stored(injected.id)).get('codeinjection_head'), linked);
+      });
+    });
+
+    describe(`The content of a ${one}`, function () {
+      const mobiledoc = (text: string) =>
+        JSON.stringify({
+          version: '0.3.1',
+          ghostVersion: '4.0',
+          atoms: [],
+          cards: [
+            ['image', { src: `${configUtils.config.get('url')}/content/images/2026/12/a.png` }],
+          ],
+          markups: [],
+          sections: [
+            [10, 0],
+            [1, 'p', [[0, [], 0, text]]],
+          ],
+        });
+
+      /** A post from before Ghost stored Lexical, whose body is still mobiledoc */
+      async function legacy() {
+        const target = await existing(resource);
+        await knex()('posts')
+          .where({ id: target.id })
+          .update({
+            lexical: null,
+            mobiledoc: mobiledoc('Staff wrote this').replaceAll(
+              configUtils.config.get('url'),
+              '__GHOST_URL__',
+            ),
+          });
+        return target;
+      }
+
+      const mobiledocOf = async (id: string): Promise<string | null> =>
+        (await knex()('posts').where({ id }).first('mobiledoc')).mobiledoc;
+
+      it('is not rebuilt from HTML or mobiledoc by an app', async function () {
+        const target = await legacy();
+        const put = (query: string, fields: object = {}) =>
+          answer(
+            agent
+              .put(`${resource}/${target.id}/${query}`)
+              .body({ [resource]: [{ updated_at: target.updated_at, ...fields }] }),
+            ['post:edit'],
+          );
+
+        for (const [query, fields, what] of [
+          ['?source=html', { html: '<p>From an app</p>' }, 'use the source parameter'],
+          ['?force_rerender=true', {}, 'use the force_rerender parameter'],
+          ['?convert_to_lexical=true', {}, 'use the convert_to_lexical parameter'],
+          ['', { mobiledoc: mobiledoc('An app wrote this') }, 'change a mobiledoc body'],
+        ] as const) {
+          const refused = await put(query, fields);
+          assert.equal(refused.status, 403, query);
+          assert.deepEqual(refused.refusal, notAllowedTo(what));
+        }
+        const created = await answer(
+          agent
+            .post(`${resource}/?source=html`)
+            .body({ [resource]: [{ title: 'x', html: '<p>y</p>' }] }),
+          ['post:add'],
+        );
+        assert.deepEqual(created.refusal, notAllowedTo('use the source parameter'));
+        assert.match((await mobiledocOf(target.id)) ?? '', /Staff wrote this/);
+      });
+
+      it('keeps a mobiledoc body an app sends back as it read it', async function () {
+        const scopes = ['post:read', 'post:edit'];
+        const target = await legacy();
+
+        const read = await answer(agent.get(`${resource}/${target.id}/?formats=mobiledoc`), scopes);
+        assert.equal(read.status, 200);
+        assert.match(read.body[resource][0].mobiledoc, /Staff wrote this/);
+        const edited = await edit(scopes, read.body[resource][0], {
+          title: 'Retitled by an app',
+          mobiledoc: read.body[resource][0].mobiledoc,
+        });
+
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        assert.equal((await stored(target.id)).get('title'), 'Retitled by an app');
+        assert.match((await mobiledocOf(target.id)) ?? '', /Staff wrote this/);
+      });
+    });
+
     describe(`The date of a scheduled ${one}`, function () {
       it('is not moved by an app approved for post:edit alone', async function () {
         for (const publishedAt of [IN_TWO_YEARS, null]) {
@@ -971,6 +1114,122 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       const refused = await edit(publishing, sentBack.body.posts[0], { email_only: false });
       assert.equal(refused.status, 403);
       assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
+    });
+  });
+  describe('The code injection of a tag', function () {
+    const head = '<script>staff()</script>';
+    const scopes = ['tag:add', 'tag:edit'];
+
+    const tagWith = async (name: string, fields: object = {}): Promise<string> =>
+      (await models.Tag.add({ name, ...fields }, { context: { internal: true } })).id;
+
+    const editTag = (id: string, fields: object) =>
+      answer(agent.put(`tags/${id}/`).body({ tags: [fields] }), scopes);
+
+    const headOf = async (id: string) =>
+      (await knex()('tags').where({ id }).first('codeinjection_head')).codeinjection_head;
+
+    it('is not set, changed or cleared by an app', async function () {
+      const plain = await tagWith('A plain tag');
+      const injected = await tagWith('An injected tag', { codeinjection_head: head });
+
+      for (const [id, fields] of [
+        [plain, { codeinjection_head: '<script>app()</script>' }],
+        [plain, { codeinjection_foot: '<script>app()</script>' }],
+        [injected, { codeinjection_head: null }],
+      ] as const) {
+        const refused = await editTag(id, fields);
+        assert.equal(refused.status, 403);
+        assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+      }
+      const created = await answer(
+        agent
+          .post('tags/')
+          .body({ tags: [{ name: 'Injected by an app', codeinjection_head: head }] }),
+        scopes,
+      );
+      assert.equal(created.status, 403);
+      assert.deepEqual(created.refusal, NO_CODE_INJECTION);
+      assert.equal(await headOf(plain), null);
+      assert.equal(await headOf(injected), head);
+    });
+
+    it('stays as it is when an app edits or creates a tag', async function () {
+      const injected = await tagWith('A tag to rename', { codeinjection_head: head });
+
+      const renamed = await editTag(injected, { name: 'Renamed by an app' });
+      assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+      const sentBack = await editTag(injected, {
+        description: 'Described by an app',
+        codeinjection_head: head,
+        codeinjection_foot: null,
+      });
+      assert.equal(sentBack.status, 200, JSON.stringify(sentBack.body));
+      assert.equal(await headOf(injected), head);
+
+      const created = await answer(
+        agent.post('tags/').body({ tags: [{ name: 'Created by an app' }] }),
+        scopes,
+      );
+      assert.equal(created.status, 201);
+    });
+
+    it('can be sent back as an app read it, when it links to the site', async function () {
+      const linked = `<script src="${configUtils.config.get('url')}/assets/staff.js"></script>`;
+      const injected = await tagWith('A tag that links to the site', {
+        codeinjection_head: linked,
+      });
+      const before = await headOf(injected);
+
+      const read = await answer(agent.get(`tags/${injected}/`), ['tag:read']);
+      const sentBack = await editTag(injected, {
+        description: 'Described by an app',
+        codeinjection_head: read.body.tags[0].codeinjection_head,
+      });
+
+      assert.equal(read.body.tags[0].codeinjection_head, linked);
+      assert.equal(sentBack.status, 200, JSON.stringify(sentBack.body));
+      assert.equal(await headOf(injected), before);
+    });
+
+    it('is not set on a tag a bulk edit creates', async function () {
+      const target = await existing('posts');
+      const name = 'Injected in bulk';
+
+      const refused = await answer(
+        agent.put(`posts/bulk/?filter=${encodeURIComponent(`id:'${target.id}'`)}`).body({
+          bulk: { action: 'addTag', meta: { tags: [{ name, codeinjection_head: head }] } },
+        }),
+        ['post:edit', 'tag:add'],
+      );
+
+      assert.equal(refused.status, 403);
+      assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+      assert.equal(await knex()('tags').where({ name }).first(), undefined);
+    });
+
+    it('is not taken for a tag a bulk edit names without an id', async function () {
+      const target = await existing('posts');
+      const name = 'Named in bulk';
+      const plain = await tagWith(name);
+
+      const refused = await answer(
+        agent.put(`posts/bulk/?filter=${encodeURIComponent(`id:'${target.id}'`)}`).body({
+          bulk: { action: 'addTag', meta: { tags: [{ name, codeinjection_head: head }] } },
+        }),
+        ['post:edit', 'tag:add'],
+      );
+      assert.equal(refused.status, 403);
+      assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+
+      const byId = await answer(
+        agent.put(`posts/bulk/?filter=${encodeURIComponent(`id:'${target.id}'`)}`).body({
+          bulk: { action: 'addTag', meta: { tags: [{ id: plain, codeinjection_head: head }] } },
+        }),
+        ['post:edit'],
+      );
+      assert.equal(byId.status, 200);
+      assert.equal(await headOf(plain), null);
     });
   });
 });

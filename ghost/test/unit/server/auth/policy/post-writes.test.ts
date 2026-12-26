@@ -36,6 +36,8 @@ const stored = (fields: Partial<PostState> = {}): PostState => ({
   visibility: 'public',
   tierIds: [],
   authorIds: ['owner'],
+  codeInjection: { head: null, foot: null },
+  mobiledoc: null,
   ...fields,
 });
 const scheduled = stored({ status: 'scheduled' });
@@ -272,6 +274,32 @@ describe('Scopes of a post write', function () {
     });
   });
 
+  describe('post:set_code_injection', function () {
+    const injected = stored({ codeInjection: { head: '<script>a()</script>', foot: null } });
+
+    it('is needed to set, change or clear code injection', function () {
+      for (const [attrs, from] of [
+        [{ codeinjection_head: '<script>b()</script>' }, stored()],
+        [{ codeinjection_foot: '<style></style>' }, stored()],
+        [{ codeinjection_head: '<script>b()</script>' }, injected],
+        [{ codeinjection_head: null }, injected],
+        [{ codeinjection_head: '' }, injected],
+      ] as const) {
+        assert.deepEqual(needed(attrs, from), ['post:set_code_injection'], JSON.stringify(attrs));
+      }
+    });
+
+    it('is not needed to send code injection back as it is', function () {
+      assert.deepEqual(needed({ codeinjection_head: null, codeinjection_foot: null }), []);
+      assert.deepEqual(needed({ codeinjection_head: '', codeinjection_foot: '' }), []);
+      assert.deepEqual(
+        needed({ codeinjection_head: '<script>a()</script>', codeinjection_foot: null }, injected),
+        [],
+      );
+      assert.deepEqual(needed({}, injected), []);
+    });
+  });
+
   describe('postWriteLimits', function () {
     const write =
       (attrs: PostWrite['attrs'], authors?: readonly NamedAuthor[], from: PostState = stored()) =>
@@ -346,6 +374,61 @@ describe('Scopes of a post write', function () {
       );
     });
 
+    describe('inputs no scope stands for', function () {
+      const refusalOf = async (principal: Principal, attrs: PostWrite['attrs'], from = stored()) =>
+        (await postWriteLimits(principal, write(attrs, undefined, from))).refusal as
+          | { code?: string; message: string }
+          | undefined;
+
+      it('are refused an app whatever its scopes, as APP_NOT_ALLOWED', async function () {
+        for (const [attrs, message] of [
+          [{ source: 'html' }, 'Apps are not allowed to use the source parameter'],
+          [{ force_rerender: 'true' }, 'Apps are not allowed to use the force_rerender parameter'],
+          [
+            { convert_to_lexical: 'true' },
+            'Apps are not allowed to use the convert_to_lexical parameter',
+          ],
+          [{ mobiledoc: '{"cards":[]}' }, 'Apps are not allowed to change a mobiledoc body'],
+        ] as const) {
+          const refusal = await refusalOf(app('post:*', 'tag:*'), attrs);
+          assert.deepEqual([refusal?.code, refusal?.message], ['APP_NOT_ALLOWED', message]);
+        }
+      });
+
+      it('leave a mobiledoc body that is sent back as it is, or as null', async function () {
+        const from = stored({ mobiledoc: '{"cards":[]}' });
+
+        assert.equal(
+          await refusalOf(app('post:edit'), { mobiledoc: '{"cards":[]}' }, from),
+          undefined,
+        );
+        assert.equal(await refusalOf(app('post:edit'), { mobiledoc: null }, from), undefined);
+      });
+
+      it('are refused any other scoped principal with the generic refusal', async function () {
+        const scoped = { ...staff, scopes: ['post:*'] } as Principal;
+
+        const refusal = await refusalOf(scoped, { source: 'html' });
+
+        assert.equal(refusal?.code, null);
+        assert.equal(refusal?.message, 'You do not have permission to perform this action');
+      });
+
+      it('are no matter for a principal without scopes', async function () {
+        assert.equal(await refusalOf(staff, { source: 'html' }), undefined);
+      });
+    });
+
+    it('refuses an app code injection as an input no app may send, as no app scope names it', async function () {
+      const { refusal } = await postWriteLimits(
+        app('post:edit', 'post:set_status'),
+        write({ codeinjection_head: '<script></script>' }),
+      );
+
+      assert.equal((refusal as { code?: string }).code, 'APP_NOT_ALLOWED');
+      assert.equal(refusal?.message, 'Apps are not allowed to change code injection');
+    });
+
     describe('authors', function () {
       const all = app('post:edit', 'post:set_authors');
       const invalid = async (principal: Principal, author: NamedAuthor) => {
@@ -417,6 +500,20 @@ describe('Scopes of a post write', function () {
       assert.deepEqual(scopesForBulkPostEdit({ action: 'addTag', tags: ['attached', 'created'] }), [
         'tag:add',
       ]);
+    });
+
+    it('needs tag:set_code_injection to create a tag with code injection', function () {
+      assert.deepEqual(
+        scopesForBulkPostEdit({ action: 'addTag', tags: ['created'], tagCodeInjection: true }),
+        ['tag:add', 'tag:set_code_injection'],
+      );
+    });
+
+    it('needs tag:set_code_injection for code injection on a tag named without an id', function () {
+      assert.deepEqual(
+        scopesForBulkPostEdit({ action: 'addTag', tags: ['attached'], tagCodeInjection: true }),
+        ['tag:set_code_injection'],
+      );
     });
 
     it('needs nothing more to feature or unfeature', function () {
