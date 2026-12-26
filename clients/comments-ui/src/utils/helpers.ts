@@ -1,4 +1,5 @@
 import type { Comment, Member, TranslationFunction } from '../app-context';
+import type { MouseEvent } from 'react';
 
 // Canonical source for comment permalink hash format
 export const COMMENT_HASH_PREFIX = 'ghost-comments-';
@@ -21,6 +22,25 @@ export function buildCommentShareUrl(commentId: string, pageUrl: string): string
 
 export function buildCommentsRootPermalink(): string {
   return '#ghost-comments';
+}
+
+// A link in the comments frame can't navigate the site page when the site sits in a
+// sandboxed frame, so a plain click navigates from the site page itself
+export function openInSitePage(event: MouseEvent<HTMLAnchorElement>) {
+  const href = event.currentTarget.getAttribute('href');
+  if (
+    !href ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  window.location.href = href;
 }
 
 export function parseCommentIdFromHash(hash: string): string | null {

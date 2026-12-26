@@ -41,6 +41,48 @@ describe('buildCommentsRootPermalink', function () {
   });
 });
 
+describe('openInSitePage', function () {
+  const click = (init: Partial<MouseEvent> = {}) => {
+    const link = document.createElement('a');
+    link.setAttribute('href', '#ghost-comments-abc123');
+    const event = {
+      currentTarget: link,
+      button: 0,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      defaultPrevented: false,
+      preventDefault: sinon.spy(),
+      ...init,
+    };
+    helpers.openInSitePage(event as unknown as Parameters<typeof helpers.openInSitePage>[0]);
+    return event;
+  };
+
+  beforeEach(function () {
+    vi.stubGlobal('location', { href: 'https://example.com/my-post/' });
+  });
+
+  afterEach(function () {
+    vi.unstubAllGlobals();
+  });
+
+  it('navigates the site page to the link on a plain click', function () {
+    const event = click();
+
+    expect(event.preventDefault.calledOnce).toBe(true);
+    expect(window.location.href).toEqual('#ghost-comments-abc123');
+  });
+
+  it('leaves a modified click to the browser', function () {
+    const event = click({ metaKey: true });
+
+    expect(event.preventDefault.called).toBe(false);
+    expect(window.location.href).toEqual('https://example.com/my-post/');
+  });
+});
+
 describe('parseCommentIdFromHash', function () {
   it('extracts comment ID from valid hash', function () {
     expect(helpers.parseCommentIdFromHash('#ghost-comments-abc123')).toEqual('abc123');
