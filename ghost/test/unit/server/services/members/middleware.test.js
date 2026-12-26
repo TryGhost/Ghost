@@ -10,6 +10,14 @@ const tiersService = require('../../../../../core/server/services/tiers').defaul
 const membersService = require('../../../../../core/server/services/members');
 const membersMiddleware = require('../../../../../core/server/services/members/middleware');
 const models = require('../../../../../core/server/models');
+const { createTracer } = require('../../../../../core/server/lib/tracing/create-tracer');
+const { membersTracking } = require('../../../../../core/server/services/members/tracking');
+const { stripeRefusalOf } = require('../../../../../core/server/services/stripe/stripe-refusals');
+
+const tracking = membersTracking({
+  tracer: createTracer({ transport: { metric: async () => null }, logging: { error() {} } }),
+  stripeRefusalOf,
+});
 
 describe('Members Service Middleware', function () {
   describe('createSessionFromMagicLink', function () {
@@ -307,6 +315,7 @@ describe('Members Service Middleware', function () {
     // auth happens prior to this middleware
     it('returns 404 if no member uuid is part of the request', async function () {
       req.query = {};
+      sinon.stub(membersService, 'api').get(() => ({ tracking }));
 
       // Call the middleware
       await membersMiddleware.updateMemberNewsletters(req, res);
@@ -323,6 +332,7 @@ describe('Members Service Middleware', function () {
       req.query = { uuid: 'test' };
       sinon.stub(membersService, 'api').get(() => {
         return {
+          tracking,
           members: {
             get: sinon.stub().resolves(),
           },
@@ -352,6 +362,7 @@ describe('Members Service Middleware', function () {
       };
       sinon.stub(membersService, 'api').get(() => {
         return {
+          tracking,
           members: {
             update: sinon.stub().resolves({
               ...req.member,
@@ -378,6 +389,7 @@ describe('Members Service Middleware', function () {
       };
       sinon.stub(membersService, 'api').get(() => {
         return {
+          tracking,
           members: {
             update: sinon.stub().rejects(new Error('Test Error')),
           },
