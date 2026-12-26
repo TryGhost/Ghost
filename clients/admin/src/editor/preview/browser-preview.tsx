@@ -7,6 +7,7 @@ import {
   postPreviewUnavailable,
 } from '@tryghost/test-data/selectors/editor';
 import { useRef, type SyntheticEvent } from 'react';
+import { SITE_FRAME_SANDBOX } from '@/shared/site-frame';
 
 import { browserPreviewUrl, type PreviewAudience, type PreviewDevice } from './preview-url';
 
@@ -66,6 +67,7 @@ export function BrowserPreview({ previewUrl, audience, device, onEscape }: Brows
       <iframe
         className="size-full border-0"
         data-testid={postPreviewBrowserFrame}
+        sandbox={SITE_FRAME_SANDBOX}
         src={browserPreviewUrl(previewUrl, audience)}
         title="Post preview"
         onLoad={onFrameLoad}

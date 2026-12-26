@@ -114,6 +114,7 @@ export {
   callHostRaw,
   failFrameOrigin,
   fakeFrameOrigin,
+  fakeSiteWithLinks,
   postFrameForm,
   reloadFrame,
 } from './frames';

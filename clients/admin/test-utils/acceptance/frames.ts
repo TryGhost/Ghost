@@ -1,4 +1,5 @@
-import { commands } from 'vitest/browser';
+import { onTestFinished } from 'vitest';
+import { commands, page, type Locator } from 'vitest/browser';
 
 import type { RawAppFrameHooks } from './app-frame-raw';
 import type { AppFrameFlags, AppFrameHooks } from './app-frame-stand-in';
@@ -115,6 +116,47 @@ export function reloadFrame(origin: string): Promise<void> {
  */
 export function postFrameForm(origin: string, action: string): Promise<void> {
   return commands.postFrameForm(new URL(origin).origin, action);
+}
+
+/**
+ * Serves a site page from `origin` with two links: "Up", to the test runner's top window, and
+ * "Next", to /next/ on the page's own origin. Without a sandbox, Up would change the top window's
+ * address and nothing more, so a spec can check it and still run. `script` runs in the page, for a
+ * screen that waits for a message from it.
+ */
+export async function fakeSiteWithLinks(origin: string, script = '') {
+  const siteOrigin = new URL(origin).origin;
+  const top = window.top!;
+  const topPage = top.location.href;
+  const pages: string[] = [];
+  const listener = (event: MessageEvent<{ sitePageLoaded?: string } | null>) => {
+    if (event.origin === siteOrigin && event.data?.sitePageLoaded) {
+      pages.push(event.data.sitePageLoaded);
+    }
+  };
+  window.addEventListener('message', listener);
+  onTestFinished(() => window.removeEventListener('message', listener));
+  await fakeFrameOrigin(
+    siteOrigin,
+    [
+      '<!doctype html>',
+      `<a href="${topPage.split('#')[0]}#moved" target="_top">Up</a> <a href="/next/">Next</a>`,
+      `<script>parent.postMessage({ sitePageLoaded: location.href }, '*');${script}</script>`,
+    ].join(''),
+  );
+
+  return {
+    /** The page the frame showed last. */
+    lastPage: () => pages.at(-1),
+    /** Whether the top window is still where it was. */
+    topStayed: () => top.location.href === topPage,
+    /** Clicks Up, then Next, in the page `frame` shows. */
+    async followLinks(frame: Locator) {
+      const site = page.frameLocator(frame);
+      await site.getByRole('link', { name: 'Up' }).click();
+      await site.getByRole('link', { name: 'Next' }).click();
+    },
+  };
 }
 
 /** Answers unfaked external iframe navigations with a 418 so no spec reaches the network. */

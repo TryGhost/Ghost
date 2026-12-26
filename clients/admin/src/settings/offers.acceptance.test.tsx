@@ -6,11 +6,13 @@ import {
   fakeAdminEndpoint,
   fakeOffers,
   fakeSettingsScreens,
+  fakeSiteWithLinks,
   fakeTiers,
   offer,
   renderAdminApp,
   retentionOffer,
   settingsResponse,
+  siteResponse,
   tier,
   type Offer,
   type RenderAdminAppOptions,
@@ -159,6 +161,25 @@ describe('Offers', () => {
         offers: [{ name: 'Coffee Tuesdays', code: 'coffee-tuesdays' }],
       });
     await expect.element(offersScreen.successModal()).toBeVisible();
+  });
+
+  it('keeps Admin where it is when a link in the preview targets the window above it', async () => {
+    fakeSettingsScreens();
+    const supporter = supporterTier();
+    fakeTiers([supporter]);
+    fakeOffers(signupOffers(supporter));
+    const siteOrigin = new URL(String(siteResponse().site.url)).origin;
+    // The preview shows once Portal in the page says it's ready
+    const site = await fakeSiteWithLinks(
+      siteOrigin,
+      "parent.postMessage({ type: 'portal-preview-ready' }, '*');",
+    );
+    await renderAdminApp('/settings/offers/new', withStripe());
+
+    await site.followLinks(offersScreen.addModal().getByTitle('Portal Preview'));
+
+    await expect.poll(site.lastPage).toBe(`${siteOrigin}/next/`);
+    expect(site.topStayed()).toBe(true);
   });
 
   it('errors if required fields are missing', async () => {
