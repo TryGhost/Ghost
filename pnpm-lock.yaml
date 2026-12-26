@@ -3363,8 +3363,8 @@ importers:
         specifier: workspace:~
         version: link:../kg-utils
       markdown-it:
-        specifier: 14.3.4
-        version: 14.3.4
+        specifier: 14.4.0
+        version: 14.4.0
       markdown-it-footnote:
         specifier: 4.1.0
         version: 4.1.0
@@ -13024,8 +13024,8 @@ packages:
   markdown-it-sup@2.0.0:
     resolution: {integrity: sha512-5VgmdKlkBd8sgXuoDoxMpiU+BiEt3I49GItBzzw7Mxq9CxvnhE/k09HFli09zgfFDRixDQDfDxi0mgBCXtaTvA==}
 
-  markdown-it@14.3.4:
-    resolution: {integrity: sha512-vUEFS8bf/dNIJm63whqq0fMbyOBtNkzyaph7AGs3TD5Mv7NHxWNw6FnG7lpHozWUVlG4gHKnZSI9ldUPDaDPHw==}
+  markdown-it@14.4.0:
+    resolution: {integrity: sha512-OXJxMvzdiUryreoW6HTXFQ2olQTn9lVt5QiPsBOa6OC/VTzvD6DWZDOHliyLBcWodVFLLt1b59mfkSkJaPD/nQ==}
     hasBin: true
 
   markdown-it@15.0.3:
@@ -24751,7 +24751,7 @@ snapshots:
 
   markdown-it-sup@2.0.0: {}
 
-  markdown-it@14.3.4:
+  markdown-it@14.4.0:
     dependencies:
       argparse: 2.0.1
       entities: 4.5.0
@@ -26479,7 +26479,7 @@ snapshots:
 
   prosemirror-markdown@1.14.3:
     dependencies:
-      markdown-it: 14.3.4
+      markdown-it: 14.4.0
       prosemirror-model: 1.25.13
 
   prosemirror-menu@1.3.2:
