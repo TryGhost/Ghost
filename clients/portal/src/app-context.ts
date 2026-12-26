@@ -18,6 +18,7 @@ type PortalContext = {
   pageData?: (Record<string, unknown> & { direct?: boolean }) | null | undefined;
   doAction: (action: string, data?: unknown) => unknown;
   dir: string;
+  locale?: string;
   showPopup?: boolean;
   notification?: object | null;
   scrollbarWidth?: number;
