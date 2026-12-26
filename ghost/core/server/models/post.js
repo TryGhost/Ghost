@@ -20,7 +20,8 @@ const { Newsletter } = require('./newsletter');
 const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
-const { postWriteRefusal } = require('../auth/policy/post-writes');
+const { postWriteLimits } = require('../auth/policy/post-writes');
+const { describePostWrite } = require('./post-write');
 const { filterNamesSegment } = require('../services/segments/models');
 const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
@@ -90,31 +91,6 @@ const postsByDefault = defaultTo(({ context }) => {
 });
 
 let Post;
-
-/**
- * Whether a write's `published_at` stores a date other than `stored`. The two are compared as
- * the save writes the column, to the second.
- */
-function changesPublishedAt(sent, stored) {
-  const column = (date) => Post.prototype.fixDatesWhenSave({ published_at: date }).published_at;
-  return sent !== undefined && column(sent) !== column(stored);
-}
-
-/**
- * What the scope rules read of a stored post.
- *
- * @returns {Promise<import('../auth/policy/post-writes').StoredPost>}
- */
-async function storedForScopes(postModel) {
-  await postModel.load(['email', 'posts_meta']);
-  const email = postModel.related('email');
-  return {
-    status: postModel.get('status'),
-    newsletterId: postModel.get('newsletter_id') ?? null,
-    emailStatus: email.id ? email.get('status') : null,
-    emailOnly: Boolean(postModel.related('posts_meta').get('email_only')),
-  };
-}
 
 Post = ghostBookshelf.Model.extend(
   {
@@ -1592,18 +1568,15 @@ Post = ghostBookshelf.Model.extend(
       const isAdd = action === 'add';
       const isDestroy = action === 'destroy';
 
+      const excludedAttrs = [];
       if (isEdit || isAdd) {
-        const refusal = await postWriteRefusal(context.principal, async () => ({
-          attrs: unsafeAttrs,
-          stored: isEdit ? await storedForScopes(postModel) : undefined,
-          changesPublishedAt: changesPublishedAt(
-            unsafeAttrs.published_at,
-            isEdit ? postModel.get('published_at') : null,
-          ),
-        }));
-        if (refusal) {
-          throw refusal;
+        const limits = await postWriteLimits(context.principal, () =>
+          describePostWrite(unsafeAttrs, isEdit ? postModel : undefined, context),
+        );
+        if (limits.refusal) {
+          throw limits.refusal;
         }
+        excludedAttrs.push(...limits.excludedAttrs);
       }
 
       if (getLimitService().isLimited('members')) {
@@ -1626,7 +1599,6 @@ Post = ghostBookshelf.Model.extend(
         hasUserPermission = !isChanging('visibility');
       }
 
-      const excludedAttrs = [];
       if (isContributor) {
         // Note: at the moment primary_tag is a computed field,
         // meaning we don't add it to this list. However, if the primary_tag/primary_author
