@@ -335,7 +335,7 @@ test.describe('Email card', async () => {
                     <hr />
                 </div>
                 <div>
-                    <div data-kg-settings-panel="true" draggable="true">
+                    <div data-kg-settings-panel="true">
                         <div>
                             <div>Visibility</div>
                             <div>

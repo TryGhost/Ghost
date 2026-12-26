@@ -1,14 +1,5 @@
+import {DRAG_DISABLED_DATA_ATTR} from '../utils/draggable/draggable-constants';
 import {useCallback, useEffect, useRef} from 'react';
-
-// TODO: this is a temporary unique-id generator, need better solution
-function guidFor() {
-    // create unique id
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
-        let r = Math.random() * 16 | 0;
-        let v = c === 'x' ? r : ((r & 0x3) | 0x8);
-        return v.toString(16);
-    });
-}
 
 export interface Spacing {
     top: number;
@@ -34,11 +25,33 @@ export interface UseMovableOptions {
     adjustOnDrag?: AdjustPosition;
 }
 
-type MoveEvent = MouseEvent | TouchEvent;
+// how far a press has to move before it starts moving the element, so that
+// clicks and taps on the element's controls still work
+const MOVE_THRESHOLD = 3;
 
-function getClientPoint(e: MoveEvent) {
-    const {clientX, clientY} = 'touches' in e ? e.touches[0] : e;
-    return {clientX, clientY};
+const CONTROL_SELECTOR = 'input, textarea, select, [contenteditable="true"], [role="slider"]';
+
+// The release at the end of a move would otherwise click whatever is under
+// the pointer. A release that makes no click, such as the end of a touch
+// drag, leaves nothing to cancel, so the listener only lives for this task.
+function suppressNextClick() {
+    const cancel = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+    };
+    window.addEventListener('click', cancel, {capture: true, once: true});
+    setTimeout(() => window.removeEventListener('click', cancel, {capture: true}), 0);
+}
+
+interface Press {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    // pointer position relative to the element's position
+    offsetX: number;
+    offsetY: number;
+    isMoving: boolean;
+    endMove?: () => void;
 }
 
 /**
@@ -56,45 +69,18 @@ function getClientPoint(e: MoveEvent) {
 export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOptions = {}) {
     const ref = useRef<HTMLDivElement>(null);
 
-    const moveThreshold = 3;
-
-    // Use refs to avoid re-renders, see https://reactjs.org/docs/hooks-faq.html#is-there-something-like-instance-variables
-    const active = useRef(false);
     const currentX = useRef<number>();
     const currentY = useRef<number>();
-
-    /**
-     * Cursor offset from the left top side of the panel on touchstart/mousedown
-     */
-    const offsetX = useRef(0);
-    const offsetY = useRef(0);
 
     // Keep track of spacing, so we can allow negative spacing when resizing if the user placed the window outside the canvas
     // Contains an object with top, left, right and bottom spacing between the panel and the viewport
     const lastSpacing = useRef<Spacing>();
 
-    const originalOverflow = useRef<string>();
-    const guid = guidFor();
-
-    // React event handlers get added to the root element, so if we add listeners to the ref directly
-    // and call stopPropagation they stop any React events on child nodes from firing.
-    // Instead we add the listeners to the body and check if the event target is the ref.
-    const addRefEventListener = (event: 'touchstart' | 'mousedown', handler: (e: MoveEvent) => void) => {
-        const listener = (e: MoveEvent) => {
-            if (e.target instanceof Node && ref.current?.contains(e.target)) {
-                handler(e);
-            }
-        };
-
-        document.body.addEventListener(event, listener, false);
-
-        return listener;
-    };
-
-    const cancelClick = useCallback((e: MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-    }, []);
+    // the latest adjusters, read by the listeners that are added once on mount
+    const adjustOnDragRef = useRef(adjustOnDrag);
+    adjustOnDragRef.current = adjustOnDrag;
+    const adjustOnResizeRef = useRef(adjustOnResize);
+    adjustOnResizeRef.current = adjustOnResize;
 
     const setPosition = useCallback(({x, y}: Point) => {
         const elem = ref.current;
@@ -105,17 +91,15 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
         currentX.current = x;
         currentY.current = y;
 
-        // Update spacing
-        const spacing: Spacing = {
+        lastSpacing.current = {
             top: y,
             left: x,
             right: window.innerWidth - x - elem.offsetWidth,
             bottom: window.innerHeight - y - elem.offsetHeight
         };
-        lastSpacing.current = spacing;
 
         elem.style.transform = `translate(${x}px, ${y}px)`;
-    }, [ref]);
+    }, []);
 
     // undefined until the first setPosition call
     const getPosition = useCallback((): Position | undefined => {
@@ -130,193 +114,144 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
         };
     }, []);
 
-    const disableScroll = useCallback(() => {
-        const elem = ref.current;
-        if (!elem) {
-            return;
-        }
-
-        originalOverflow.current = elem.style.overflow;
-        elem.style.overflow = 'hidden';
-    }, [ref]);
-
-    const enableScroll = useCallback(() => {
-        // undefined when the drag never passed the move threshold, so there is nothing to restore
-        if (ref.current && originalOverflow.current !== undefined) {
-            ref.current.style.overflow = originalOverflow.current;
-        }
-    }, [ref]);
-
-    const disableSelection = useCallback(() => {
-        window.getSelection()?.removeAllRanges();
-
-        const stylesheet = document.createElement('style');
-        stylesheet.id = `stylesheet-${guid}`;
-
-        document.head.appendChild(stylesheet);
-
-        stylesheet.sheet?.insertRule('* { user-select: none !important; }', 0);
-    }, [guid]);
-
-    const enableSelection = useCallback(() => {
-        const stylesheet = document.getElementById(`stylesheet-${guid}`);
-        stylesheet?.remove();
-    }, [guid]);
-
-    // disabling pointer events prevents inputs being activated when drag finishes,
-    // preventing clicks stops any event handlers that may otherwise result in the
-    // movable element being closed when the drag finishes
-    const disablePointerEvents = useCallback(() => {
-        if (ref.current) {
-            ref.current.style.pointerEvents = 'none';
-        }
-        window.addEventListener('click', cancelClick, {capture: true, passive: false});
-    }, [ref, cancelClick]);
-
-    const enablePointerEvents = useCallback(() => {
-        if (ref.current) {
-            ref.current.style.pointerEvents = '';
-        }
-        window.removeEventListener('click', cancelClick, {capture: true});
-    }, [ref, cancelClick]);
-
-    const drag = useCallback((e: MoveEvent) => {
-        const {clientX: eventX, clientY: eventY} = getClientPoint(e);
-
-        if (!active.current) {
-            if (
-                Math.abs(eventX - offsetX.current - (currentX.current || 0)) > moveThreshold ||
-                Math.abs(eventY - offsetY.current - (currentY.current || 0)) > moveThreshold
-            ) {
-                disableScroll();
-                disableSelection();
-                disablePointerEvents();
-                active.current = true;
-            }
-        }
-
-        if (active.current) {
-            const elem = ref.current;
-            if (!elem) {
-                return;
-            }
-
-            let position: Point = {
-                x: eventX - offsetX.current,
-                y: eventY - offsetY.current
-            };
-
-            if (adjustOnDrag) {
-                position = adjustOnDrag(elem, {...position, lastSpacing: lastSpacing.current});
-            }
-
-            setPosition(position);
-        }
-    }, [moveThreshold, setPosition, disableScroll, disableSelection, disablePointerEvents, adjustOnDrag]);
-
-    const dragEnd = useCallback(() => {
-        active.current = false;
-
-        window.removeEventListener('touchend', dragEnd, {capture: true});
-        window.removeEventListener('touchmove', drag, {capture: true});
-        window.removeEventListener('mouseup', dragEnd, {capture: true});
-        window.removeEventListener('mousemove', drag, {capture: true});
-
-        enableScroll();
-        enableSelection();
-
-        // timeout required so immediate events blocked until the dragEnd has fully realised
-        setTimeout(() => {
-            enablePointerEvents();
-        }, 5);
-    }, [enableScroll, enableSelection, enablePointerEvents, drag]);
-
-    const addActiveEventListeners = useCallback(() => {
-        window.addEventListener('touchend', dragEnd, {capture: true, passive: true});
-        window.addEventListener('touchmove', drag, {capture: true, passive: true});
-        window.addEventListener('mouseup', dragEnd, {capture: true, passive: true});
-        window.addEventListener('mousemove', drag, {capture: true, passive: true});
-    }, [dragEnd, drag]);
-
-    const dragStart = useCallback((e: MoveEvent) => {
-        e.stopPropagation();
-        active.current = false;
-
-        if ('touches' in e || e.button === 0) {
-            const {clientX, clientY} = getClientPoint(e);
-            offsetX.current = clientX - (currentX.current || 0);
-            offsetY.current = clientY - (currentY.current || 0);
-
-            for (const element of e.composedPath()) {
-                if (element instanceof Element && element.matches('input')) {
-                    break;
-                }
-
-                if (element === ref.current) {
-                    addActiveEventListeners();
-                    break;
-                }
-            }
-        }
-    }, [ref, addActiveEventListeners]);
-
-    const addStartEventListeners = useCallback(() => {
-        const touchStartListener = addRefEventListener('touchstart', dragStart);
-        const mouseDownListener = addRefEventListener('mousedown', dragStart);
-
-        return () => {
-            ref.current?.removeEventListener('touchstart', touchStartListener);
-            ref.current?.removeEventListener('mousedown', mouseDownListener);
-        };
-    }, [dragStart]);
-
-    const removeActiveEventListeners = useCallback(() => {
-        window.removeEventListener('touchend', dragEnd, {capture: true});
-        window.removeEventListener('touchmove', drag, {capture: true});
-        window.removeEventListener('mouseup', dragEnd, {capture: true});
-        window.removeEventListener('mousemove', drag, {capture: true});
-    }, [dragEnd, drag]);
-
     useEffect(() => {
         const elem = ref.current;
         if (!elem) {
             return;
         }
 
-        elem.setAttribute('draggable', 'true');
         elem.classList.add('kg-card-movable');
-        let _resizeObserver: ResizeObserver | undefined;
-        const removeStartEventListeners = addStartEventListeners();
+        // the element moves itself, so pressing on it must not also pick up
+        // the card it belongs to
+        elem.dataset[DRAG_DISABLED_DATA_ATTR] = 'true';
 
-        if (adjustOnResize) {
-            _resizeObserver = new ResizeObserver(() => {
-                if (currentX.current === undefined || currentY.current === undefined) {
+        let press: Press | null = null;
+
+        const startMove = (event: PointerEvent, activePress: Press) => {
+            activePress.isMoving = true;
+            // keep receiving the pointer's events wherever it goes
+            elem.setPointerCapture(event.pointerId);
+
+            const originalOverflow = elem.style.overflow;
+            elem.style.overflow = 'hidden';
+
+            activePress.endMove = () => {
+                elem.style.overflow = originalOverflow;
+            };
+        };
+
+        const onPointerMove = (event: PointerEvent) => {
+            if (!press || event.pointerId !== press.pointerId) {
+                return;
+            }
+
+            if (!press.isMoving) {
+                const distance = Math.max(Math.abs(event.clientX - press.startX), Math.abs(event.clientY - press.startY));
+                if (distance <= MOVE_THRESHOLD) {
                     return;
                 }
+                startMove(event, press);
+            }
 
-                const position = adjustOnResize(elem, {x: currentX.current, y: currentY.current, lastSpacing: lastSpacing.current});
+            let position: Point = {
+                x: event.clientX - press.offsetX,
+                y: event.clientY - press.offsetY
+            };
 
-                if (position.x !== currentX.current || position.y !== currentY.current) {
-                    // Adjust offsetX and offsetY to account for the difference in position moved
-                    // This is to make sure we don't jump drag position if the element is resized just after touch start
-                    // Say you start dragging on a button that opens a collapsible section, if the section is resized -> this fixes glitches
-                    offsetX.current = offsetX.current - (position.x - currentX.current);
-                    offsetY.current = offsetY.current - (position.y - currentY.current);
-                    setPosition(position);
-                }
-            });
-            _resizeObserver.observe(elem);
-        }
+            if (adjustOnDragRef.current) {
+                position = adjustOnDragRef.current(elem, {...position, lastSpacing: lastSpacing.current});
+            }
 
-        // Cleanup event listeners on unmount
-        return () => {
-            removeStartEventListeners();
-            removeActiveEventListeners();
-            _resizeObserver?.disconnect();
-            enableSelection();
+            setPosition(position);
         };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+
+        const endPress = (event?: PointerEvent) => {
+            if (!press || (event && event.pointerId !== press.pointerId)) {
+                return;
+            }
+
+            if (press.isMoving) {
+                press.endMove?.();
+                if (event?.type === 'pointerup') {
+                    suppressNextClick();
+                }
+            }
+
+            press = null;
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', endPress);
+            window.removeEventListener('pointercancel', endPress);
+        };
+
+        // form fields take presses for focus and text selection, and sliders,
+        // such as the colour picker's, follow the pointer themselves
+        const isOnControl = (event: Event) => {
+            const control = event.target instanceof Element && event.target.closest(CONTROL_SELECTOR);
+            return !!control && elem.contains(control);
+        };
+
+        // A press on the element's own surface keeps focus and the text
+        // selection where they are, such as in the card being edited, and
+        // can't start a text selection while the element moves
+        const onMouseDown = (event: MouseEvent) => {
+            if (!isOnControl(event)) {
+                event.preventDefault();
+            }
+        };
+
+        const onPointerDown = (event: PointerEvent) => {
+            if (!event.isPrimary || event.button !== 0 || isOnControl(event)) {
+                return;
+            }
+
+            endPress();
+            press = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                offsetX: event.clientX - (currentX.current || 0),
+                offsetY: event.clientY - (currentY.current || 0),
+                isMoving: false
+            };
+
+            // listen on window until the move starts and captures the pointer,
+            // so that a fast first movement off the element isn't missed
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', endPress);
+            window.addEventListener('pointercancel', endPress);
+        };
+
+        elem.addEventListener('pointerdown', onPointerDown);
+        elem.addEventListener('mousedown', onMouseDown);
+
+        const resizeObserver = new ResizeObserver(() => {
+            const adjust = adjustOnResizeRef.current;
+            if (!adjust || currentX.current === undefined || currentY.current === undefined) {
+                return;
+            }
+
+            const position = adjust(elem, {x: currentX.current, y: currentY.current, lastSpacing: lastSpacing.current});
+
+            if (position.x !== currentX.current || position.y !== currentY.current) {
+                // Adjust the press offset to account for the difference in position moved
+                // This is to make sure we don't jump drag position if the element is resized just after a press
+                // Say you start dragging on a button that opens a collapsible section, if the section is resized -> this fixes glitches
+                if (press) {
+                    press.offsetX -= position.x - currentX.current;
+                    press.offsetY -= position.y - currentY.current;
+                }
+                setPosition(position);
+            }
+        });
+        resizeObserver.observe(elem);
+
+        return () => {
+            elem.removeEventListener('pointerdown', onPointerDown);
+            elem.removeEventListener('mousedown', onMouseDown);
+            endPress();
+            resizeObserver.disconnect();
+        };
+    }, [setPosition]);
 
     return {ref, setPosition, getPosition};
 }

@@ -4,7 +4,7 @@ import {getParentScrollableElement} from './draggable-utils';
 import type {ComponentType} from 'react';
 
 // the partial info produced by a container's `getDraggableInfo` callback before
-// the handler merges in the live `element`/`mousePosition` to form a DraggableInfo
+// the handler merges in the live `element`/`pointerPosition` to form a DraggableInfo
 export interface CardDraggableInfoSeed {
     type: 'card';
     nodeKey: string;
@@ -23,7 +23,7 @@ export type DraggableInfoSeed = CardDraggableInfoSeed | ImageDraggableInfoSeed |
 
 export type DraggableInfo = DraggableInfoSeed & {
     element: HTMLElement;
-    mousePosition: {x: number; y: number};
+    pointerPosition: {x: number; y: number};
     target?: Element | null;
     insertIndex?: number;
 };
@@ -77,8 +77,8 @@ export class ScrollHandler {
         }
 
         this.currentMousePosition = {
-            clientX: draggableInfo.mousePosition.x,
-            clientY: draggableInfo.mousePosition.y
+            clientX: draggableInfo.pointerPosition.x,
+            clientY: draggableInfo.pointerPosition.y
         };
 
         this.scrollAnimationFrame = requestAnimationFrame(this._scroll);
