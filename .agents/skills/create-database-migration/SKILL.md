@@ -16,7 +16,7 @@ If you are adding a new table whose shape is still changing, consider marking it
 as in development instead of writing a migration yet; see "New tables still in
 development" in the guide.
 
-1. Create a new, empty migration file: `pnpm gx generate migration <kebab-case-slug>` from the repository root. IMPORTANT: do not create the migration file manually; always use this script to create the initial empty migration file. The slug must be kebab-case (e.g. `add-column-to-posts`).
+1. Create a new, empty migration file: `pnpm gx generate migration <kebab-case-slug>` from the repository root. Create the file with this command rather than by hand: it names the file and places it in the folder for unreleased migrations. The slug must be kebab-case (e.g. `add-column-to-posts`).
 2. The above command will create the empty TypeScript migration file with the appropriate name in `ghost/core/server/data/migrations/versions/next`, the folder for migrations that are not released yet. The next release moves it into a numbered version folder; do not move it by hand or change the package versions.
 3. Update the migration file with the changes you want to make in the database, following the existing patterns in the codebase. Where appropriate, prefer to use the utility functions in `ghost/core/server/data/migrations/utils/*`. Write new migrations in TypeScript. All existing migrations, including `init/`, are TypeScript too.
 4. Update the schema definition file in `ghost/core/server/data/schema/schema.ts`, and make sure it aligns with the latest changes from the migration.
