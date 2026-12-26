@@ -766,8 +766,8 @@ catalogs:
       specifier: 3.0.2
       version: 3.0.2
     snakecase-keys:
-      specifier: 9.0.3
-      version: 9.0.3
+      specifier: 9.1.0
+      version: 9.1.0
     sonner:
       specifier: 2.0.8
       version: 2.0.8
@@ -2769,7 +2769,7 @@ importers:
         version: 1.4.0
       snakecase-keys:
         specifier: 'catalog:'
-        version: 9.0.3
+        version: 9.1.0
       stoppable:
         specifier: 1.1.0
         version: 1.1.0
@@ -12998,9 +12998,9 @@ packages:
       prettier:
         optional: true
 
-  map-obj@5.0.2:
-    resolution: {integrity: sha512-K6K2NgKnTXimT3779/4KxSvobxOtMmx1LBZ3NwRxT/MDIR3Br/fQ4Q+WCX5QxjyUR8zg5+RV9Tbf2c5pAWTD2A==}
-    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+  map-obj@7.0.0:
+    resolution: {integrity: sha512-u8zj/RXtq+8FEtGLJlYcFIpSKNk/B3lgv5RtYtLKJ6jcxGRYHoEq2NDRAEOz9EdlRmLod+v4OUfxBvOGlG0XSQ==}
+    engines: {node: '>=22'}
 
   markdown-extensions@2.0.0:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
@@ -15144,8 +15144,8 @@ packages:
   snake-case@3.0.4:
     resolution: {integrity: sha512-LAOh4z89bGQvl9pFfNF8V146i7o7/CqFPbqzYgP+yYzDIDeS9HaNFtXABamRW+AQzEVODcvE79ljJ+8a9YSdMg==}
 
-  snakecase-keys@9.0.3:
-    resolution: {integrity: sha512-XqpRX+Sca7mt+EwkdCZ7NYn5dGV4DHTgW5cSC+UWkfgF937cTk4K331vS4Z0CIPaEgT8jA6ylN626yqHh4VV/A==}
+  snakecase-keys@9.1.0:
+    resolution: {integrity: sha512-/nrhFLsidnoHONyoXktLLzUnZZpVvVUQavw58lR1LWmgSrUms0tCUEIps4n4ZzrEFvrmcDJRMcDpTFFReG7pJQ==}
     engines: {node: '>=22'}
 
   sonner@2.0.8:
@@ -15667,6 +15667,10 @@ packages:
   type-fest@5.10.0:
     resolution: {integrity: sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA==}
     engines: {node: '>=20'}
+
+  type-fest@6.0.3:
+    resolution: {integrity: sha512-MOJXegkac3h+sWdVb6VY/ACclsa71z3BprNpedGV8ljIzYCo+LRWgyIkWhidKNoiNJOb6kUds1pNCyzQ2p6hJQ==}
+    engines: {node: '>=22'}
 
   type-is@1.6.18:
     resolution: {integrity: sha512-TkRKr9sUTxEH8MdfuCSP7VizJyzRNMjj2J2do2Jr3Kym598JVdEksuzPQCnlFPW4ky9Q+iA+ma9BGm06XQBy8g==}
@@ -24733,7 +24737,7 @@ snapshots:
     optionalDependencies:
       prettier: 3.10.3
 
-  map-obj@5.0.2: {}
+  map-obj@7.0.0: {}
 
   markdown-extensions@2.0.0: {}
 
@@ -27414,11 +27418,11 @@ snapshots:
       dot-case: 3.0.4
       tslib: 2.9.1
 
-  snakecase-keys@9.0.3:
+  snakecase-keys@9.1.0:
     dependencies:
       change-case: 5.4.4
-      map-obj: 5.0.2
-      type-fest: 5.10.0
+      map-obj: 7.0.0
+      type-fest: 6.0.3
 
   sonner@2.0.8(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
@@ -28019,6 +28023,10 @@ snapshots:
   type-fest@3.13.1: {}
 
   type-fest@5.10.0:
+    dependencies:
+      tagged-tag: 1.0.0
+
+  type-fest@6.0.3:
     dependencies:
       tagged-tag: 1.0.0
 
