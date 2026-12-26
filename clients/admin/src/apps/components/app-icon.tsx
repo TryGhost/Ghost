@@ -94,9 +94,3 @@ export const AppIcon: React.FC<AppIconProps> = ({ app, size = 'md', className })
 export const AppNavIcon: React.FC<{ app: AppIconSource }> = ({ app }) => (
   <AppGlyph app={app} className="size-4" />
 );
-
-/** The band an app's icon sits into at the top of the install screen, in its accent color. */
-export const AppBanner: React.FC<{ className?: string; color: string }> = ({
-  className,
-  color,
-}) => <div aria-hidden="true" className={className} style={{ backgroundColor: color }} />;
