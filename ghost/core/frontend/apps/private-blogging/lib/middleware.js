@@ -6,6 +6,7 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const settingsCache = require('../../../../shared/settings-cache');
 const privateSiteAccess = require('../../../../shared/private-site-access');
+const staticTheme = require('../../../web/middleware/static-theme');
 // routeKeywords.private: 'private'
 const privateRoute = '/private/';
 
@@ -35,7 +36,8 @@ function getRedirectUrl(query) {
 }
 
 function authenticatePrivateSession(req, res, next) {
-  if (privateSiteAccess.hasAccess(req)) {
+  // A grant in the header opens this request only, without starting a session
+  if (privateSiteAccess.hasAccess(req) || privateSiteAccess.hasGrantHeader(req)) {
     return next();
   } else {
     let redirectUrl = urlUtils.urlFor({ relativeUrl: privateRoute });
@@ -57,6 +59,11 @@ const privateBlogging = {
     // CASE: this is the /private/ page, continue (allow this to be rendered)
     if (req.path === `${privateRoute}`) {
       return next();
+    }
+
+    // CASE: theme files under /assets/ need no session, so a page shown elsewhere can load its styles
+    if ((req.method === 'GET' || req.method === 'HEAD') && staticTheme.isThemeAsset(req.path)) {
+      return staticTheme.serveThemeAsset(req, res, next);
     }
 
     // CASE: this is the robots.txt file, serve a special private version
@@ -99,18 +106,38 @@ const privateBlogging = {
     });
   },
 
-  // This is here so a call to /private/ after a session is verified will redirect to home;
+  exchangeGrant: function exchangeGrant(req, res, next) {
+    if (!res.isPrivateBlog || !privateSiteAccess.grantAccessWithGrant(req, req.query.grant)) {
+      return next();
+    }
+
+    if (req.secure) {
+      // Partitioned keeps the session working in a frame on another site
+      req.sessionOptions.partitioned = true;
+    } else {
+      // SameSite=None needs Secure, so a site on http gets Lax
+      req.sessionOptions.sameSite = 'lax';
+    }
+
+    res.set('Cache-Control', 'no-store');
+    return res.redirect(urlUtils.urlFor({ relativeUrl: getRedirectUrl(req.query) }));
+  },
+
+  // A call to /private/ after a session is verified redirects to r, or home without it
   redirectPrivateToHomeIfLoggedIn: function redirectPrivateToHomeIfLoggedIn(req, res, next) {
     if (!res.isPrivateBlog) {
       return res.redirect(urlUtils.urlFor('home', true));
     }
 
-    if (privateSiteAccess.hasAccess(req)) {
-      // redirect to home if user is already authenticated
-      return res.redirect(urlUtils.urlFor('home', true));
-    } else {
+    if (!privateSiteAccess.hasAccess(req)) {
       return next();
     }
+
+    if (req.query && req.query.r) {
+      return res.redirect(urlUtils.urlFor({ relativeUrl: getRedirectUrl(req.query) }));
+    }
+
+    return res.redirect(urlUtils.urlFor('home', true));
   },
 
   doLoginToPrivateSite: function doLoginToPrivateSite(req, res, next) {
