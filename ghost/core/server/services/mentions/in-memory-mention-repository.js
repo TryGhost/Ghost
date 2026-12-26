@@ -1,4 +1,4 @@
-const nql = require('@tryghost/nql');
+const mingo = require('mingo');
 const Mention = require('./mention');
 
 /**
@@ -61,18 +61,18 @@ module.exports = class InMemoryMentionRepository {
 
   /**
    * @param {object} options
-   * @param {string} [options.filter]
+   * @param {import('../../lib/filters').Condition} [options.filter]
    * @param {string} [options.order]
    * @param {number | null} options.page
    * @param {number | 'all'} options.limit
    * @returns {Promise<Page<Mention>>}
    */
   async getPage(options) {
-    const filter = nql(options.filter || '', {});
+    const filter = new mingo.Query(options.filter ? options.filter.node : {});
     const data = this.#store.slice();
 
     const results = data.slice().filter((item) => {
-      return filter.queryJSON(this.toPrimitive(item)) && !Mention.isDeleted(item);
+      return filter.test(this.toPrimitive(item)) && !Mention.isDeleted(item);
     });
 
     if (options.order === 'created_at desc') {
@@ -105,7 +105,7 @@ module.exports = class InMemoryMentionRepository {
       meta: {
         pagination: {
           page: options.page,
-          pages: pages,
+          pages,
           limit: options.limit,
           total: results.length,
           prev: options.page === 1 ? null : options.page - 1,

@@ -137,7 +137,7 @@ export default class AdapterCacheRedis extends CacheBase {
       const store = redisStoreFactory.getRedisStore(storeOptions, reuseConnection ?? true);
 
       this.cache = cacheManager.caching({
-        store: store,
+        store,
         ...storeOptions,
       });
     }
@@ -381,7 +381,7 @@ export default class AdapterCacheRedis extends CacheBase {
               this._metric('cache-background-refresh-failed');
               logging.error({
                 message: 'There was an error refreshing cache data in the background',
-                error: error,
+                error,
               });
             });
         }

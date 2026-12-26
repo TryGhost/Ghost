@@ -20,6 +20,8 @@ export interface FormatPostTimeOptions {
   absolute?: boolean;
   /** Date only, no time. */
   short?: boolean;
+  /** Date and time without a timezone label; includes the year only when different. */
+  compact?: boolean;
   now?: Date;
 }
 
@@ -39,7 +41,7 @@ function utcOffsetLabel(time: moment.Moment): string {
 
 export function formatPostTime(
   time: string | null | undefined,
-  { timezone = 'etc/UTC', scheduled, absolute, short, now }: FormatPostTimeOptions = {},
+  { timezone = 'etc/UTC', scheduled, absolute, short, compact, now }: FormatPostTimeOptions = {},
 ): string {
   if (!time) {
     return '';
@@ -50,6 +52,12 @@ export function formatPostTime(
 
   if (!target.isValid()) {
     return '';
+  }
+
+  if (compact) {
+    return target.format(
+      target.year() === reference.year() ? 'HH:mm, DD MMM' : 'HH:mm, DD MMM YYYY',
+    );
   }
 
   const offset = utcOffsetLabel(target);

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import * as cheerio from 'cheerio/slim';
 import sinon from 'sinon';
 import { GiftEmailService } from '../../../../../core/server/services/gifts/gift-email-service';
+import { buildGiftManageUrl } from '../../../../../core/server/services/gifts/gift-manage-link';
 import type { ConfigInstance } from '../../../../../core/shared/config/loader';
 
 type GiftEmailServiceDeps = ConstructorParameters<typeof GiftEmailService>[0];
@@ -105,6 +107,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
   });
 
@@ -147,22 +150,145 @@ describe('GiftEmailService', function () {
     }
   });
 
-  it('tells the buyer when a scheduled gift will be sent', async function () {
-    const scheduledAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    await service.sendPurchaseConfirmation({
-      ...defaultData,
+  describe('purchase confirmation wording', function () {
+    const giftId = '6b167c116e2a8031d7e12d84';
+    const secret = 'members-link-secret';
+    const manageUrl = buildGiftManageUrl('https://example.com/', giftId, secret);
+    const giftLink = 'https://example.com/gift/abc-123';
+    const expiry = 'The link expires on 7 Apr 2027 and can only be redeemed once.';
+    const footer = '---\nThis message was sent from example.com to buyer@example.com.';
+    const share = 'You can also share the link below yourself.';
+    const scheduledGift: Partial<PurchaseConfirmationData> = {
       recipientEmail: 'recipient@example.com',
-      scheduledAt,
+      scheduledAt: new Date('2099-12-24T09:00:00.000Z'),
+    };
+
+    // A gift id and secret are always given, so only the kind of gift decides on the link.
+    async function sendReceipt(
+      data: Partial<PurchaseConfirmationData>,
+      getManageSecret: () => string | null = () => secret,
+    ) {
+      const receiptService = new GiftEmailService({
+        config,
+        transactionalMailer,
+        bulkMailer,
+        settingsCache,
+        urlUtils,
+        getFromAddress,
+        getReplyToAddress,
+        blogIcon,
+        t: translate(),
+        getManageSecret,
+      });
+      await receiptService.sendPurchaseConfirmation({ ...defaultData, giftId, ...data });
+
+      sinon.assert.calledOnce(transactionalMailer.send);
+      return transactionalMailer.send.firstCall.firstArg;
+    }
+
+    // The paragraphs between the heading and the footer, as they read and as they are styled.
+    function getParagraphs(html: string) {
+      const body = html.slice(html.indexOf('</h1>'), html.indexOf('This message was sent from'));
+      return [...body.matchAll(/<p style="([^"]*)">([\s\S]*?)<\/p>/g)].map(
+        ([, style, content]) => ({
+          style,
+          content,
+          text: cheerio.load(content, null, false).text(),
+        }),
+      );
+    }
+
+    for (const { cadence, duration, name } of [
+      { cadence: 'year', duration: 1, name: '1-year' },
+      { cadence: 'month', duration: 3, name: '3-month' },
+    ] as const) {
+      const sending = `Thank you for your support. Your gift — a ${name} Gold membership to Test Site — will be sent to recipient@example.com on 24 Dec 2099.`;
+
+      it(`tells the buyer when a scheduled ${name} gift will be sent, and how to change it`, async function () {
+        const message = await sendReceipt({ ...scheduledGift, cadence, duration });
+
+        assert.equal(message.subject, 'Your gift will be sent on 24 Dec 2099');
+        assert.deepEqual(message.text.split('\n\n'), [
+          'Your gift is scheduled',
+          `${sending} Wrong email or date? Change delivery details: ${manageUrl}`,
+          share,
+          giftLink,
+          expiry,
+          footer,
+        ]);
+
+        const paragraphs = getParagraphs(message.html);
+        assert.match(message.html, />Your gift is scheduled<\/h1>/);
+        assert.deepEqual(
+          paragraphs.map(({ text }) => text),
+          [`${sending} Wrong email or date? Change delivery details`, share, giftLink, expiry],
+        );
+        assert.equal(paragraphs[1].style, paragraphs[0].style);
+        assert.match(paragraphs[0].content, new RegExp(`<strong>${name}</strong>`));
+      });
+    }
+
+    it('links to the page for that gift, in the accent colour', async function () {
+      const message = await sendReceipt(scheduledGift);
+
+      const [intro] = getParagraphs(message.html);
+      const [, href, style] =
+        intro.content.match(
+          /Wrong email or date\? <a href="([^"]*)"[^>]*style="([^"]*)"[^>]*>Change delivery details<\/a>$/,
+        ) ?? [];
+      assert.equal(href, manageUrl);
+      assert.match(style, /color: #ff5500;/);
+      assert.match(style, /text-decoration: none;/);
     });
 
-    const message = transactionalMailer.send.firstCall.firstArg;
-    assert.match(message.subject, /^Your gift will be sent on /);
-    for (const field of transactionalBodyFields) {
-      sinon.assert.match(message[field], sinon.match('Your gift is scheduled'));
-      sinon.assert.match(message[field], sinon.match('will be sent to'));
+    const receiptsWithoutLink: Array<{
+      name: string;
+      data: Partial<PurchaseConfirmationData>;
+      getManageSecret?: () => string | null;
+      heading: string;
+      intro: string[];
+    }> = [
+      {
+        name: 'a scheduled gift whose link cannot be signed',
+        data: scheduledGift,
+        getManageSecret: () => null,
+        heading: 'Your gift is scheduled',
+        intro: [
+          'Thank you for your support. Your gift — a 1-year Gold membership to Test Site — will be sent to recipient@example.com on 24 Dec 2099.',
+          share,
+        ],
+      },
+      {
+        name: 'a gift sent straight away',
+        data: { recipientEmail: 'recipient@example.com' },
+        heading: 'Your gift is on its way',
+        intro: [
+          `Thank you for your support. Your gift — a 1-year Gold membership to Test Site — is on its way to recipient@example.com. ${share}`,
+        ],
+      },
+      {
+        name: 'a gift the buyer shares themselves',
+        data: { recipientEmail: null },
+        heading: 'Your gift is ready',
+        intro: [
+          "Thank you for your support. Share the link below with whoever you'd like to gift them a 1-year Gold membership to Test Site.",
+        ],
+      },
+    ];
+
+    for (const { name, data, getManageSecret, heading, intro } of receiptsWithoutLink) {
+      it(`has no delivery details link for ${name}`, async function () {
+        const message = await sendReceipt(data, getManageSecret);
+
+        assert.deepEqual(message.text.split('\n\n'), [heading, ...intro, giftLink, expiry, footer]);
+        assert.ok(message.html.includes(`>${heading}</h1>`));
+        assert.deepEqual(
+          getParagraphs(message.html).map(({ text }) => text),
+          [...intro, giftLink, expiry],
+        );
+        assert.ok(!message.html.includes('/portal/gift/manage/'));
+      });
     }
-    sinon.assert.match(message.html, sinon.match('<strong>1-year</strong>'));
-    sinon.assert.match(message.text, sinon.match('1-year'));
   });
 
   it('sends a best-effort buyer confirmation after recipient acceptance', async function () {
@@ -256,6 +382,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
 
     await localizedService.sendPurchaseConfirmation(defaultData);
@@ -296,6 +423,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
     await noTitleService.sendPurchaseConfirmation(defaultData);
 
@@ -328,6 +456,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
     await hostileService.sendPurchaseConfirmation({
       ...defaultData,
@@ -438,6 +567,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon: { getIconUrl: () => null },
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await iconlessService.sendGiftDelivery({
@@ -487,6 +617,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await siteDateService.sendGiftDelivery({
@@ -530,6 +661,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await invalidLocaleService.sendGiftDelivery({
@@ -565,6 +697,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await invalidColorService.sendGiftDelivery({
@@ -693,6 +826,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await literalService.sendGiftDelivery({
@@ -861,6 +995,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await localizedService.sendReminder(reminderData);

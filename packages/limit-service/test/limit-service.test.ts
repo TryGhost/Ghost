@@ -232,6 +232,20 @@ describe('Limit Service', function () {
             assert.equal(limitService.isLimited('emails'), false);
         });
 
+        it('reads a limit or a kind set to undefined as one left out, as parseHostLimits does', function () {
+            const limitService = new LimitService();
+
+            limitService.loadLimits({
+                limits: {staff: undefined, members: {max: undefined}, customThemes: {allowlist: undefined, disabled: true}},
+                errors,
+            } as unknown as LoadLimitsOptions);
+
+            assert.equal(limitService.isLimited('staff'), false);
+            assert.ok(limitService.limits.members instanceof FlagLimit);
+            assert.ok(limitService.limits.customThemes instanceof FlagLimit);
+            assert.equal(limitService.isDisabled('customThemes'), true);
+        });
+
         it('populates new limits if called multiple times', function () {
             const limitService = new LimitService();
 

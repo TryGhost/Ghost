@@ -5,8 +5,15 @@ import {$createTextNode, $isTextNode, TextNode} from 'lexical';
 import {mergeRegister} from '@lexical/utils';
 import {useEffect} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {EntityMatch} from '@lexical/text';
+import type {Klass, LexicalEditor, LexicalNode, TextModeType} from 'lexical';
 
-export function useKoenigTextEntity(getMatch, targetNode, createNode, nodeType = TextNode) {
+export function useKoenigTextEntity(
+    getMatch: (text: string) => EntityMatch | null,
+    targetNode: Klass<TextNode>,
+    createNode: (node: TextNode) => TextNode,
+    nodeType: Klass<TextNode> = TextNode
+): void {
     const [editor] = useLexicalComposerContext();
 
     useEffect(() => {
@@ -16,30 +23,36 @@ export function useKoenigTextEntity(getMatch, targetNode, createNode, nodeType =
     }, [createNode, editor, getMatch, targetNode, nodeType]);
 }
 
-function registerExtendedTextEntity(editor, getMatch, targetNode, createNode, nodeType) {
-    const isTargetNode = (node) => {
+function registerExtendedTextEntity(
+    editor: LexicalEditor,
+    getMatch: (text: string) => EntityMatch | null,
+    targetNode: Klass<TextNode>,
+    createNode: (node: TextNode) => TextNode,
+    nodeType: Klass<TextNode>
+): Array<() => void> {
+    const isTargetNode = (node: LexicalNode): boolean => {
         return node instanceof targetNode;
     };
 
-    const replaceWithSimpleText = (node) => {
+    const replaceWithSimpleText = (node: TextNode): void => {
         const textNode = $createTextNode(node.getTextContent());
         textNode.setFormat(node.getFormat());
         node.replace(textNode);
     };
 
-    const getMode = (node) => {
-        return node.getLatest().__mode;
+    const getMode = (node: TextNode): TextModeType => {
+        return node.getLatest().getMode();
     };
 
-    const textNodeTransform = (node) => {
+    const textNodeTransform = (node: TextNode): void => {
         if (!node.isSimpleText()) {
             return;
         }
 
         const prevSibling = node.getPreviousSibling();
         let text = node.getTextContent();
-        let currentNode = node;
-        let match;
+        let currentNode: TextNode | undefined = node;
+        let match: EntityMatch | null;
 
         if ($isTextNode(prevSibling)) {
             const previousText = prevSibling.getTextContent();
@@ -47,7 +60,7 @@ function registerExtendedTextEntity(editor, getMatch, targetNode, createNode, no
             const prevMatch = getMatch(combinedText);
 
             if (isTargetNode(prevSibling)) {
-                if (prevMatch === null || getMode(prevSibling) !== 0) {
+                if (prevMatch === null || getMode(prevSibling) !== 'normal') {
                     replaceWithSimpleText(prevSibling);
 
                     return;
@@ -82,7 +95,7 @@ function registerExtendedTextEntity(editor, getMatch, targetNode, createNode, no
             text = nextText;
 
             if (nextText === '') {
-                const nextSibling = currentNode?.getNextSibling();
+                const nextSibling = currentNode.getNextSibling();
 
                 if ($isTextNode(nextSibling)) {
                     nextText = currentNode.getTextContent() + nextSibling.getTextContent();
@@ -120,28 +133,29 @@ function registerExtendedTextEntity(editor, getMatch, targetNode, createNode, no
                 continue;
             }
 
-            let nodeToReplace;
+            let nodeToReplace: TextNode;
 
+            // splitText() omits the trailing node when the match ends at the end of the text
             if (match.start === 0) {
-                [nodeToReplace, currentNode] = currentNode.splitText(match.end);
+                [nodeToReplace, currentNode] = currentNode.splitText(match.end) as [TextNode, TextNode | undefined];
             } else {
                 [, nodeToReplace, currentNode] = currentNode.splitText(
                     match.start,
                     match.end,
-                );
+                ) as [TextNode, TextNode, TextNode | undefined];
             }
 
             const replacementNode = createNode(nodeToReplace);
             replacementNode.setFormat(nodeToReplace.getFormat());
             nodeToReplace.replace(replacementNode);
 
-            if (currentNode === null) {
+            if (!currentNode) {
                 return;
             }
         }
     };
 
-    const reverseNodeTransform = (node) => {
+    const reverseNodeTransform = (node: TextNode): void => {
         const text = node.getTextContent();
         const match = getMatch(text);
 

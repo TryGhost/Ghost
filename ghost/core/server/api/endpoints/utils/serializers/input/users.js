@@ -62,9 +62,11 @@ module.exports = {
       frame.options.id = frame.options.context.user;
     }
 
-    delete frame.data.users[0].password;
-    delete frame.data.users[0].last_seen;
+    // A spread copy keeps every body key as a plain own property
+    const user = { ...frame.data.users[0] };
+    delete user.password;
+    delete user.last_seen;
 
-    frame.data.users[0] = url.forUser(Object.assign({}, frame.data.users[0]));
+    frame.data.users[0] = url.forUser(user);
   },
 };

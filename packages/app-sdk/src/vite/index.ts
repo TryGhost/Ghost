@@ -26,6 +26,7 @@ import {
 import { MANIFEST_PATH } from '../shared/manifest.ts';
 import { parseOrigin } from '../shared/parse.ts';
 import { MANIFEST_FILE, formatErrors, serialiseSigned, signProject } from '../tooling/sign.ts';
+import type { ManifestError } from '../tooling/types.ts';
 import { DENY, VITE_DEFAULT_DENY } from './deny.ts';
 import { provideDevBackendKey } from './dev-vars.ts';
 
@@ -95,6 +96,16 @@ export function ghostApp(options: GhostAppOptions = {}): Plugin {
   let pending: { level: 'info' | 'warn'; message: string } | undefined;
   // Whether this is `vite dev`, not a build, `vite preview` or Vitest loading the config.
   let dev = false;
+  let lastLogged = '';
+
+  /** Logs warnings unless they were the last thing logged, as dev signs on every request. */
+  function warnOnce(warnings: ManifestError[]) {
+    const text = formatErrors(warnings);
+    if (text && text !== lastLogged) {
+      config.logger.warn(`ghost-app: ${manifestFile} is signed, but check:\n${text}`);
+    }
+    lastLogged = text;
+  }
 
   /** The manifest URL to sign for a request's Host, or `undefined` if it isn't one of ours. */
   function manifestUrlFor(host: string | undefined): string | undefined {
@@ -196,6 +207,7 @@ export function ghostApp(options: GhostAppOptions = {}): Plugin {
             if (!result.success) {
               throw new Error(`${manifestFile} can't be signed:\n${formatErrors(result.errors)}`);
             }
+            warnOnce(result.warnings);
             res.setHeader('content-type', 'application/json; charset=utf-8');
             res.setHeader('cache-control', 'no-store');
             res.end(req.method === 'HEAD' ? undefined : serialiseSigned(result.signed));
@@ -203,6 +215,7 @@ export function ghostApp(options: GhostAppOptions = {}): Plugin {
           .catch((error: unknown) => {
             const message = `ghost-app: ${(error as Error).message}`;
             config.logger.error(message, { timestamp: true });
+            lastLogged = message;
             res.statusCode = 500;
             res.setHeader('content-type', 'text/plain; charset=utf-8');
             res.end(`${message}\n`);
@@ -256,6 +269,7 @@ export function ghostApp(options: GhostAppOptions = {}): Plugin {
           `ghost-app: ${manifestFile} can't be signed for ${manifestUrl}:\n${formatErrors(result.errors)}`,
         );
       }
+      warnOnce(result.warnings);
       this.emitFile({
         type: 'asset',
         fileName: MANIFEST_PATH.slice(1),

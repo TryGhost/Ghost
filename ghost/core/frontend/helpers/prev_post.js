@@ -65,14 +65,14 @@ const fetch = async function fetch(options, data) {
     const related = response.posts[0];
 
     if (related) {
-      return options.fn(related, { data: data });
+      return options.fn(related, { data });
     } else {
-      return options.inverse(self, { data: data });
+      return options.inverse(self, { data });
     }
   } catch (error) {
     logging.error(error);
     data.error = error.message;
-    return options.inverse(self, { data: data });
+    return options.inverse(self, { data });
   }
 };
 
@@ -97,12 +97,12 @@ module.exports = async function prevNext(options) {
   }
 
   if (context.includes('preview')) {
-    return options.inverse(this, { data: data });
+    return options.inverse(this, { data });
   }
 
   // Guard against trying to execute prev/next on pages, or other resources
   if (!checks.isPost(this) || this.page) {
-    return options.inverse(this, { data: data });
+    return options.inverse(this, { data });
   }
 
   // With the guards out of the way, attempt to build the apiOptions, and then fetch the data

@@ -1,3 +1,15 @@
+import { cn } from '@tryghost/shade/utils';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
+import {
+  AnalyticsDataList as DataList,
+  AnalyticsDataListBar as DataListBar,
+  AnalyticsDataListRow as DataListRow,
+  AnalyticsDataListItemContent as DataListItemContent,
+  AnalyticsDataListItemValue as DataListItemValue,
+  AnalyticsSheetContent as SheetContent,
+  AnalyticsSheetHeader as SheetHeader,
+} from '@/shared/analytics/compact-data-list';
 import React from 'react';
 import countries from 'i18n-iso-countries';
 import enLocale from 'i18n-iso-countries/langs/en.json';
@@ -9,25 +21,18 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-  DataList,
-  DataListBar,
-  DataListBody,
   DataListHead,
   DataListHeader,
-  DataListItemContent,
-  DataListItemValue,
   DataListItemValueAbs,
   DataListItemValuePerc,
-  DataListRow,
   Flag,
   Icon,
   Separator,
   Sheet,
-  SheetContent,
   SheetDescription,
-  SheetHeader,
   SheetTitle,
   SheetTrigger,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { HTable } from '@tryghost/shade/primitives';
 import { LucideIcon, formatNumber, formatPercentage } from '@tryghost/shade/utils';
@@ -132,6 +137,7 @@ const LocationsTable: React.FC<LocationsTableProps> = ({ tableHeader, data, onLo
 };
 
 const Locations: React.FC<LocationsProps> = ({ data, isLoading, onLocationClick }) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   const topLocations = data.slice(0, 10);
 
   return (
@@ -142,14 +148,21 @@ const Locations: React.FC<LocationsProps> = ({ data, isLoading, onLocationClick 
         <>
           {data && data.length > 0 && (
             <Card className="group/datalist" data-testid="locations-card">
-              <div className="flex items-center justify-between p-6">
+              <div
+                className={cn(
+                  'flex items-center justify-between p-6',
+                  mobile && 'max-sm:items-start max-sm:gap-3 max-sm:p-4',
+                )}
+              >
                 <CardHeader className="p-0">
                   <CardTitle>Locations</CardTitle>
-                  <CardDescription>Where are the readers of this post</CardDescription>
+                  <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
+                    Where are the readers of this post
+                  </CardDescription>
                 </CardHeader>
-                <HTable className="mr-2">Visitors</HTable>
+                <HTable className={cn('mr-2', mobile && 'max-sm:hidden')}>Visitors</HTable>
               </div>
-              <CardContent className="overflow-hidden">
+              <CardContent className={cn('overflow-hidden', mobile && 'max-sm:px-4 max-sm:pb-4')}>
                 <Separator />
                 <LocationsTable
                   data={topLocations}
@@ -158,10 +171,13 @@ const Locations: React.FC<LocationsProps> = ({ data, isLoading, onLocationClick 
                 />
               </CardContent>
               {data.length > 10 && (
-                <CardFooter>
+                <CardFooter className={mobile ? 'max-sm:px-4 max-sm:pb-4' : undefined}>
                   <Sheet>
                     <SheetTrigger asChild>
-                      <Button variant="subtle">
+                      <Button
+                        className={mobile ? mobileAnalyticsViewAll : undefined}
+                        variant="subtle"
+                      >
                         View all <LucideIcon.TableOfContents />
                       </Button>
                     </SheetTrigger>

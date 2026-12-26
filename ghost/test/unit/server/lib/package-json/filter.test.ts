@@ -42,7 +42,7 @@ describe('package-json filter', function () {
   };
 
   it('should filter packages correctly', function () {
-    const result = packageJSON.filter({ casper: casper });
+    const result = packageJSON.filter({ casper });
 
     assert(Array.isArray(result));
     assert.equal(result.length, 1);
@@ -62,7 +62,7 @@ describe('package-json filter', function () {
   });
 
   it('should filter packages and handle a single active package string', function () {
-    const result = packageJSON.filter({ casper: casper, simple: simplePackage }, 'casper');
+    const result = packageJSON.filter({ casper, simple: simplePackage }, 'casper');
 
     assert(Array.isArray(result));
     assert.equal(result.length, 2);
@@ -95,10 +95,7 @@ describe('package-json filter', function () {
   });
 
   it('should filter packages and handle an array of active packages', function () {
-    const result = packageJSON.filter({ casper: casper, simple: simplePackage }, [
-      'casper',
-      'simple',
-    ]);
+    const result = packageJSON.filter({ casper, simple: simplePackage }, ['casper', 'simple']);
 
     assert(Array.isArray(result));
     assert.equal(result.length, 2);
@@ -131,7 +128,7 @@ describe('package-json filter', function () {
   });
 
   it('handles packages with no package.json even though this makes us sad', function () {
-    const result = packageJSON.filter({ casper: casper, missing: missingPackageJson }, ['casper']);
+    const result = packageJSON.filter({ casper, missing: missingPackageJson }, ['casper']);
 
     assert(Array.isArray(result));
     assert.equal(result.length, 2);

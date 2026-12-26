@@ -56,3 +56,42 @@ it.each([
       .toBeLessThanOrEqual(1);
   },
 );
+
+it('fades the navigation out above the account row while there is more to scroll to', async () => {
+  fakeTags([]);
+  fakeAdminStats.memberCount();
+  fakeAdminStats.mrr();
+  await page.viewport(1280, 400);
+  await renderAdminApp('/tags');
+  await expect.element(sidebarScreen.navLink('Tags')).toBeVisible();
+  const sidebar = sidebarScreen.shellNav().element();
+  const scroller = sidebar.querySelector('[data-sidebar=content]');
+  const fade = () => sidebar.querySelector('[data-slot=sidebar-scroll-fade]');
+
+  await expect.poll(fade).not.toBeNull();
+  // Right above the account row, over the end of the navigation.
+  expect(fade()?.getBoundingClientRect().bottom).toBe(scroller?.getBoundingClientRect().bottom);
+
+  scroller?.scrollTo(0, scroller.scrollHeight);
+  await expect.poll(fade).toBeNull();
+
+  scroller?.scrollTo(0, 0);
+  await expect.poll(fade).not.toBeNull();
+
+  await page.viewport(1280, 1200);
+  await expect.poll(fade).toBeNull();
+});
+
+it('leaves the floating sidebar to the fade it has of its own', async () => {
+  fakeTags([]);
+  fakeAdminStats.memberCount();
+  fakeAdminStats.mrr();
+  await page.viewport(1280, 400);
+  await renderAdminApp('/tags', { labs: { admin7Design: true } });
+  await expect.poll(sidebarScreen.floatingState).toBe('pinned');
+
+  const sidebar = sidebarScreen.shellNav().element();
+  const scroller = sidebar.querySelector('[data-sidebar=content]');
+  expect(scroller?.scrollHeight).toBeGreaterThan(scroller?.clientHeight ?? 0);
+  expect(sidebar.querySelector('[data-slot=sidebar-scroll-fade]')).toBeNull();
+});

@@ -7,6 +7,7 @@ export const GIFT_MAX_SCHEDULE_DAYS = 365;
 // this: the exact send instant travels in the success URL as
 // gift_scheduled_at.
 export const GIFT_SEND_HOUR = 9;
+export const GIFT_EMAIL_MAX_LENGTH = 191;
 export const GIFT_REMINDER_LEAD_DAYS = 7;
 export const GIFT_REMINDER_FLOOR_DAYS = 3;
 export const GIFT_DELIVERY_STALE_AFTER_MS = 60 * 60 * 1000;

@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { InternalServerError } from '@tryghost/errors';
 import {
   documentOf,
+  type HoldResult,
   type LeaseTime,
   type PresenceStore,
   type StoredPresence,
@@ -66,6 +67,8 @@ interface Claim {
   member: string;
   document: string;
   number: number;
+  /** When the tab last asked for the lease. */
+  asked: number;
 }
 
 /**
@@ -93,6 +96,7 @@ function leases(flat: unknown): Leases {
         member,
         document: documentOf(member),
         number: Number(element.slice(cut + 1)),
+        asked: score,
       });
     }
   }
@@ -132,8 +136,12 @@ export class RedisPresenceStore implements PresenceStore {
     return scored(flat).map(([member, ts]) => ({ member, ts }));
   }
 
-  async remove(member: string): Promise<void> {
-    await Promise.all([this.client.zrem(this.key, member), this.release(member)]);
+  async remove(member: string, since: number): Promise<boolean> {
+    const [, released] = await Promise.all([
+      this.client.zrem(this.key, member),
+      this.release(member, since),
+    ]);
+    return released;
   }
 
   /**
@@ -146,9 +154,10 @@ export class RedisPresenceStore implements PresenceStore {
     member: string,
     { now, since, retentionMs }: LeaseTime,
     take = false,
-  ): Promise<string[]> {
+  ): Promise<HoldResult> {
     const document = documentOf(member);
     let found = await this.live(since);
+    const previous = holding(found).find((claim) => claim.document === document)?.member ?? null;
     // Twice at most: a claim dropped just as it was renewed is made again.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const holder = holding(found).find((claim) => claim.document === document);
@@ -193,25 +202,29 @@ export class RedisPresenceStore implements PresenceStore {
         break;
       }
     }
-    return holding(found).map((claim) => claim.member);
+    return { holders: holding(found).map((claim) => claim.member), previous };
   }
 
   async holders(since: number): Promise<string[]> {
     return holding(await this.live(since)).map((claim) => claim.member);
   }
 
-  async release(member: string): Promise<void> {
-    const flat = await this.client.zrangebyscore(this.leaseKey, '-inf', '+inf', 'WITHSCORES');
-    const own = leases(flat).claims.filter((claim) => claim.member === member);
+  async release(member: string, since: number): Promise<boolean> {
+    const found = leases(
+      await this.client.zrangebyscore(this.leaseKey, '-inf', '+inf', 'WITHSCORES'),
+    );
+    const own = found.claims.filter((claim) => claim.member === member);
     if (own.length === 0) {
-      return;
+      return false;
     }
+    const held = holding(found).some((claim) => claim.member === member && claim.asked >= since);
     const pipeline = this.client.pipeline();
     for (const { number } of own) {
       // The lock goes only while it still names this claim.
       pipeline.zremrangebyscore(this.leaseKey, number, number);
     }
     settled(await pipeline.zrem(this.leaseKey, ...own.map((claim) => claim.element)).exec());
+    return held;
   }
 
   /** Locks, and the claims that have not lapsed. A lock's score is above every time, so it is always read. */

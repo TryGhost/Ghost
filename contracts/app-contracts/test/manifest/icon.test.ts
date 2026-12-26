@@ -27,6 +27,6 @@ describe('icon', () => {
     expect(errorsOf(manifest({ icon: {} }))).toEqual(expected);
     expect(errorsOf(manifest({ icon: '/icon.png' }))).toEqual(expected);
     expect(errorsOf(manifest({ icon: undefined }))).toEqual(expected);
-    expect(errorsOf(manifest({ icon: { name: 'podcast', type: 'lucide' } }))[0]?.path).toBe('icon');
+    expect(errorsOf(manifest({ icon: { type: 'lucide' } }))[0]?.path).toBe('icon');
   });
 });

@@ -104,12 +104,12 @@ describe('Editor snippets', () => {
   it('inserts a snippet from the card menu', async () => {
     fakeEditorWithSnippets([snippet('Signature')]);
     await renderAdminApp('/editor/post/abc123', withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await openCardMenu();
     await editorScreen.cardMenuItem('Signature').click();
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Signature content');
+    await expect.element(editorScreen.body()).toMatchTextContent('Signature content');
   });
 
   it('saves a selection as a new snippet', async () => {
@@ -118,7 +118,7 @@ describe('Editor snippets', () => {
       snippets: [{ ...snippet('Greeting'), ...submittedSnippet(body) }],
     }));
     await renderAdminApp('/editor/post/abc123', withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await selectBodyText('Hello from React');
     await snippetScreen.saveAsSnippet().click();
@@ -140,14 +140,14 @@ describe('Editor snippets', () => {
       snippets: [{ ...existing, ...submittedSnippet(body) }],
     }));
     await renderAdminApp('/editor/post/abc123', withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await selectBodyText('Hello from React');
     await snippetScreen.saveAsSnippet().click();
     await snippetScreen.nameInput().fill('Greeting');
     await userEvent.keyboard('{Enter}');
 
-    await expect.element(snippetScreen.confirmDialog()).toHaveTextContent('Update this snippet?');
+    await expect.element(snippetScreen.confirmDialog()).toMatchTextContent('Update this snippet?');
     expect(editApi.requests).toHaveLength(0);
     await snippetScreen.confirm('Update').click();
 
@@ -163,7 +163,7 @@ describe('Editor snippets', () => {
     fakeEditorWithSnippets([snippet('Signature')]);
     const deleteApi = fakeAdminEndpoint('DELETE', '/snippets/snippet-Signature/', {});
     await renderAdminApp('/editor/post/abc123', withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await openCardMenu();
     await editorScreen.cardMenuItem('Signature').hover();
@@ -171,13 +171,13 @@ describe('Editor snippets', () => {
 
     await expect
       .element(snippetScreen.confirmDialog())
-      .toHaveTextContent('Confirm snippet deletion');
+      .toMatchTextContent('Confirm snippet deletion');
     expect(deleteApi.requests).toHaveLength(0);
     await snippetScreen.confirm('Delete snippet').click();
 
     await expect.poll(() => deleteApi.requests.length).toBe(1);
     await expect(snippetScreen.confirmDialog()).toHaveCount(0);
-    await expect.element(editorScreen.body()).not.toHaveTextContent('Signature content');
+    await expect.element(editorScreen.body()).not.toMatchTextContent('Signature content');
   });
 
   it.each([
@@ -199,19 +199,19 @@ describe('Editor snippets', () => {
     fakeEditorWithSnippets([snippet('Legacy', overrides)]);
     const writeApi = fakeAdminEndpoint('PUT', /^\/snippets\//, {});
     await renderAdminApp('/editor/post/abc123', withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await openCardMenu();
     await editorScreen.cardMenuItem('Legacy').click();
 
-    await expect.element(editorScreen.body()).toHaveTextContent(text);
+    await expect.element(editorScreen.body()).toMatchTextContent(text);
     expect(writeApi.requests).toHaveLength(0);
   });
 
   it('lets a Contributor insert snippets but not create or delete them', async () => {
     fakeEditorWithSnippets([snippet('Signature')]);
     await renderAdminApp('/editor/post/abc123', bootAsContributor());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await selectBodyText('Hello from React');
     await expect.element(snippetScreen.bold()).toBeVisible();
@@ -222,6 +222,6 @@ describe('Editor snippets', () => {
     await expect(snippetScreen.removeSnippet('Signature')).toHaveCount(0);
 
     await editorScreen.cardMenuItem('Signature').click();
-    await expect.element(editorScreen.body()).toHaveTextContent('Signature content');
+    await expect.element(editorScreen.body()).toMatchTextContent('Signature content');
   });
 });

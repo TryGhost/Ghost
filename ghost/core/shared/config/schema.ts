@@ -5,6 +5,7 @@ import { database } from './schema/database';
 import { explore } from './schema/explore';
 import { httpUrl } from './schema/primitives';
 import { spam } from './schema/spam';
+import { updateCheck } from './schema/update-check';
 import { makePathsAbsolute } from './utils';
 
 /** Better Auth needs MySQL, so SQLite stays on legacy whatever auth:engine says. */
@@ -136,6 +137,7 @@ const configShape = z.looseObject({
   auth,
   explore,
   spam,
+  updateCheck,
 });
 
 export const configSchema = configShape.transform(legacyAuthOnSqlite);

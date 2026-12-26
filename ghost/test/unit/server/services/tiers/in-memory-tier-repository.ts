@@ -1,3 +1,4 @@
+import type { Condition } from '../../../../../core/server/lib/filters';
 const nql = require('@tryghost/nql');
 
 interface StoredTier {
@@ -38,9 +39,9 @@ export class InMemoryTierRepository<Tier extends StoredTier> {
     });
   }
 
-  async getAll(options: { filter?: unknown } = {}): Promise<Tier[]> {
+  async getAll(options: { filter?: Condition } = {}): Promise<Tier[]> {
     const filter = nql();
-    filter.filter = options.filter || {};
+    filter.filter = options.filter ? options.filter.node : {};
     return this.#store.slice().filter((item) => {
       return filter.queryJSON(this.toPrimitive(item));
     });

@@ -85,10 +85,10 @@ const expectCounts = async (counts: readonly [number, number, number]) => {
   const total = counts.reduce((sum, count) => sum + count, 0);
   await expect
     .element(entries().getByRole('status'))
-    .toHaveTextContent(`Total runs loaded: ${total}.`);
+    .toMatchTextContent(`Total runs loaded: ${total}.`);
   await expect.element(entries().getByRole('figure')).toBeVisible();
   for (const [index, label] of labels.entries()) {
-    await expect.element(card(label)).toHaveTextContent(String(counts[index]));
+    await expect.element(card(label)).toMatchTextContent(String(counts[index]));
   }
 };
 const params = (url: string) => Object.fromEntries(new URL(url).searchParams);
@@ -155,11 +155,11 @@ describe('Automation performance date filter', () => {
     });
     await render(true);
     const runs = () => page.getByRole('region', { name: 'Automation runs', exact: true });
-    await expect.element(runs()).toHaveTextContent('all any');
+    await expect.element(runs()).toMatchTextContent('all any');
     await selectRange('Last 7 days');
-    await expect.element(runs()).toHaveTextContent('2024-03-04 any');
+    await expect.element(runs()).toMatchTextContent('2024-03-04 any');
     await card('Completed').click();
-    await expect.element(runs()).toHaveTextContent('2024-03-04 completed');
+    await expect.element(runs()).toMatchTextContent('2024-03-04 completed');
     expect(params(requests.requests.at(-1)!.url)).toEqual({
       date_from: '2024-03-04',
       date_to: '2024-03-10',
@@ -167,10 +167,10 @@ describe('Automation performance date filter', () => {
       status: 'completed',
     });
     await page.getByRole('button', { name: 'Clear date filter' }).click();
-    await expect.element(runs()).toHaveTextContent('all completed');
+    await expect.element(runs()).toMatchTextContent('all completed');
     expect(params(requests.requests.at(-1)!.url)).toEqual({ timezone, status: 'completed' });
     await card('Completed').click();
-    await expect.element(runs()).toHaveTextContent('all any');
+    await expect.element(runs()).toMatchTextContent('all any');
     expect(params(requests.requests.at(-1)!.url)).toEqual({ timezone });
     expect(requests.requests).toHaveLength(5);
   });
@@ -200,12 +200,14 @@ describe('Automation performance date filter', () => {
     await render(true);
     const runs = () => page.getByRole('region', { name: 'Automation runs', exact: true });
     await expectCounts([10, 20, 30]);
-    await expect.element(runs()).toHaveTextContent('Noah Bennett');
+    await expect.element(runs()).toMatchTextContent('Noah Bennett');
     try {
       await selectRange('Last 7 days');
-      await expect.element(entries().getByRole('status')).toHaveTextContent('Loading total runs');
-      await expect.element(runs().getByRole('status')).toHaveTextContent('Loading automation runs');
-      await expect.element(runs()).not.toHaveTextContent('Noah Bennett');
+      await expect.element(entries().getByRole('status')).toMatchTextContent('Loading total runs');
+      await expect
+        .element(runs().getByRole('status'))
+        .toMatchTextContent('Loading automation runs');
+      await expect.element(runs()).not.toMatchTextContent('Noah Bennett');
       for (const label of labels) {
         await expect.element(card(label)).toHaveAccessibleDescription('Loading');
       }
@@ -213,7 +215,7 @@ describe('Automation performance date filter', () => {
       finish();
     }
     await expectCounts([0, 0, 0]);
-    await expect.element(runs().getByRole('status')).toHaveTextContent('No members match');
+    await expect.element(runs().getByRole('status')).toMatchTextContent('No members match');
   });
 
   it('retains the selected period on reopening and clears back to all time', async () => {
@@ -228,7 +230,7 @@ describe('Automation performance date filter', () => {
     await openAutomationSidebar();
     await expect
       .element(page.getByRole('button', { name: 'Clear date filter' }))
-      .toHaveTextContent('Last 7 days');
+      .toMatchTextContent('Last 7 days');
     await expectCounts([1, 2, 3]);
     expect(requests.requests).toHaveLength(2);
     await page.getByRole('button', { name: 'Clear date filter' }).click();
@@ -258,7 +260,7 @@ describe('Automation performance date filter', () => {
       );
       const chartHeight = entries().element().getBoundingClientRect().height;
       await selectRange('Last 7 days');
-      await expect.element(entries().getByRole('status')).toHaveTextContent('Loading total runs');
+      await expect.element(entries().getByRole('status')).toMatchTextContent('Loading total runs');
       expect(entries().element().getBoundingClientRect().height).toBe(chartHeight);
       for (const [index, label] of labels.entries()) {
         expect(card(label).element().getBoundingClientRect().height).toBe(cardHeights[index]);
@@ -298,20 +300,20 @@ describe('Automation performance date filter', () => {
     await render();
     const runs = () => page.getByRole('region', { name: 'Automation runs', exact: true });
     const expectEmpty = async (message: string) => {
-      await expect.element(runs().getByRole('status')).toHaveTextContent(message);
+      await expect.element(runs().getByRole('status')).toMatchTextContent(message);
       await expect(page.getByText(message, { exact: true })).toHaveCount(1);
-      await expect.element(entries()).not.toHaveTextContent(message);
+      await expect.element(entries()).not.toMatchTextContent(message);
       await expectCounts([0, 0, 0]);
     };
     await expectEmpty('No members yet');
     await expect
       .element(runs().getByRole('status'))
-      .toHaveTextContent("Once someone starts your automation, they'll show here");
+      .toMatchTextContent("Once someone starts your automation, they'll show here");
     await selectRange('Last 7 days');
     await expectEmpty('No members match');
     await expect
       .element(runs().getByRole('status'))
-      .toHaveTextContent('Try a different search or filter');
+      .toMatchTextContent('Try a different search or filter');
     await card('Completed').click();
     await expectEmpty('No members match');
     await card('Completed').click();
@@ -325,7 +327,7 @@ describe('Automation performance date filter', () => {
     await selectRange('Last 7 days');
     await expect
       .element(page.getByRole('alert'))
-      .toHaveTextContent('Could not load performance data');
+      .toMatchTextContent('Could not load performance data');
     await expect.element(entries()).not.toBeInTheDocument();
     const retry = fakeAdminEndpoint('GET', endpoint, response('2024-03-04', [1, 2, 3]));
     await page.getByRole('button', { name: 'Retry' }).click();

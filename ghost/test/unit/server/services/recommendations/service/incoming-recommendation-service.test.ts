@@ -1,6 +1,7 @@
 import assert from 'assert/strict';
 import sinon from 'sinon';
 import { createLoggingFake } from '../../../../../utils/logging-utils';
+import { builder as f, parseCondition } from '../../../../../../core/server/lib/filters';
 import {
   IncomingRecommendationEmailRenderer,
   IncomingRecommendationService,
@@ -62,7 +63,10 @@ describe('IncomingRecommendationService', function () {
         clock.tick(1000 * 60 * 60 * 24);
         sinon.assert.calledOnce(refreshMentions);
         sinon.assert.calledWith(refreshMentions, {
-          filter: `source:~$'/.well-known/recommendations.json'+deleted:[true,false]`,
+          filter: f.and(
+            parseCondition(`source:~$'/.well-known/recommendations.json'`),
+            f.in('deleted', [true, false]),
+          ),
           limit: 100,
         });
       } finally {

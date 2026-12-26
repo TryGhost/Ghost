@@ -326,7 +326,7 @@ describe('a refused argument', () => {
 
 describe('when Admin refuses a call', () => {
   it.each([
-    ['blocked', 'Apps can’t use /db/'],
+    ['blocked', 'Apps can’t use PUT /posts/bulk/'],
     ['invalid_path', 'Expected an Admin API path within the Admin API'],
     ['invalid_argument', 'Expected a method of: GET'],
     ['network_error', 'Couldn’t reach the Admin API: TypeError'],
@@ -336,7 +336,7 @@ describe('when Admin refuses a call', () => {
     host.fetch.mockRejectedValue(new Error(`${code}: ${detail}`));
     const { ghost } = await started(host);
 
-    const error = await ghost.fetch('/db/').catch((caught: unknown) => caught);
+    const error = await ghost.fetch('/posts/').catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(sdk.GhostAppError);
     expect(error).toMatchObject({ code, message: detail });
     expect(ghost.connected).toBe(true);
@@ -667,6 +667,7 @@ describe('the Ghost object an app gets', () => {
       'open',
       'overlay',
       'path',
+      'scopes',
       'session',
       'site',
       'theme',
@@ -686,6 +687,7 @@ describe('the context', () => {
       [ghost.site, 'title'],
       [ghost.user, 'role'],
       [ghost.session, 'revision'],
+      [ghost.scopes, '0'],
       [ghost.theme, 'mode'],
     ];
     for (const [value, key] of writes) {
@@ -696,6 +698,7 @@ describe('the context', () => {
     }
     expect(ghost.site.title).toBe('Example');
     expect(ghost.session.revision).toBe(3);
+    expect(ghost.scopes).toEqual(['post:browse', 'post:edit']);
   });
 });
 

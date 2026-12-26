@@ -40,9 +40,10 @@ const AutomationListActions = ({ automation }: { automation: AutomationBrowseIte
           <Button
             ref={triggerRef}
             aria-label={`Actions for ${automation.name}`}
-            className="border border-control-border shadow-none enabled:active:shadow-none enabled:aria-expanded:shadow-none"
+            className="text-muted-foreground group-hover:bg-background group-hover:shadow-control-outline hover:bg-background hover:text-foreground"
             disabled={mutation.isPending}
-            variant="outline"
+            size="icon"
+            variant="ghost"
             data-row-secondary
           >
             <LucideIcon.MoreHorizontal />

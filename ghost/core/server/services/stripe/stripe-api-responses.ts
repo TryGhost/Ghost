@@ -10,10 +10,40 @@ import { AttributionMetadata } from './attribution-metadata';
 import { ExpandableId, StripeName, StripeTimestamp } from './codecs';
 
 /**
- * The code on the error `readResponse` throws, which the webhook classifies as Ghost's failure
- * (see `webhook/failures.ts`).
+ * The code on the error `readResponse` throws, which `classifyFailure` counts as Ghost's failure
+ * (see `failures.ts`).
  */
 export const UNREADABLE_RESPONSE = 'STRIPE_RESPONSE_UNREADABLE';
+
+/**
+ * The error Stripe's client throws when Stripe refuses a request as invalid. Stripe sets a `code`
+ * on some refusals, such as `email_invalid` for an email address it doesn't accept, and names the
+ * parameter it refused, in `param`, on others.
+ */
+export const StripeRefusal = z.object({
+  type: z.literal('StripeInvalidRequestError'),
+  code: z.string().nullish(),
+  param: z.string().nullish(),
+  message: z.string().nullish(),
+});
+
+const EMAIL_ADDRESS = /\S+@\S+/g;
+
+export function removeEmailAddresses(err: unknown): void {
+  if (!(err instanceof Error)) {
+    return;
+  }
+  const original = err.message;
+  const message = original.replace(EMAIL_ADDRESS, '[redacted]');
+  if (message === original) {
+    return;
+  }
+  err.message = message;
+  err.stack = err.stack?.replace(original, () => message);
+  if ('raw' in err && typeof err.raw === 'object' && err.raw !== null) {
+    Object.assign(err.raw, { message });
+  }
+}
 
 /**
  * Reads Stripe's response about `object`, such as `subscription sub_123`, with `schema`. A
@@ -156,13 +186,23 @@ const StripeDiscount = z
   .loose();
 
 /**
+ * The subscription metadata key that marks a subscription whose discount Ghost removes because
+ * the member changed its price. A member's change of price is held as a pending update until its
+ * payment is made, and Stripe holds metadata with it, so the marker is set only once the change is
+ * made: Ghost then removes the discount when Stripe reports the change, and clears the marker. A
+ * change that's never paid leaves the discount in place.
+ */
+export const PLAN_CHANGE_DISCOUNT_MARKER = 'ghost_remove_discount';
+
+/**
  * The metadata Ghost writes into a subscription: where the member came from, written when their
- * checkout starts, the reason they gave when they canceled in Portal, and the subscription a
- * migration replaced it with.
+ * checkout starts, the reason they gave when they canceled in Portal, the subscription a
+ * migration replaced it with, and the marker for a discount to remove after a change of plan.
  */
 const SubscriptionMetadata = AttributionMetadata.extend({
   cancellation_reason: z.string().optional(),
   ghost_migrated_to: z.string().optional(),
+  [PLAN_CHANGE_DISCOUNT_MARKER]: z.string().optional(),
 });
 
 /**
@@ -208,6 +248,24 @@ export const SubscriptionReference = z
   .loose();
 
 export type SubscriptionReference = z.output<typeof SubscriptionReference>;
+
+/**
+ * A subscription as Stripe returns it after a member changes its price with a pending update (see
+ * `StripeAPI.changeSubscriptionPrice`), with its latest invoice's payment intent expanded. Stripe
+ * sets `pending_update` while the change waits on that invoice being paid, such as when the
+ * member's bank asks them to authenticate the payment, and leaves it null once the change is made.
+ */
+export const ChangedSubscription = SubscriptionReference.extend({
+  pending_update: z.object({}).loose().nullish(),
+  latest_invoice: z
+    .object({
+      payment_intent: z.object({ status: z.string(), client_secret: z.string() }).loose().nullish(),
+    })
+    .loose()
+    .nullish(),
+}).loose();
+
+export type ChangedSubscription = z.output<typeof ChangedSubscription>;
 
 /**
  * A setup intent from a checkout that saves a member's new card: the card, and the Stripe customer

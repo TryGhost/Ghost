@@ -206,7 +206,7 @@ describe('schema commands', function () {
   // The database suites run on MySQL only, so this is what covers SQLite, which can only
   // declare a foreign key while creating the table.
   describe('a foreign key over several columns, on SQLite', function () {
-    let knex: ReturnType<typeof createKnex>;
+    let knex: Knex;
 
     beforeEach(async function () {
       knex = createKnex({
@@ -306,6 +306,70 @@ describe('schema commands', function () {
       await commands.createViewOrReplace('my_view', 'SELECT 1 AS one', asKnex(fakeKnex));
 
       assert.deepEqual(builderViews, ['my_view']);
+    });
+  });
+
+  describe('addIndex and dropIndex on MySQL', function () {
+    // Records the DDL a real MySQL knex would run, without a database.
+    function fakeMySQL(error?: Error) {
+      const mysql = createKnex({ client: 'mysql2' });
+      const statements: string[] = [];
+      const fakeKnex = {
+        client: mysql.client,
+        raw: mysql.raw.bind(mysql),
+        schema: {
+          table: (tableName: string, callback: (table: Knex.AlterTableBuilder) => void) => {
+            if (error) {
+              return Promise.reject(error);
+            }
+            statements.push(mysql.schema.table(tableName, callback).toString());
+            return Promise.resolve();
+          },
+        },
+      };
+      return { knex: asKnex(fakeKnex), statements };
+    }
+
+    const errorWithCode = (code: string) => Object.assign(new Error(code), { code });
+
+    it('names a prefix index after the columns unless given a name', async function () {
+      const { knex, statements } = fakeMySQL();
+
+      await commands.addIndex('posts', ['title'], knex, { length: 10 });
+      await commands.addIndex('posts', ['title'], knex, { length: 10, indexName: 'title_prefix' });
+
+      assert.deepEqual(statements, [
+        'alter table `posts` add index `posts_title_index`(`title` (10))',
+        'alter table `posts` add index `title_prefix`(`title` (10))',
+      ]);
+    });
+
+    it('adds and drops a whole-column index by the given name', async function () {
+      const { knex, statements } = fakeMySQL();
+
+      await commands.addIndex('posts', ['status', 'title'], knex, { indexName: 'status_title' });
+      await commands.dropIndex('posts', ['status', 'title'], knex, 'status_title');
+
+      assert.deepEqual(statements, [
+        'alter table `posts` add index `status_title`(`status`, `title`)',
+        'alter table `posts` drop index `status_title`',
+      ]);
+    });
+
+    it('skips an index that already exists, or is already gone', async function () {
+      await commands.addIndex('posts', ['title'], fakeMySQL(errorWithCode('ER_DUP_KEYNAME')).knex);
+      await commands.dropIndex(
+        'posts',
+        ['title'],
+        fakeMySQL(errorWithCode('ER_CANT_DROP_FIELD_OR_KEY')).knex,
+      );
+    });
+
+    it('throws other errors', async function () {
+      const { knex } = fakeMySQL(errorWithCode('ER_NO_SUCH_TABLE'));
+
+      await assert.rejects(commands.addIndex('posts', ['title'], knex), /ER_NO_SUCH_TABLE/);
+      await assert.rejects(commands.dropIndex('posts', ['title'], knex), /ER_NO_SUCH_TABLE/);
     });
   });
 

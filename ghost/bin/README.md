@@ -26,8 +26,9 @@ node bin/validate-adapters.js --check-duplicate-deps storage:S3Storage
 
 Substitute the adapter type/class installed in that tree; the example requires
 that adapter to exist. Adapter specifications are explicit because runtime
-configuration may not be present during an image build. The checker uses Core's
-adapter loader and base-class definitions. The optional duplicate check compares
+configuration may not be present during an image build. The checker uses the
+adapter search paths and base-class registry from `bootstrap/adapters` and
+Foundation's adapter loader, without starting Ghost. The optional duplicate check compares
 packages actually loaded from the adapter and Ghost dependency trees; a workspace
 checkout with linked packages is not an equivalent installed-tree test.
 

@@ -1,12 +1,12 @@
 import SnippetCardIcon from '../assets/icons/kg-card-type-snippet.svg?react';
 import {INSERT_SNIPPET_COMMAND} from '../plugins/KoenigSnippetPlugin';
-import type React from 'react';
+import type {SvgIcon} from '../types/SvgIcon';
 
 export interface CardMenuItem {
     nodeType?: string;
     type?: string;
     label: string;
-    Icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+    Icon: SvgIcon;
     desc?: string;
     shortcut?: string;
     section?: string;

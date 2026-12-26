@@ -3,6 +3,13 @@ import { transformPortalAnchorToRelative } from '../../src/utils/transform-porta
 // NOTE: window.location.origin = http://localhost:3000
 
 describe('transformPortalAnchorToRelative', function () {
+  test('ignores anchors without an href', function () {
+    const anchor = document.createElement('a');
+
+    expect(() => transformPortalAnchorToRelative(anchor)).not.toThrow();
+    expect(anchor.hasAttribute('href')).toBe(false);
+  });
+
   test.each(['http://[invalid/#/portal/signup', 'https://example.com:invalid/#/share'])(
     'ignores malformed URLs without interrupting Portal initialization: %s',
     (href) => {

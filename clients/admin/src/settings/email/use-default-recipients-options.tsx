@@ -2,6 +2,11 @@ import { type Label } from '@tryghost/admin-x-framework/api/labels';
 import { type Offer } from '@tryghost/admin-x-framework/api/offers';
 import { type Tier } from '@tryghost/admin-x-framework/api/tiers';
 import { isObjectId } from '@/settings/utils/helpers';
+import {
+  quoteSlugSegment,
+  readSlugSegment,
+  slugSegment,
+} from '@tryghost/admin-x-framework/utils/recipient-filter';
 import { useEffect, useRef, useState } from 'react';
 import { useFilterableApi } from '@tryghost/admin-x-framework/hooks';
 
@@ -56,11 +61,11 @@ const useDefaultRecipientsOptions = (
   const hydrationSequence = useRef(0);
 
   const tierOption = (tier: Tier): SegmentOption => ({
-    value: `tier:${tier.slug}`,
+    value: slugSegment('tier', tier.slug),
     label: tier.name,
   });
   const labelOption = (label: Label): SegmentOption => ({
-    value: `label:${label.slug}`,
+    value: slugSegment('label', label.slug),
     label: label.name,
   });
   const offerOption = (offer: Offer): SegmentOption => ({
@@ -116,10 +121,12 @@ const useDefaultRecipientsOptions = (
       offerIds: string[] = [];
 
     for (const filter of filters) {
-      if (filter.startsWith('tier:')) {
-        tierSlugs.push(filter.replace('tier:', ''));
-      } else if (filter.startsWith('label:')) {
-        labelSlugs.push(filter.replace('label:', ''));
+      const named = readSlugSegment(filter);
+
+      if (named?.key === 'tier') {
+        tierSlugs.push(named.slug);
+      } else if (named?.key === 'label') {
+        labelSlugs.push(named.slug);
       } else if (filter.startsWith('offer_redemptions:')) {
         offerIds.push(filter.replace('offer_redemptions:', ''));
       } else if (isObjectId(filter)) {
@@ -142,7 +149,8 @@ const useDefaultRecipientsOptions = (
           filters
             .map(
               (filter) =>
-                bareTierOptions.get(filter) ?? options.find((option) => option.value === filter),
+                bareTierOptions.get(filter) ??
+                options.find((option) => option.value === quoteSlugSegment(filter)),
             )
             .filter((option) => option !== undefined),
         );

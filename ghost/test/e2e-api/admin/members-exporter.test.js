@@ -13,6 +13,7 @@ const Papa = require('papaparse');
 const models = require('../../../core/server/models');
 const moment = require('moment');
 const db = require('../../../core/server/data/db');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 async function createMember(data) {
   const member = await models.Member.add({
@@ -87,6 +88,9 @@ describe('Members API — exportCSV', function () {
       type: 'paid',
       active: true,
       visibility: 'public',
+      currency: 'usd',
+      monthly_price: 500,
+      yearly_price: 5000,
     });
 
     tiers = (await models.Product.findAll()).models.filter((m) => m.get('type') === 'paid');
@@ -231,13 +235,7 @@ describe('Members API — exportCSV', function () {
         return resolved;
       };
       try {
-        const stream = await exportMembers({
-          filter,
-          mongoTransformer: require('@tryghost/nql').utils.mapKeyValues({
-            key: { from: 'subscribed', to: 'newsletters.status' },
-            values: [{ from: true, to: 'active' }],
-          }),
-        });
+        const stream = await exportMembers({ filter: parseCondition(filter) });
         const streamFailed = assert.rejects(async () => {
           for await (const row of stream) {
             assert.ok(row.id);

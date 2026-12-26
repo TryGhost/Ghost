@@ -302,11 +302,6 @@
       "count": 1
     }
   },
-  "src/members/members.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/onboarding/onboarding-route.tsx": {
     "react-hooks/refs": {
       "count": 1

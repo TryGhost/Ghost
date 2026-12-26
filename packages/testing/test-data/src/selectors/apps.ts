@@ -41,13 +41,14 @@ export const appUninstallIntegrationKeyNote = 'app-uninstall-integration-key-not
 export const navApps = 'nav-apps';
 export const navApp = 'nav-app';
 export const navAppNeedsApproval = 'nav-app-needs-approval';
+// Where a site will find apps to install, which lists none yet.
+export const appsBrowsePage = 'apps-browse-page';
 
 // accessible names
 export const installButton = 'Install';
 export const approveChangesButton = 'Approve changes';
 export const tryAgainButton = 'Try again';
 export const okButton = 'OK';
-export const doneButton = 'Done';
 export const cancelButton = 'Cancel';
 export const uninstallButton = 'Uninstall';
 export const reviewChangesLink = 'Review changes';
@@ -58,6 +59,12 @@ export const detailsActionsButton = 'App actions';
 export const appDataAccessedBy = 'app-data-accessed-by';
 // Admin's shared not-found page, which Apps routes show while the Labs flag is off.
 export const notFoundHeading = 'Page not found';
+// Leads from Apps to Browse, whose breadcrumb leads back.
+export const browseAppsLink = 'Browse apps';
+// Browse's link in the sidebar, under Apps, until an app is installed.
+export const sidebarBrowseLink = 'Browse';
+export const appsBreadcrumbLink = 'Apps';
 
 // text fragments
 export const emptyStateText = 'No apps yet';
+export const browseEmptyStateText = 'No apps to browse yet';

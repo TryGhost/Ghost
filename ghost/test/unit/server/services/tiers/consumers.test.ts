@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const DomainEvents = require('@tryghost/domain-events');
 // Load the real model registry before substituting the database connection.
@@ -214,7 +215,7 @@ describe('Tiers consumers', function () {
       sandbox.stub(db, 'knex').get(() => sinon.stub());
       forget(checkoutConfigPath);
       const root = require(checkoutConfigPath).default;
-      await root.init();
+      await root.init({ logging: createLoggingFake() });
       const { readTier } = root.service.previews.deps;
 
       await assertReadsApiPerCall('read', () => readTier('tier-id'), ['tier-id']);

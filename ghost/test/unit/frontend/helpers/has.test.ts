@@ -30,8 +30,8 @@ describe('{{#has}} helper', function () {
     handlebarsOptions = {
       hash: {},
       data: {},
-      fn: fn,
-      inverse: inverse,
+      fn,
+      inverse,
     };
   });
 
@@ -320,7 +320,7 @@ describe('{{#has}} helper', function () {
 
     it('will match on an exact number (loop)', function () {
       for (let number = 1; number < 9; number += 1) {
-        handlebarsOptions.data = { number: number };
+        handlebarsOptions.data = { number };
         // Will match 6
         callHasHelper(thisCtx, { number: '6' });
       }
@@ -350,7 +350,7 @@ describe('{{#has}} helper', function () {
 
     it('will match on a number list (loop)', function () {
       for (let number = 1; number < 9; number += 1) {
-        handlebarsOptions.data = { number: number };
+        handlebarsOptions.data = { number };
         // Will match 1, 3, 6
         callHasHelper(thisCtx, { number: '1, 3, 6,12' });
       }
@@ -381,7 +381,7 @@ describe('{{#has}} helper', function () {
 
     it('will match on a nth pattern (loop)', function () {
       for (let number = 1; number < 9; number += 1) {
-        handlebarsOptions.data = { number: number };
+        handlebarsOptions.data = { number };
         // Will match 3 & 6
         callHasHelper(thisCtx, { number: 'nth:3' });
       }
@@ -432,7 +432,7 @@ describe('{{#has}} helper', function () {
 
     it('will match on an exact index (loop)', function () {
       for (let index = 0; index < 8; index += 1) {
-        handlebarsOptions.data = { index: index };
+        handlebarsOptions.data = { index };
         // Will match 6
         callHasHelper(thisCtx, { index: '6' });
       }
@@ -462,7 +462,7 @@ describe('{{#has}} helper', function () {
 
     it('will match on an index list (loop)', function () {
       for (let index = 0; index < 8; index += 1) {
-        handlebarsOptions.data = { index: index };
+        handlebarsOptions.data = { index };
         // Will match 1, 3, 6
         callHasHelper(thisCtx, { index: '1, 3, 6,12' });
       }
@@ -493,7 +493,7 @@ describe('{{#has}} helper', function () {
 
     it('will match on a nth pattern (loop)', function () {
       for (let index = 0; index < 8; index += 1) {
-        handlebarsOptions.data = { index: index };
+        handlebarsOptions.data = { index };
         // Will match 0, 3, 6
         callHasHelper(thisCtx, { index: 'nth:3' });
       }

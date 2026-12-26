@@ -233,10 +233,10 @@ describe('Post debug', () => {
     await renderAdminApp(route);
     await expect
       .element(page.getByRole('row').filter({ hasText: 'Delivery and failures' }))
-      .toHaveTextContent('Delivery and failures10 Sep 2026, 09:59:001d 1h 1m 1s');
+      .toMatchTextContent('Delivery and failures10 Sep 2026, 09:59:001d 1h 1m 1s');
     await expect
       .element(page.getByRole('row').filter({ hasText: 'Opens' }))
-      .toHaveTextContent('OpensN/AN/A');
+      .toMatchTextContent('OpensN/AN/A');
     await page.getByRole('button', { name: 'View details' }).click();
     await expect
       .element(page.getByRole('button', { name: 'Refetch analytics', exact: true }))
@@ -251,14 +251,14 @@ describe('Post debug', () => {
     await expect.element(page.getByText('1d 1h 1m 1s')).toBeVisible();
     await expect
       .element(page.getByTitle('10 Sep, 2026, 09:30:00.123 UTC'))
-      .toHaveTextContent('10 Sep09:30:00');
+      .toMatchTextContent('10 Sep09:30:00');
     await expect
       .element(
         page.getByTitle(
           'Fetching from 10 Sep, 2026, 09:00:00.000 UTC\nFetched through 10 Sep, 2026, 09:59:00.456 UTC',
         ),
       )
-      .toHaveTextContent('10 Sep09:59:00');
+      .toMatchTextContent('10 Sep09:59:00');
     await page.getByRole('button', { name: 'Refetch analytics', exact: true }).click();
     await expect.poll(() => schedule.requests.length).toBe(1);
     expect(new URL(schedule.lastRequest!.url).search).toBe('');
@@ -325,7 +325,7 @@ describe('Post debug', () => {
     await openTab(/^Analytics sync$/);
     await expect
       .element(page.getByRole('row').filter({ hasText: 'Delivery and failures' }))
-      .toHaveTextContent(/IdleStarted 10 Sep, 10:00:00N\/AN\/AN\/A$/);
+      .toMatchTextContent(/IdleStarted 10 Sep, 10:00:00N\/AN\/AN\/A$/);
     await expect
       .element(page.getByRole('button', { name: 'Refetch analytics', exact: true }))
       .toBeVisible();

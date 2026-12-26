@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import {
@@ -19,6 +19,10 @@ import { commentsScreen } from './comments.screen';
 function fakeCommentRead(entity: Comment): void {
   fakeAdminEndpoint('GET', new RegExp(`^/comments/${entity.id}/\\?`), { comments: [entity] });
 }
+
+beforeEach(() => {
+  fakeAdminStats.comments();
+});
 
 describe('Static comment rows', () => {
   it.each([false, true])(
@@ -52,8 +56,10 @@ describe('Comments deep linking', () => {
   it('filters to the linked comment and shows all comments on demand', async () => {
     const target = comment({ html: '<p>This is the target comment</p>' });
     const other = comment({ html: '<p>This is another comment</p>' });
-    // The ?id deep link is the only filtered request this spec makes.
-    const commentsApi = fakeComments(({ filter }) => (filter ? [target] : [target, other]));
+    // The list always sends a created_at scope; only the ?id deep link narrows it.
+    const commentsApi = fakeComments(({ filter }) =>
+      filter?.includes(`id:'${target.id}'`) ? [target] : [target, other],
+    );
     await renderAdminApp(`/comments?id=is:${target.id}`);
 
     await expect.element(commentsScreen.commentRow('This is the target comment')).toBeVisible();
@@ -110,7 +116,9 @@ describe('Comments thread sidebar', () => {
   it('opens threads from the main comment list', async () => {
     const [root, rootReply] = commentThread('Comment with replies', ['A reply to the comment']);
     fakeCommentRead(root);
-    fakeComments(({ filter }) => (filter ? [rootReply] : [root, rootReply]));
+    fakeComments(({ filter }) =>
+      filter?.includes('parent_id:') ? [rootReply] : [root, rootReply],
+    );
     await renderAdminApp('/comments');
 
     await commentsScreen.commentRow('Comment with replies').repliesMetric().click();
@@ -133,11 +141,15 @@ describe('Comments thread sidebar', () => {
     const [root, ...replies] = commentThread('Root comment for pagination test', 5);
     fakeCommentRead(root);
     fakeComments([root]);
-    // The thread query (the only filtered browse here) pages at 3 replies per request.
-    const threadApi = fakeAdminEndpoint('GET', /^\/comments\/\?.*filter=/, ({ url }) => {
-      const requestedPage = Number(new URL(url).searchParams.get('page') ?? '1');
-      return browseResponse('comments', replies, { page: requestedPage, limit: 3 });
-    });
+    // The thread query pages at 3 replies per request.
+    const threadApi = fakeAdminEndpoint(
+      'GET',
+      /^\/comments\/\?.*filter=[^&]*parent_id/,
+      ({ url }) => {
+        const requestedPage = Number(new URL(url).searchParams.get('page') ?? '1');
+        return browseResponse('comments', replies, { page: requestedPage, limit: 3 });
+      },
+    );
     await renderAdminApp(`/comments?thread=is:${root.id}`);
 
     await expect.element(commentsScreen.threadRow(root.id)).toBeVisible();

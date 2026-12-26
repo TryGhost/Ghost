@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 const ObjectID = require('bson-objectid').default;
 const InMemoryMentionRepository = require('../../../../../core/server/services/mentions/in-memory-mention-repository');
 const Mention = require('../../../../../core/server/services/mentions/mention');
+const { builder: f } = require('../../../../../core/server/lib/filters');
 
 describe('InMemoryMentionRepository', function () {
   it('Can handle filtering on resourceId', async function () {
@@ -47,7 +48,7 @@ describe('InMemoryMentionRepository', function () {
     }
 
     const pageOne = await repository.getPage({
-      filter: `resource_id:'${resourceId.toHexString()}'`,
+      filter: f.eq('resource_id', resourceId.toHexString()),
       limit: 2,
       page: 1,
     });
@@ -57,7 +58,7 @@ describe('InMemoryMentionRepository', function () {
     assert(pageOne.meta.pagination.next === 2);
 
     const pageTwo = await repository.getPage({
-      filter: `resource_id:'${resourceId.toHexString()}'`,
+      filter: f.eq('resource_id', resourceId.toHexString()),
       limit: 2,
       page: 2,
     });
@@ -67,7 +68,7 @@ describe('InMemoryMentionRepository', function () {
     assert(pageTwo.meta.pagination.next === 3);
 
     const pageThree = await repository.getPage({
-      filter: `resource_id:'${resourceId.toHexString()}'`,
+      filter: f.eq('resource_id', resourceId.toHexString()),
       limit: 2,
       page: 3,
     });

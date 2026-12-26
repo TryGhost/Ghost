@@ -71,7 +71,7 @@ test('defaults.json still points frontend apps at jsDelivr', () => {
 });
 
 for (const file of [
-  'e2e/Dockerfile.e2e',
+  'Dockerfile.production',
   'docker/ghost-dev/Dockerfile',
   'tools/scripts/with-ghost-dev-env.ts',
 ]) {
@@ -80,25 +80,22 @@ for (const file of [
   });
 }
 
-test('e2e/Dockerfile.e2e copies in the bundle each override points at', () => {
-  const dockerfile = read('e2e/Dockerfile.e2e');
-  const assetDirs = new Set([...overridesIn('e2e/Dockerfile.e2e').values()].map((o) => o.assetDir));
+const e2eCopy = (dir: string) =>
+  `COPY --chown=nobody:nogroup --from=public-apps-build /build/clients/${dir}/umd /home/ghost/core/built/admin/assets/${dir}`;
+
+test('the e2e image copies in the bundle each override points at', () => {
+  const dockerfile = read('Dockerfile.production');
+  const assetDirs = new Set(
+    [...overridesIn('Dockerfile.production').values()].map((o) => o.assetDir),
+  );
   for (const dir of assetDirs) {
-    expect(dockerfile, `COPY for clients/${dir}/umd`).toContain(
-      `COPY clients/${dir}/umd /home/ghost/core/built/admin/assets/${dir}`,
-    );
+    expect(dockerfile, `COPY for clients/${dir}/umd`).toContain(e2eCopy(dir));
   }
 });
 
 test('every public app is built into the e2e image', () => {
-  const dockerfile = read('e2e/Dockerfile.e2e');
-  const workflow = read('.github/workflows/ci.yml');
+  const dockerfile = read('Dockerfile.production');
   for (const dir of publicAppDirs()) {
-    expect(dockerfile, `Dockerfile.e2e COPY for clients/${dir}/umd`).toContain(
-      `COPY clients/${dir}/umd `,
-    );
-    expect(workflow, `ci.yml e2e-public-apps tarball entry for clients/${dir}/umd`).toMatch(
-      new RegExp(`^\\s+clients/${dir}/umd\\b`, 'm'),
-    );
+    expect(dockerfile, `COPY for clients/${dir}/umd`).toContain(e2eCopy(dir));
   }
 });

@@ -13,6 +13,8 @@ interface FilterSheetSurfaceProps {
   barContainer?: HTMLElement | null;
   backButtonRef?: Ref<HTMLSpanElement>;
   children: ReactNode;
+  clearButtonText?: string;
+  showClearButton: boolean;
   onClear: () => void;
 }
 
@@ -21,6 +23,8 @@ function FilterSheetSurface({
   keyboardShortcut,
   chips,
   children,
+  clearButtonText,
+  showClearButton,
   onClear,
   backButtonRef,
   barContainer,
@@ -148,9 +152,9 @@ function FilterSheetSurface({
                 </span>
               </button>
             </SheetTrigger>
-            {count > 0 && (
+            {showClearButton && count > 0 && (
               <Button className="shrink-0" variant="ghost" onClick={onClear}>
-                Clear
+                {clearButtonText ?? 'Clear'}
               </Button>
             )}
           </Inline>,
@@ -192,12 +196,7 @@ function FilterSheetSurface({
 
 export interface SheetFiltersProps<T = unknown> extends Omit<
   FiltersProps<T>,
-  | 'inlinePicker'
-  | 'renderPickerBack'
-  | 'showClearButton'
-  | 'clearButton'
-  | 'addButton'
-  | 'popoverContentClassName'
+  'inlinePicker' | 'renderPickerBack' | 'clearButton' | 'addButton' | 'popoverContentClassName'
 > {
   chips: FilterSheetSurfaceProps['chips'];
   controls: (props: FiltersProps<T>) => ReactNode;
@@ -218,8 +217,10 @@ export function SheetFilters<T = unknown>({
       backButtonRef={setBackButtonContainer}
       barContainer={barContainer}
       chips={chips}
+      clearButtonText={props.clearButtonText}
       count={props.filters.length}
       keyboardShortcut={props.keyboardShortcut}
+      showClearButton={props.showClearButton !== false}
       onClear={() => (props.onClear ? props.onClear() : props.onChange([]))}
     >
       <Controls

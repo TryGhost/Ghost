@@ -9,6 +9,8 @@ import CleanTokensJob from '../members/jobs/clean-tokens-job';
 import CleanExpiredCompedJob from '../members/jobs/clean-expired-comped-job';
 import CleanGiftsJob from '../gifts/jobs/clean-gifts-job';
 import SendGiftRemindersJob from '../gifts/jobs/send-gift-reminders-job';
+import CleanPendingCheckoutsJob from '../stripe/jobs/clean-pending-checkouts-job';
+import type { PendingCheckoutRepository } from '../stripe/pending-checkouts/repository';
 import type ExternalMediaInliner from '../media-inliner/external-media-inliner';
 import ExternalMediaInlinerJob from '../media-inliner/external-media-inliner-job';
 import ContentCSVImportJob from '../content-import/jobs/content-csv-import-job';
@@ -49,6 +51,7 @@ interface RegisterJobHandlersDependencies {
     cleanExpiredComped(): Promise<unknown>;
   };
   giftService: GiftService;
+  pendingCheckouts: Pick<PendingCheckoutRepository, 'cleanUp'>;
   mediaInliner: ExternalMediaInliner;
   mentionsController: MentionController;
   mentionsSendingService: MentionSendingService;
@@ -79,6 +82,7 @@ export default function registerJobHandlers({
   newsletters,
   memberJobs,
   giftService,
+  pendingCheckouts,
   mediaInliner,
   mentionsController,
   mentionsSendingService,
@@ -120,6 +124,10 @@ export default function registerJobHandlers({
 
   jobsService.handle(SendGiftRemindersJob, async () => {
     await giftService.processReminders();
+  });
+
+  jobsService.handle(CleanPendingCheckoutsJob, async () => {
+    await pendingCheckouts.cleanUp();
   });
 
   jobsService.handle(ExternalMediaInlinerJob, async (job) => {

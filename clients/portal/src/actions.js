@@ -10,10 +10,12 @@ import {
   getMemberEmail,
   getMemberName,
   getProductCadenceFromPrice,
+  isMemberActivePrice,
   removePortalLinkFromUrl,
   getRefDomain,
 } from './utils/helpers';
 import { refusedInput } from './utils/custom-fields';
+import { completePayment } from './utils/pending-payment';
 import { refusedAnswer } from './utils/tier-requirements';
 import { t } from './utils/i18n';
 import { clearGiftFormState } from './components/pages/gift/form-state';
@@ -305,7 +307,7 @@ async function signup({ data, state, api }) {
         closeable: true,
         state,
         status: 'error',
-        message: message,
+        message,
       }),
     };
   }
@@ -505,16 +507,37 @@ async function updateSubscription({ data, state, api }) {
 
     // The answers to what the new tier requires ride along, checked before the plan changes, so
     // a member whose answers are refused stays on their plan to correct them.
-    await api.member.updateSubscription({
+    const pendingPayment = await api.member.updateSubscription({
       planName: plan,
       tierId,
       cadence,
       subscriptionId,
       cancelAtPeriodEnd,
-      planId: planId,
+      planId,
       answers,
     });
-    const member = await api.member.sessionData();
+    // The change waits on its payment, such as one the member's bank asks them to authenticate,
+    // and is discarded if the member doesn't complete it.
+    if (pendingPayment && !(await completePayment(pendingPayment))) {
+      const action = 'updateSubscription:failed';
+      return {
+        action,
+        fieldErrors: {},
+        popupNotification: createPopupNotification({
+          type: action,
+          autoHide: false,
+          closeable: true,
+          state,
+          status: 'error',
+          message: t(
+            "We couldn't take the payment for your new plan, so your plan hasn't changed. Please try again, or update your billing info.",
+          ),
+        }),
+      };
+    }
+    const member = pendingPayment
+      ? await planChanged({ api, site: state?.site, priceId: planId })
+      : await api.member.sessionData();
     const action = 'updateSubscription:success';
     return {
       action,
@@ -528,7 +551,7 @@ async function updateSubscription({ data, state, api }) {
         message: t('Subscription plan updated successfully'),
       }),
       page: 'accountHome',
-      member: member,
+      member,
     };
   } catch (e) {
     const refusal = refusalOf(
@@ -549,6 +572,28 @@ async function updateSubscription({ data, state, api }) {
   }
 }
 
+/** How often, and how far apart, the member is read again while their plan changes. */
+const PLAN_CHANGE_CHECKS = { attempts: 10, delayMs: 1000 };
+
+/**
+ * The member once their plan is `priceId`. A change of plan whose payment the member completed is
+ * made when Stripe tells the site it's paid, a moment after the payment. If that takes longer than
+ * the checks, the member as they are then: the change is still made, and shows once it has been.
+ */
+async function planChanged({ api, site, priceId }) {
+  let member = await api.member.sessionData();
+  for (let attempt = 1; attempt < PLAN_CHANGE_CHECKS.attempts; attempt += 1) {
+    if (isMemberActivePrice({ priceId, site, member })) {
+      return member;
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, PLAN_CHANGE_CHECKS.delayMs);
+    });
+    member = await api.member.sessionData();
+  }
+  return member;
+}
+
 /** Forgets what the site refused once the inputs it was about are gone, such as on going back. */
 function clearFieldErrors() {
   return { fieldErrors: {} };
@@ -567,7 +612,7 @@ async function cancelSubscription({ data, state, api }) {
     return {
       action,
       page: 'accountHome',
-      member: member,
+      member,
       reloadOnPopupClose: true,
     };
   } catch (e) {
@@ -597,7 +642,7 @@ async function continueSubscription({ data, state, api }) {
     return {
       action,
       page: 'accountHome',
-      member: member,
+      member,
       reloadOnPopupClose: true,
     };
   } catch (e) {
@@ -627,7 +672,7 @@ async function applyOffer({ data, state, api }) {
     return {
       action,
       page: 'accountHome',
-      member: member,
+      member,
       offers: [],
       reloadOnPopupClose: true,
       popupNotification: createPopupNotification({
@@ -807,7 +852,7 @@ async function updateNewsletter({ data, state, api }) {
     const action = 'updateNewsletter:success';
     return {
       action,
-      member: member,
+      member,
       popupNotification: createPopupNotification({
         type: action,
         autoHide: true,
@@ -1110,7 +1155,7 @@ async function updateProfile({ data, state, api }) {
 
 async function oneClickSubscribe({ data: { siteUrl }, state }) {
   const externalSiteApi = setupGhostApi({
-    siteUrl: siteUrl,
+    siteUrl,
     apiUrl: 'not-defined',
     contentApiKey: 'not-defined',
   });

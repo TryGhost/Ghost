@@ -132,7 +132,7 @@ describe('codec round trips', () => {
     const codec = numberCodec();
 
     for (const operator of ['is', 'is-greater', 'is-or-greater', 'is-less', 'is-or-less']) {
-      it.each([0, 1, 42])(`round-trips ${operator} %j`, (value) => {
+      it.each([0, 1, 42, 33.5])(`round-trips ${operator} %j`, (value) => {
         expect(roundTrip(codec, { field: 'email_count', operator, values: [value] }, ctx)).toEqual({
           field: 'email_count',
           operator,

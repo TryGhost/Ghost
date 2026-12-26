@@ -244,12 +244,16 @@ it('sends a password reset email for the entered address', async () => {
   await authScreen.forgotButton().click();
 
   await expect
-    .element(authScreen.text('An email with password reset instructions has been sent.'))
+    .element(
+      authScreen.text(
+        "If that email address belongs to a staff user, we've sent password reset instructions.",
+      ),
+    )
     .toBeVisible();
   expect(resetApi.lastRequest?.body).toEqual({ password_reset: [{ email: 'owner@example.com' }] });
 });
 
-it('marks the email when no staff user has it', async () => {
+it('shows the error from an older server that rejects an unknown email', async () => {
   fakeSetupStatus();
   fakeAdminEndpoint(
     'POST',
@@ -262,7 +266,7 @@ it('marks the email when no staff user has it', async () => {
   await authScreen.forgotButton().click();
 
   await expect.element(authScreen.text('User not found.')).toBeVisible();
-  await expect.element(authScreen.emailInput()).toHaveAttribute('aria-invalid', 'true');
+  await expect.element(authScreen.emailInput()).not.toHaveAttribute('aria-invalid');
 });
 
 it('reports a failure without an answer from Ghost as a server problem', async () => {

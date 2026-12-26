@@ -4,7 +4,7 @@ Authentication and Authorization covers how Ghost works out who made a request
 and decides what they may do. Request flows are in the
 [authentication guide](../../../../docs/codebase/authentication.md), and how
 the code is laid out is in the [README](README.md). Staff sign-in, sessions and
-passwords have their own language in [Better Auth](better-auth/CONTEXT.md).
+passwords have their own language in [Better Auth](../../../shared/better-auth/CONTEXT.md).
 
 ## Language
 
@@ -160,7 +160,10 @@ _Avoid_: resource, model
 
 **Action**:
 What a permission allows on an object type, such as `browse`, `edit` or
-`destroy`.
+`destroy`. An action of more than one word is snake_case, such as
+`export_content`, as object types are. The Admin API's permission stage checks
+the action its method's name gives in snake_case, unless the method names
+another.
 _Avoid_: verb, operation
 
 **Permission key**:
@@ -273,7 +276,7 @@ _Avoid_: system context, admin context
 ## Not this
 
 - Sessions, device verification, staff status and passwords are defined in
-  [Better Auth](better-auth/CONTEXT.md).
+  [Better Auth](../../../shared/better-auth/CONTEXT.md).
 - How members sign in is in the
   [authentication guide](../../../../docs/codebase/authentication.md). A member
   is never a principal on the Admin API.

@@ -3,6 +3,7 @@ const fs = require('fs-extra');
 const models = require('../../models');
 const routeSettings = require('../../services/route-settings');
 const { BadRequestError } = require('@tryghost/errors');
+const { builder: f } = require('../../lib/filters');
 const settingsService = require('../../services/settings/settings-service');
 const membersService = require('../../services/members');
 const stripeService = require('../../services/stripe');
@@ -62,6 +63,11 @@ async function editSettings(frame) {
     }
   }
   return result;
+}
+
+// Saved views only show in Admin, so saving them leaves the site as it is
+function changesSite(settings, result) {
+  return !_.isEmpty(result) && settings.some((setting) => setting.key !== 'shared_views');
 }
 
 /** @type {import('@tryghost/api-framework').Controller} */
@@ -130,7 +136,7 @@ const controller = {
     async query(frame) {
       const paidMembers = await membersService.api.memberBREADService.browse({
         limit: 0,
-        filter: 'status:paid',
+        filter: f.eq('status', 'paid'),
       });
       if (paidMembers?.meta?.pagination?.total !== 0) {
         throw new BadRequestError({
@@ -188,7 +194,7 @@ const controller = {
     async query(frame) {
       const result = await editSettings(frame);
 
-      if (!_.isEmpty(result)) {
+      if (changesSite(frame.data.settings, result)) {
         frame.setHeader('X-Cache-Invalidate', '/*');
       }
 

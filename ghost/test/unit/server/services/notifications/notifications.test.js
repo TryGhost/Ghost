@@ -8,6 +8,10 @@ const Notifications = require('../../../../../core/server/services/notifications
 const { owner } = require('../../../../utils/fixtures/context');
 
 describe('Notifications Service', function () {
+  afterEach(function () {
+    sinon.restore();
+  });
+
   describe('add', function () {
     it('adds a single notification when no previous exist', function () {
       const existingNotifications = [];

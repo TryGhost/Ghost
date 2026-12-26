@@ -110,15 +110,11 @@ module.exports = async (model, frame, options = {}) => {
     previewRendering.forPost(jsonModel, frame);
     stripUnrequestedFormats();
 
-    if (jsonModel.access) {
-      if (commentsService.service.api.enabled !== 'off') {
-        jsonModel.comments = true;
-      } else {
-        jsonModel.comments = false;
-      }
-    } else {
-      jsonModel.comments = false;
-    }
+    // A sent email-only post is read on its email page, which has no comments section
+    jsonModel.comments =
+      !!jsonModel.access &&
+      jsonModel.status !== 'sent' &&
+      commentsService.service.api.enabled !== 'off';
 
     // Strip any source formats
     delete jsonModel.mobiledoc;

@@ -1,38 +1,27 @@
 import { type Filter } from '@tryghost/shade/patterns';
-import { buildMemberFields, canReadMemberFilter } from '@/members/member-filter-catalog';
-import {
-  hasTimezoneSensitiveMemberFilter,
-  isPredicateEnabled,
-  parseMemberFilter,
-  serializeMemberFilters,
-} from '@/members/member-filter-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from '@tryghost/admin-x-framework';
+import { canReadMemberFilter } from '@/members/member-filter-catalog';
+import { hasTimezoneSensitiveMemberFilter } from '@/members/member-filter-query';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
+import { useMemberFilterDraft } from './use-member-filter-draft';
 import type { CustomFieldDefinition } from '@/members/custom-fields/filter-fields';
-import type { MemberFields } from '@/members/member-filter-catalog';
 import type { NewsletterDefinition } from '@/members/newsletter-filter-fields';
 
 interface SetFiltersOptions {
   replace?: boolean;
 }
 
-interface UseMembersFilterStateReturn {
+export interface UseMembersFilterStateReturn {
   filters: Filter[];
   nql: string | undefined;
+  listFilter: string | undefined;
+  isDraft: boolean;
   search: string;
   setFilters: (filters: Filter[], options?: SetFiltersOptions) => void;
   setSearch: (search: string, options?: SetFiltersOptions) => void;
   clearFilters: (options?: SetFiltersOptions) => void;
   clearAll: (options?: SetFiltersOptions) => void;
   hasFilterOrSearch: boolean;
-}
-
-interface ToSearchParamsOptions {
-  baseSearchParams: URLSearchParams;
-  filters: Filter[];
-  search: string;
-  timezone: string;
-  fields: MemberFields;
 }
 
 /** What a filter may depend on before it can be read for what it says. */
@@ -77,24 +66,17 @@ export function shouldDelayMembersFilterHydration(
   return waitingForTimezone || !canReadMemberFilter(filterParam, { newsletters, customFields });
 }
 
-function getEnabledFilters(filters: Filter[], fields: MemberFields): Filter[] {
-  return filters.filter((predicate) => isPredicateEnabled(predicate, fields));
-}
-
-function toSearchParams({
-  baseSearchParams,
-  filters,
-  search,
-  timezone,
-  fields,
-}: ToSearchParamsOptions): URLSearchParams {
+function toSearchParams(
+  baseSearchParams: URLSearchParams,
+  filter: string | undefined,
+  search: string,
+): URLSearchParams {
   const params = new URLSearchParams(baseSearchParams);
-  const filter = serializeMemberFilters(getEnabledFilters(filters, fields), timezone, fields);
 
   params.delete('filter');
   params.delete('search');
 
-  if (filter) {
+  if (filter !== undefined) {
     params.set('filter', filter);
   }
 
@@ -109,145 +91,106 @@ export function useMembersFilterState(
   timezone: string,
   newsletters?: readonly NewsletterDefinition[],
   customFields?: readonly CustomFieldDefinition[],
+  segmentFilter?: string,
 ): UseMembersFilterStateReturn {
-  const fields = useMemo(
-    () => buildMemberFields({ newsletters, customFields }),
-    [newsletters, customFields],
-  );
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const lastWrittenQueryRef = useRef<string | null>(null);
-  // Set when the URL changed from outside (a link, a saved view, back) and the draft is being
-  // replaced from it. The write effect runs in the same commit with the previous draft still
-  // in its closure, and would write those stale filters over the new URL; a navigation that
-  // arrived meanwhile could then be lost. Skipping that one write lets the next render, with
-  // the new draft, normalise the URL instead.
-  const draftReplacedFromUrlRef = useRef(false);
-  const filterParam = useMemo(() => searchParams.get('filter') ?? undefined, [searchParams]);
-  const currentQuery = useMemo(() => searchParams.toString(), [searchParams]);
-
-  const parsedFilters = useMemo(() => {
-    return getEnabledFilters(parseMemberFilter(filterParam, timezone, fields), fields);
-  }, [filterParam, timezone, fields]);
-  const [filters, setDraftFilters] = useState<Filter[]>(parsedFilters);
-
-  const search = useMemo(() => {
-    return searchParams.get('search') ?? '';
-  }, [searchParams]);
-
-  const nql = useMemo(() => {
-    return serializeMemberFilters(getEnabledFilters(filters, fields), timezone, fields);
-  }, [filters, timezone, fields]);
-
-  useEffect(() => {
-    if (currentQuery !== lastWrittenQueryRef.current) {
-      draftReplacedFromUrlRef.current = lastWrittenQueryRef.current !== null;
-      setDraftFilters(parsedFilters);
-      lastWrittenQueryRef.current = currentQuery;
-    }
-  }, [currentQuery, parsedFilters]);
+  const filterParam = searchParams.get('filter') ?? undefined;
+  const search = searchParams.get('search') ?? '';
+  const isViewingSegment = segmentFilter !== undefined && filterParam === undefined;
+  const {
+    filters,
+    nql,
+    normalizedFilter,
+    normalize,
+    setFilters: setDraftFilters,
+  } = useMemberFilterDraft(
+    isViewingSegment ? segmentFilter : filterParam,
+    timezone,
+    newsletters,
+    customFields,
+  );
+  const segmentNql = useMemo(
+    () => (segmentFilter === undefined ? undefined : normalize(segmentFilter)),
+    [normalize, segmentFilter],
+  );
+  const toUrlFilter = useCallback(
+    (filter: string | undefined) => {
+      if (segmentFilter === undefined) {
+        return filter || undefined;
+      }
+      return filter !== undefined && filter === segmentNql ? undefined : (filter ?? '');
+    },
+    [segmentFilter, segmentNql],
+  );
 
   useEffect(() => {
-    if (draftReplacedFromUrlRef.current) {
-      draftReplacedFromUrlRef.current = false;
-      return;
+    const urlFilter = toUrlFilter(normalizedFilter);
+    const isCanonical =
+      segmentFilter === undefined
+        ? (filterParam ?? '') === (urlFilter ?? '')
+        : filterParam === urlFilter;
+    if (!isViewingSegment && !isCanonical) {
+      setSearchParams(toSearchParams(searchParams, urlFilter, search), {
+        replace: true,
+      });
     }
-
-    if (lastWrittenQueryRef.current !== null && currentQuery !== lastWrittenQueryRef.current) {
-      return;
-    }
-
-    const nextParams = toSearchParams({
-      baseSearchParams: searchParams,
-      filters,
-      search,
-      timezone,
-      fields,
-    });
-    const nextQuery = nextParams.toString();
-
-    if (nextQuery !== currentQuery) {
-      lastWrittenQueryRef.current = nextQuery;
-      setSearchParams(nextParams, { replace: true });
-    }
-  }, [currentQuery, filters, search, searchParams, setSearchParams, timezone, fields]);
+  }, [
+    filterParam,
+    isViewingSegment,
+    normalizedFilter,
+    search,
+    searchParams,
+    segmentFilter,
+    setSearchParams,
+    toUrlFilter,
+  ]);
 
   const setFilters = useCallback(
-    (nextFilters: Filter[], setOptions: SetFiltersOptions = {}) => {
-      const replace = setOptions.replace ?? true;
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters: nextFilters,
-        search,
-        timezone,
-        fields,
-      });
-
-      setDraftFilters(nextFilters);
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
+    (nextFilters: Filter[], { replace = true }: SetFiltersOptions = {}) => {
+      const nextNql = setDraftFilters(nextFilters);
+      setSearchParams(toSearchParams(searchParams, toUrlFilter(nextNql), search), { replace });
     },
-    [search, searchParams, setSearchParams, timezone, fields],
+    [search, searchParams, setDraftFilters, setSearchParams, toUrlFilter],
   );
 
   const setSearch = useCallback(
-    (nextSearch: string, setOptions: SetFiltersOptions = {}) => {
-      const replace = setOptions.replace ?? true;
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters,
-        search: nextSearch,
-        timezone,
-        fields,
-      });
-
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
+    (nextSearch: string, { replace = true }: SetFiltersOptions = {}) => {
+      const filter = isViewingSegment ? undefined : toUrlFilter(nql);
+      setSearchParams(toSearchParams(searchParams, filter, nextSearch), { replace });
     },
-    [filters, searchParams, setSearchParams, timezone, fields],
+    [isViewingSegment, nql, searchParams, setSearchParams, toUrlFilter],
   );
 
   const clearFilters = useCallback(
-    ({ replace = true }: SetFiltersOptions = {}) => {
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters: [],
-        search,
-        timezone,
-        fields,
-      });
-
-      setDraftFilters([]);
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
-    },
-    [search, searchParams, setSearchParams, timezone, fields],
+    (options: SetFiltersOptions = {}) => setFilters([], options),
+    [setFilters],
   );
 
   const clearAll = useCallback(
     ({ replace = true }: SetFiltersOptions = {}) => {
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters: [],
-        search: '',
-        timezone,
-        fields,
-      });
-
+      if (segmentFilter !== undefined) {
+        navigate('/members', { replace });
+        return;
+      }
       setDraftFilters([]);
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
+      setSearchParams(toSearchParams(searchParams, undefined, ''), { replace });
     },
-    [searchParams, setSearchParams, timezone, fields],
+    [navigate, searchParams, segmentFilter, setDraftFilters, setSearchParams],
   );
+
+  const listFilter = isViewingSegment ? segmentFilter : nql;
 
   return {
     filters,
     nql,
+    listFilter,
+    isDraft: filterParam !== undefined,
     search,
     setFilters,
     setSearch,
     clearFilters,
     clearAll,
-    hasFilterOrSearch: Boolean(nql) || search.length > 0,
+    hasFilterOrSearch: Boolean(listFilter) || search.length > 0,
   };
 }

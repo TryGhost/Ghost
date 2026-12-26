@@ -11,7 +11,7 @@ const {
   resetRateLimits,
 } = require('../utils/e2e-framework');
 const db = require('../../core/server/data/db');
-const adapterManager = require('../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../core/legacy-registry/adapter-manager').getAdapterManager();
 const jobsService = require('../../core/server/services/jobs-service');
 const stripe = require('../../core/server/services/stripe');
 const sentry = require('../../core/shared/sentry');

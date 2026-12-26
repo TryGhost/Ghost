@@ -121,14 +121,14 @@ describe('Editor newsletter retry', () => {
 
       await expect
         .element(editorScreen.status())
-        .toHaveTextContent('Published but failed to send newsletter.');
+        .toMatchTextContent('Published but failed to send newsletter.');
       await expect.element(editorScreen.viewNewsletterDetails()).toBeEnabled();
       await editorScreen.viewNewsletterDetails().click();
 
       await expect
         .element(publishScreen.emailError())
-        .toHaveTextContent('Your post has been published but the email failed to send.');
-      await expect.element(publishScreen.emailError()).toHaveTextContent(error || 'Unknown error');
+        .toMatchTextContent('Your post has been published but the email failed to send.');
+      await expect.element(publishScreen.emailError()).toMatchTextContent(error || 'Unknown error');
       await publishScreen.retryEmailButton().click();
 
       await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}`);
@@ -145,14 +145,14 @@ describe('Editor newsletter retry', () => {
       const retryApi = fakeFailedSend({ status: 'sent', email_only: true }, error);
       await renderAdminApp(`/editor/post/${POST_ID}`);
 
-      await expect.element(editorScreen.status()).toHaveTextContent('Failed to send newsletter.');
+      await expect.element(editorScreen.status()).toMatchTextContent('Failed to send newsletter.');
       await expect.element(editorScreen.retryNewsletter()).toBeEnabled();
       await editorScreen.retryNewsletter().click();
 
       await expect
         .element(publishScreen.emailError())
-        .toHaveTextContent('Your post has been created but the email failed to send.');
-      await expect.element(publishScreen.emailError()).toHaveTextContent(error || 'Unknown error');
+        .toMatchTextContent('Your post has been created but the email failed to send.');
+      await expect.element(publishScreen.emailError()).toMatchTextContent(error || 'Unknown error');
       await publishScreen.retryEmailButton().click();
 
       await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}`);
@@ -186,8 +186,8 @@ describe('Editor newsletter retry', () => {
 
     await expect
       .element(publishScreen.retryError())
-      .toHaveTextContent('Cannot retry email because the delivery outcome is unknown');
-    await expect.element(publishScreen.retryError()).not.toHaveTextContent('Something went wrong');
+      .toMatchTextContent('Cannot retry email because the delivery outcome is unknown');
+    await expect.element(publishScreen.retryError()).not.toMatchTextContent('Something went wrong');
     expect(retryApi.requests).toHaveLength(1);
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
   });
@@ -207,7 +207,7 @@ describe('Editor newsletter retry', () => {
 
     await expect
       .element(publishScreen.emailError())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Could not check whether this email can be retried. Please try checking again.',
       );
     await expect.element(publishScreen.checkRetryAvailability()).toBeVisible();
@@ -228,7 +228,7 @@ describe('Editor newsletter retry', () => {
     try {
       await expect
         .element(editorScreen.status())
-        .toHaveTextContent('Published but failed to send newsletter.');
+        .toMatchTextContent('Published but failed to send newsletter.');
       await expect.element(editorScreen.viewNewsletterDetails()).toBeDisabled();
     } finally {
       newslettersLoaded.resolve();
@@ -247,7 +247,7 @@ describe('Editor newsletter retry', () => {
     // The flow would open this post at its options, not at the failed send.
     await expect
       .element(editorScreen.status())
-      .toHaveTextContent('Published but failed to send newsletter.');
+      .toMatchTextContent('Published but failed to send newsletter.');
     await expect.element(editorScreen.unscheduleButton()).toBeVisible();
     await expect(editorScreen.viewNewsletterDetails()).toHaveCount(0);
   });
@@ -259,7 +259,7 @@ describe('Editor newsletter retry', () => {
 
     await expect
       .element(editorScreen.status())
-      .toHaveTextContent('Published but failed to send newsletter.');
+      .toMatchTextContent('Published but failed to send newsletter.');
     // Authors keep the header's publish controls; only the retry is withheld.
     await expect.element(editorScreen.unpublishButton()).toBeVisible();
     await expect(editorScreen.viewNewsletterDetails()).toHaveCount(0);

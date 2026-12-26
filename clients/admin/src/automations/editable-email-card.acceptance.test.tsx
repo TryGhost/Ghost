@@ -177,12 +177,12 @@ describe('Editable email cards', () => {
     await emailEditorBody().fill('Keep this draft');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.element(page.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
-    await expect.element(emailEditorBody()).toHaveTextContent('Keep this draft');
+    await expect.element(emailEditorBody()).toMatchTextContent('Keep this draft');
     await expect.poll(unsavedChangesGuarded).toBe(true);
     fail = false;
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-    await expect.element(emailEditorBody()).toHaveTextContent('Keep this draft');
+    await expect.element(emailEditorBody()).toMatchTextContent('Keep this draft');
     expect(save.requests).toHaveLength(2);
     expect(save.requests[1].body).toEqual(save.requests[0].body);
     await expect.poll(unsavedChangesGuarded).toBe(false);
@@ -192,14 +192,14 @@ describe('Editable email cards', () => {
     serve();
     await renderAdminApp('/automations/first', flags);
     await emailCards().first().getByRole('button', { name: 'Edit email content' }).click();
-    await expect.element(emailEditorBody()).toHaveTextContent('Thanks for joining.');
+    await expect.element(emailEditorBody()).toMatchTextContent('Thanks for joining.');
     await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await emailEditorBody().click();
     await userEvent.keyboard('{End} extra');
-    await expect.element(emailEditorBody()).toHaveTextContent('Thanks for joining. extra');
+    await expect.element(emailEditorBody()).toMatchTextContent('Thanks for joining. extra');
     await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
     await userEvent.keyboard('{ControlOrMeta>}z{/ControlOrMeta}');
-    await expect.element(emailEditorBody()).toHaveTextContent('Thanks for joining.');
+    await expect.element(emailEditorBody()).toMatchTextContent('Thanks for joining.');
     await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await expect.poll(unsavedChangesGuarded).toBe(false);
   });
@@ -208,7 +208,7 @@ describe('Editable email cards', () => {
     serve();
     await renderAdminApp('/automations/first', { labs: { automations: true } });
     await expect(emailCards()).toHaveCount(2);
-    await expect.element(preview(emailCards().first())).toHaveTextContent('Welcome');
+    await expect.element(preview(emailCards().first())).toMatchTextContent('Welcome');
   });
 
   it('uses the three-dot menu instead of right-click actions', async () => {
@@ -239,8 +239,8 @@ describe('Editable email cards', () => {
     await renderAdminApp('/automations/first', flags);
     await editEmailSubject(emailCards().nth(0), 'Updated welcome');
     await editEmailSubject(emailCards().nth(1), 'Follow up');
-    await expect.element(preview(emailCards().nth(0))).toHaveTextContent('Updated welcome');
-    await expect.element(preview(emailCards().nth(1))).toHaveTextContent('Follow up');
+    await expect.element(preview(emailCards().nth(0))).toMatchTextContent('Updated welcome');
+    await expect.element(preview(emailCards().nth(1))).toMatchTextContent('Follow up');
     expect(save.requests).toHaveLength(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => save.requests.length).toBe(1);
@@ -256,14 +256,14 @@ describe('Editable email cards', () => {
     const save = serve();
     respond(history('a'));
     await renderAdminApp('/automations/first', flags);
-    await expect.element(preview(emailCards().nth(1))).toHaveTextContent('SubjectMessage');
+    await expect.element(preview(emailCards().nth(1))).toMatchTextContent('SubjectMessage');
     await editEmailSubject(emailCards().nth(0), 'Draft before history');
     await open();
     await select();
     await close();
-    await expect.element(preview(emailCards().nth(0))).toHaveTextContent('Draft before history');
+    await expect.element(preview(emailCards().nth(0))).toMatchTextContent('Draft before history');
     await editEmailSubject(emailCards().nth(0), '');
-    await expect.element(preview(emailCards().nth(0))).toHaveTextContent('Subject');
+    await expect.element(preview(emailCards().nth(0))).toMatchTextContent('Subject');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => save.requests.length).toBe(1);
     const saved = (save.requests[0].body as { automations: AutomationDetail[] }).automations[0];
@@ -284,13 +284,13 @@ describe('Editable email cards', () => {
     await renderAdminApp('/automations/first', flags);
     await emailCards().nth(0).getByRole('button', { name: 'Edit email content' }).click();
     await expect.element(emailEditor()).toBeVisible();
-    await expect.element(emailEditorBody()).toHaveTextContent('Thanks for joining.');
+    await expect.element(emailEditorBody()).toMatchTextContent('Thanks for joining.');
     const longWord = 'rwqaetsgrdxrweatszrdrqaewstzdrxwtaegsdxtweagdsaffdsafasdfsadfasd';
     await emailEditorBody().fill(longWord);
     await minimizeEmailEditor();
     const card = emailCards().first();
     const message = preview(card);
-    await expect.element(message).toHaveTextContent(longWord);
+    await expect.element(message).toMatchTextContent(longWord);
     await expect
       .poll(
         () =>
@@ -302,7 +302,7 @@ describe('Editable email cards', () => {
     await expect.element(emailEditor()).toBeVisible();
     await emailEditorBody().fill('');
     await minimizeEmailEditor();
-    await expect.element(preview(emailCards().nth(0))).toHaveTextContent('WelcomeMessage');
+    await expect.element(preview(emailCards().nth(0))).toMatchTextContent('WelcomeMessage');
     expect(save.requests).toHaveLength(0);
   });
 

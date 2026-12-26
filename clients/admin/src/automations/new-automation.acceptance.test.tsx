@@ -10,6 +10,7 @@ import {
   label as buildLabel,
   member,
   renderAdminApp,
+  segmentFixture,
   settingsResponse,
   settleTransitions,
   unsavedChangesGuarded,
@@ -404,16 +405,16 @@ describe('New automation', () => {
     await page.getByRole('tab', { name: 'Performance' }).click();
     await expect
       .element(page.getByRole('region', { name: 'Total runs' }))
-      .toHaveTextContent('Total runs loaded: 0.');
+      .toMatchTextContent('Total runs loaded: 0.');
     const counts = page.getByRole('region', { name: 'Automation status counts' });
     for (const label of ['In progress', 'Completed', 'Stopped']) {
       await expect
         .element(counts.getByRole('button', { name: label, exact: true }))
-        .toHaveTextContent('0');
+        .toMatchTextContent('0');
     }
     await expect
       .element(page.getByRole('status').filter({ hasText: 'No members yet' }))
-      .toHaveTextContent("Once someone starts your automation, they'll show here");
+      .toMatchTextContent("Once someone starts your automation, they'll show here");
     await expect.element(button('Search members')).not.toBeInTheDocument();
     expect(stats.requests).toHaveLength(0);
     expect(runs.requests).toHaveLength(0);
@@ -508,6 +509,125 @@ describe('New automation', () => {
       .not.toBeInTheDocument();
   });
 
+  it('shows the segment entered trigger only when automationsSegments is enabled', async () => {
+    fakeAutomations([]);
+    await renderAdminApp('/automations/new', {
+      labs: { ...labs, automationsLeadMagnets: true },
+    });
+    await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByRole('button').getByText('Member entered segment', { exact: true }))
+      .not.toBeInTheDocument();
+  });
+
+  it('shows trigger chooser when automationsSegments is enabled, even if Stripe is not', async () => {
+    fakeAutomations([]);
+    await renderAdminApp('/automations/new', {
+      labs: { ...labs, automationsSegments: true },
+    });
+
+    await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByRole('button').getByText('Member entered segment', { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button').getByText('Label added', { exact: true }))
+      .not.toBeInTheDocument();
+  });
+
+  for (const action of ['Save', 'Publish'] as const) {
+    it(`validates segment selection before ${action.toLowerCase()} and keeps the draft when Core rejects the trigger`, async () => {
+      fakeAutomations([]);
+      const createAutomation = fakeAdminEndpoint(
+        'POST',
+        '/automations/',
+        () =>
+          new Response(JSON.stringify({ errors: [{ message: 'Invalid automation payload.' }] }), {
+            status: 422,
+          }),
+      );
+      const vips = segmentFixture({
+        id: '64b6f7b7c8f1a2b3c4d5e6f8',
+        name: 'VIPs',
+        filter: 'label:vip',
+      });
+      const locals = segmentFixture({
+        id: '64b6f7b7c8f1a2b3c4d5e6f9',
+        name: 'Hollywood locals',
+        filter: 'geolocation:~Hollywood',
+      });
+      fakeAdminEndpoint('GET', '/segments/', { segments: [vips, locals] });
+
+      await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+      await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+      await expect
+        .element(page.getByRole('heading', { name: 'Member entered segment', exact: true }))
+        .toBeVisible();
+      const picker = page.getByRole('combobox', {
+        name: 'Triggered when a member enters this segment:',
+      });
+      await expect.element(picker).toMatchTextContent('Select a segment...');
+      await button('Save').click();
+      await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
+      await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
+      await settleTransitions();
+      await addWait();
+      await button('Publish').click();
+      await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
+      expect(createAutomation.requests).toHaveLength(0);
+
+      await picker.click();
+      await expect
+        .element(page.getByRole('option', { name: vips.name, exact: true }))
+        .toBeVisible();
+      await page.getByRole('combobox', { name: 'Search segments' }).fill('holly');
+      await expect
+        .element(page.getByRole('option', { name: vips.name, exact: true }))
+        .not.toBeInTheDocument();
+      await expect.element(page.getByRole('option', { name: /^Create/ })).not.toBeInTheDocument();
+      await page.getByRole('option', { name: locals.name, exact: true }).click();
+      await expect.element(picker).toMatchTextContent(locals.name);
+      await expect.element(picker).not.toHaveAttribute('aria-invalid');
+
+      await button(action).click();
+      if (action === 'Publish') {
+        await page
+          .getByRole('alertdialog')
+          .getByRole('button', { name: 'Publish', exact: true })
+          .click();
+      }
+      if (action === 'Publish') {
+        const dialog = page.getByRole('alertdialog');
+        await expect.element(dialog.getByRole('button', { name: 'Retry' })).toBeVisible();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toHaveCount(0);
+      } else {
+        await expect.element(button('Retry')).toBeVisible();
+      }
+      expect(currentRoute()).toBe('/automations/new');
+      await expect.poll(unsavedChangesGuarded).toBe(true);
+      await expect.element(picker).toMatchTextContent(locals.name);
+      expect(createAutomation.requests).toHaveLength(1);
+      expect(createAutomation.requests[0].body).toMatchObject({
+        automations: [
+          {
+            status: action === 'Publish' ? 'active' : 'inactive',
+            trigger_rules: [
+              {
+                trigger_type: 'segment_entered',
+                segment_id: locals.id,
+                scope: null,
+                product_id: null,
+                direction: null,
+              },
+            ],
+            actions: [{ type: 'wait' }],
+          },
+        ],
+      });
+    });
+  }
+
   it('focuses the label picker without opening it when its label is clicked', async () => {
     fakeAutomations([]);
     fakeMembers([]);
@@ -590,7 +710,7 @@ describe('New automation', () => {
       const picker = page.getByRole('combobox', {
         name: 'Triggered when this label is added to a member:',
       });
-      await expect.element(picker).toHaveTextContent('Search or create a label...');
+      await expect.element(picker).toMatchTextContent('Search or create a label...');
       await button('Save').click();
       await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
       await expect.element(page.getByText('Select a label', { exact: true })).toBeVisible();
@@ -601,10 +721,26 @@ describe('New automation', () => {
       await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
       expect(createAutomation.requests).toHaveLength(0);
 
+      await button('Show automation sidebar').click();
+      await expect
+        .element(
+          page.getByText('Members stop early if they unsubscribe or the label is removed.', {
+            exact: true,
+          }),
+        )
+        .toBeVisible();
       await picker.click();
       await page.getByRole('option', { name: spring.name, exact: true }).click();
-      await expect.element(picker).toHaveTextContent(spring.name);
+      await expect.element(picker).toMatchTextContent(spring.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
+      await expect
+        .element(
+          page.getByText(
+            `Members stop early if they unsubscribe or the ${spring.name} label is removed.`,
+            { exact: true },
+          ),
+        )
+        .toBeVisible();
       await button(action).click();
       if (action === 'Publish') {
         await page
@@ -664,13 +800,13 @@ describe('New automation', () => {
     const dialog = page.getByRole('alertdialog', { name: 'Start your automation?' });
     await expect
       .element(dialog)
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Once published, your automation goes live. Members who get the Spring ebook label from now on will be enrolled automatically.',
       );
     await expect(members).toHaveSentFilter(`labels.id:'${spring.id}'`);
     await expect
       .element(dialog)
-      .toHaveTextContent('The 3 members already labeled Spring ebook will not be enrolled.');
+      .toMatchTextContent('The 3 members already labeled Spring ebook will not be enrolled.');
   });
 
   it('searches for and creates a label in the trigger picker', async () => {
@@ -688,7 +824,7 @@ describe('New automation', () => {
     await picker.click();
     await page.getByRole('combobox', { name: 'Search labels' }).fill(spring.name);
     await page.getByRole('option', { name: `Create “${spring.name}”` }).click();
-    await expect.element(picker).toHaveTextContent(spring.name);
+    await expect.element(picker).toMatchTextContent(spring.name);
     expect(createLabel.lastRequest?.body).toEqual({ labels: [{ name: spring.name }] });
     expect(labels.lastRequest?.url).toContain('filter=');
   });
@@ -713,7 +849,7 @@ describe('New automation', () => {
     });
     await picker.click();
     await page.getByRole('option', { name: spring.name, exact: true }).click();
-    await expect.element(picker).toHaveTextContent(spring.name);
+    await expect.element(picker).toMatchTextContent(spring.name);
 
     springDeleted = true;
     await picker.click();
@@ -723,13 +859,13 @@ describe('New automation', () => {
       .element(page.getByRole('option', { name: spring.name, exact: true }))
       .not.toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
-    await expect.element(picker).toHaveTextContent('Spring ebook (deleted)');
+    await expect.element(picker).toMatchTextContent('Spring ebook (deleted)');
     await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
     await expect.element(page.getByText('Select a different label', { exact: true })).toBeVisible();
 
     await picker.click();
     await replacement.click();
-    await expect.element(picker).toHaveTextContent(fall.name);
+    await expect.element(picker).toMatchTextContent(fall.name);
     await expect.element(picker).not.toHaveAttribute('aria-invalid');
   });
 });

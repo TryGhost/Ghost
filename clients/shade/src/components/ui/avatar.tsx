@@ -3,8 +3,7 @@ import * as AvatarPrimitive from '@radix-ui/react-avatar';
 import { User } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
-import { stringToHslColor, stringToTonalAvatarClasses } from '@/lib/ds-utils';
-import { useShade } from '@/providers/shade-context';
+import { stringToTonalAvatarClasses } from '@/lib/ds-utils';
 
 const AvatarImage = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Image>,
@@ -72,11 +71,8 @@ interface AvatarProps extends React.ComponentPropsWithoutRef<typeof AvatarPrimit
 
 const Avatar = React.forwardRef<React.ElementRef<typeof AvatarPrimitive.Root>, AvatarProps>(
   ({ className, children, src, initials, colorSeed, ...props }, ref) => {
-    const { admin7Design } = useShade();
     const hasInitials = !!initials;
     const seed = colorSeed || initials || '';
-    const tonal = hasInitials && admin7Design;
-    const bgColor = hasInitials && !tonal ? stringToHslColor(seed, '45', '55') : undefined;
 
     return (
       <AvatarPrimitive.Root
@@ -90,9 +86,8 @@ const Avatar = React.forwardRef<React.ElementRef<typeof AvatarPrimitive.Root>, A
               className={cn(
                 'text-xs text-muted-foreground md:text-sm [&_svg]:size-3 md:[&_svg]:size-4',
                 hasInitials && 'font-semibold',
-                hasInitials && (tonal ? stringToTonalAvatarClasses(seed) : 'text-white'),
+                hasInitials && stringToTonalAvatarClasses(seed),
               )}
-              style={bgColor ? { backgroundColor: bgColor } : undefined}
             >
               {initials ?? <User />}
             </AvatarFallback>

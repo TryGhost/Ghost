@@ -1,5 +1,6 @@
+import ShadeApp from '../../../../src/shade-app';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen } from '@testing-library/react';
 import {
   Tabs,
@@ -9,6 +10,17 @@ import {
   TabsTriggerCount,
 } from '../../../../src/components/ui/tabs';
 import { render } from '../../utils/test-utils';
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Tabs Component', () => {
   it('preserves void elements while reserving underline label width', () => {
@@ -122,4 +134,68 @@ describe('Tabs Component', () => {
     expect(handleValueChange.mock.calls.length, 'Value change handler should run once').toBe(1);
     expect(secondTab.getAttribute('aria-selected')).toBe('true');
   });
+});
+
+it('updates overflow fades on scroll and resize independently of the mobile flag', () => {
+  let resize = () => {};
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect = disconnect;
+    },
+  );
+  try {
+    const content = (enabled: boolean) => (
+      <ShadeApp admin7Mobile={enabled} darkMode={false}>
+        <Tabs defaultValue="first" variant="underline">
+          <TabsList>
+            <TabsTrigger value="first">First</TabsTrigger>
+            <TabsTrigger value="last">Last</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </ShadeApp>
+    );
+    const { rerender, unmount } = render(content(true));
+    const list = screen.getByRole('tablist');
+    Object.defineProperties(list, {
+      clientWidth: { configurable: true, value: 300 },
+      scrollWidth: { configurable: true, value: 500 },
+    });
+    act(() => resize());
+    expect(list.style.getPropertyValue('--tabs-overflow-mask')).toContain(
+      'calc(100% - 24px), transparent',
+    );
+    list.scrollLeft = 100;
+    fireEvent.scroll(list);
+    expect(list.style.getPropertyValue('--tabs-overflow-mask')).toContain(
+      'transparent, black 24px',
+    );
+    expect(list.style.getPropertyValue('--tabs-overflow-mask')).toContain(
+      'calc(100% - 24px), transparent',
+    );
+    list.scrollLeft = 200;
+    fireEvent.scroll(list);
+    expect(list.style.getPropertyValue('--tabs-overflow-mask')).not.toContain('calc(100% - 24px)');
+    Object.defineProperty(list, 'clientWidth', { configurable: true, value: 500 });
+    list.scrollLeft = 0;
+    act(() => resize());
+    expect(list.style.getPropertyValue('--tabs-overflow-mask')).toBe('');
+    Object.defineProperty(list, 'clientWidth', { configurable: true, value: 300 });
+    act(() => resize());
+    rerender(content(false));
+    const disabledList = screen.getByRole('tablist');
+    expect(disabledList.style.getPropertyValue('--tabs-overflow-mask')).toContain(
+      'calc(100% - 24px), transparent',
+    );
+    expect(disabledList.className).toContain('max-lg:[mask-image:var(--tabs-overflow-mask)]');
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

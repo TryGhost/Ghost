@@ -14,11 +14,13 @@ type FactoryName =
   | 'upgradeBlock'
   | 'upgradeApiBlock'
   | 'presenceBlock'
+  | 'presenceLeaveBlock'
   | 'staffInviteBlock'
   | 'memberEmailUpdateBlock'
   | 'globalBlock'
   | 'globalReset'
   | 'userLogin'
+  | 'userLoginEmail'
   | 'verificationEmail'
   | 'sendVerificationCode'
   | 'userVerification'
@@ -44,11 +46,18 @@ const factories: Array<{
   { name: 'upgradeBlock', configKey: 'upgrade_block', ignoreIP: true },
   { name: 'upgradeApiBlock', configKey: 'upgrade_api_block' },
   { name: 'presenceBlock', configKey: 'presence_block', ignoreIP: true, isMemoryBacked: true },
+  {
+    name: 'presenceLeaveBlock',
+    configKey: 'presence_leave_block',
+    ignoreIP: true,
+    isMemoryBacked: true,
+  },
   { name: 'staffInviteBlock', configKey: 'staff_invite_block', ignoreIP: true },
   { name: 'memberEmailUpdateBlock', configKey: 'member_email_update', ignoreIP: true },
   { name: 'globalBlock', configKey: 'global_block' },
   { name: 'globalReset', configKey: 'global_reset' },
   { name: 'userLogin', configKey: 'user_login' },
+  { name: 'userLoginEmail', configKey: 'user_login_email', ignoreIP: true },
   { name: 'verificationEmail', configKey: 'send_verification_code_user', ignoreIP: true },
   { name: 'sendVerificationCode', configKey: 'send_verification_code' },
   { name: 'userVerification', configKey: 'user_verification' },
@@ -184,9 +193,10 @@ describe('Spam Prevention', function () {
     assert.equal(build('userReset').options.key, undefined);
   });
 
-  it('keys member sign-ins and checkouts on a normalized email', function () {
+  it('keys member sign-ins, checkouts and staff sign-ins per email on a normalized email', function () {
     const fields = [
       ['membersAuth', 'email'],
+      ['userLoginEmail', 'username'],
       ['checkoutSessionEmail', 'customerEmail'],
     ] as const;
 

@@ -2,7 +2,7 @@ import { TableImporter } from './table-importer';
 import { faker } from '@faker-js/faker';
 import { slugify } from '@tryghost/string';
 import { blogStartDate } from '../utils/blog-info';
-import { toDatabaseDate } from '../../../lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 import type { Knex } from 'knex';
 
 type Label = {
@@ -39,7 +39,7 @@ class LabelsImporter extends TableImporter<Label> {
     const name = this.generateName();
     return {
       id: this.fastFakeObjectId(),
-      name: name,
+      name,
       slug: `${slugify(name)}`,
       created_at: toDatabaseDate(blogStartDate),
       updated_at: toDatabaseDate(blogStartDate),

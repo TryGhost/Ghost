@@ -37,7 +37,8 @@ that synchronization is separate from this export command.
 
 The [policy tests](../../../../test/unit/server/web/query-parameter-policy.test.ts)
 cover schema validation. The
-[exporter test](../../../../test/unit/scripts/export-query-parameter-policy.test.ts)
+[exporter test](../../../../test/integration/scripts/export-query-parameter-policy.test.ts)
 runs the command, checks the canonical content and compares repeated exports
-byte for byte. Both run in Ghost's unit suite. `pnpm --filter ghost test:types`
+byte for byte. The policy tests run in Ghost's unit suite, and the exporter
+test, which starts a process, runs in its integration suite. `pnpm --filter ghost test:types`
 also checks the exporter without compiling it into the release.

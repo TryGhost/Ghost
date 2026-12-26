@@ -36,6 +36,25 @@ describe('StripeAPI', function () {
   let mockStripe;
   let mockLabsIsSet;
 
+  describe('rate limiting', function () {
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    it('queues a burst beyond the per-second limit instead of rejecting it', async function () {
+      sinon.stub(stripe, 'Stripe').returns({});
+      api.configure({ secretKey: 'sk_test_123' });
+
+      const bucket = api._rateLimitBucket;
+      const burst = Math.ceil(bucket.capacity * 1.2);
+
+      const start = Date.now();
+      await Promise.all(Array.from({ length: burst }, () => bucket.throttle()));
+
+      assert.ok(Date.now() - start >= 150, 'requests beyond the limit should wait for capacity');
+    });
+  });
+
   describe('createCheckoutSession', function () {
     beforeEach(function () {
       mockStripe = {
@@ -233,44 +252,6 @@ describe('StripeAPI', function () {
         mockStripe.checkout.sessions.create.firstCall.firstArg.customer,
         'cust_mock_123456',
       );
-    });
-
-    it('passes attribution data to the subscription metadata if provided', async function () {
-      const mockCustomer = {
-        id: mockCustomerId,
-        email: mockCustomerEmail,
-        name: mockCustomerName,
-      };
-
-      await api.createCheckoutSession('priceId', mockCustomer, {
-        metadata: {
-          attribution_id: '123',
-          attribution_url: '/',
-          attribution_type: 'url',
-          referrer_source: 'source',
-          referrer_medium: 'medium',
-          referrer_url: 'https://ghost.org/',
-          utm_source: 'newsletter',
-          utm_medium: 'email',
-          utm_campaign: 'spring_sale',
-          utm_term: 'ghost_pro',
-          utm_content: 'header_link',
-        },
-      });
-
-      assert.deepEqual(mockStripe.checkout.sessions.create.args[0][0].subscription_data.metadata, {
-        attribution_id: '123',
-        attribution_url: '/',
-        attribution_type: 'url',
-        referrer_source: 'source',
-        referrer_medium: 'medium',
-        referrer_url: 'https://ghost.org/',
-        utm_source: 'newsletter',
-        utm_medium: 'email',
-        utm_campaign: 'spring_sale',
-        utm_term: 'ghost_pro',
-        utm_content: 'header_link',
-      });
     });
   });
 
@@ -606,21 +587,22 @@ describe('StripeAPI', function () {
     });
   });
 
-  describe('cancelSubscriptionTrial', function () {
-    const mockSubscription = {
-      id: 'sub_123',
-      customer: 'cus_123',
-      status: 'active',
-    };
+  describe('changeSubscriptionPrice', function () {
+    /** Stripe's answer to the change, with `fields` set on the subscription. */
+    function answered(fields) {
+      return { id: 'sub_123', customer: 'cus_123', status: 'active', ...fields };
+    }
+
     beforeEach(function () {
       mockStripe = {
         subscriptions: {
-          update: sinon.stub().resolves(mockSubscription),
+          update: sinon.stub(),
         },
       };
       sinon.stub(stripe, 'Stripe').returns(mockStripe);
       api.configure({
         secretKey: '',
+        publicKey: 'pk_test_123',
       });
     });
 
@@ -628,54 +610,130 @@ describe('StripeAPI', function () {
       sinon.restore();
     });
 
-    it('cancels a subscription trial', async function () {
-      const result = await api.cancelSubscriptionTrial(mockSubscription.id);
+    it('makes the change wait on its payment, reactivating the subscription', async function () {
+      mockStripe.subscriptions.update.resolves(answered({ pending_update: null }));
+
+      await api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', { endTrial: false });
+
+      sinon.assert.calledOnceWithExactly(mockStripe.subscriptions.update, 'sub_123', {
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'pending_if_incomplete',
+        items: [{ id: 'si_123', price: 'price_new' }],
+        cancel_at_period_end: false,
+        metadata: { cancellation_reason: null },
+        expand: ['latest_invoice.payment_intent'],
+      });
+    });
+
+    it('ends the trial in the same update, as a later one discards a pending change', async function () {
+      mockStripe.subscriptions.update.resolves(answered({ pending_update: null }));
+
+      await api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', { endTrial: true });
 
       sinon.assert.calledOnce(mockStripe.subscriptions.update);
+      assert.equal(mockStripe.subscriptions.update.args[0][1].trial_end, 'now');
+    });
 
-      assert.equal(mockStripe.subscriptions.update.args[0][0], mockSubscription.id);
-      assert.deepEqual(mockStripe.subscriptions.update.args[0][1], { trial_end: 'now' });
+    it('marks the change for its discount to be removed, held with the change until it is paid', async function () {
+      mockStripe.subscriptions.update.resolves(answered({ pending_update: null }));
 
-      assert.deepEqual(result, mockSubscription);
+      await api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', {
+        endTrial: false,
+        removeDiscount: true,
+      });
+
+      sinon.assert.calledOnce(mockStripe.subscriptions.update);
+      const params = mockStripe.subscriptions.update.args[0][1];
+      assert.deepEqual(params.metadata, {
+        cancellation_reason: null,
+        ghost_remove_discount: 'true',
+      });
+      // Stripe removes a discount sent with the change straight away, even while the change waits.
+      assert.equal('discounts' in params, false);
+    });
+
+    it('reports no payment to complete once the change is made', async function () {
+      mockStripe.subscriptions.update.resolves(
+        answered({
+          pending_update: null,
+          latest_invoice: { payment_intent: { status: 'succeeded', client_secret: 'pi_secret' } },
+        }),
+      );
+
+      const { pendingPayment } = await api.changeSubscriptionPrice(
+        'sub_123',
+        'si_123',
+        'price_new',
+        {
+          endTrial: false,
+        },
+      );
+
+      assert.equal(pendingPayment, null);
+    });
+
+    it('reports the payment a pending change waits on, with the key to confirm it', async function () {
+      mockStripe.subscriptions.update.resolves(
+        answered({
+          pending_update: { expires_at: 1 },
+          latest_invoice: {
+            payment_intent: { status: 'requires_action', client_secret: 'pi_secret' },
+          },
+        }),
+      );
+
+      const { pendingPayment } = await api.changeSubscriptionPrice(
+        'sub_123',
+        'si_123',
+        'price_new',
+        {
+          endTrial: false,
+        },
+      );
+
+      assert.deepEqual(pendingPayment, {
+        status: 'requires_action',
+        clientSecret: 'pi_secret',
+        publicKey: 'pk_test_123',
+      });
+    });
+
+    it('fails when Stripe leaves a change pending without a payment to complete it', async function () {
+      mockStripe.subscriptions.update.resolves(
+        answered({ pending_update: { expires_at: 1 }, latest_invoice: { payment_intent: null } }),
+      );
+
+      await assert.rejects(
+        api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', { endTrial: false }),
+        { message: 'Stripe left a change of plan pending without a payment to complete it' },
+      );
     });
   });
 
-  describe('addCouponToSubscription', function () {
-    const mockSubscription = {
-      id: 'sub_123',
-      customer: 'cus_123',
-      status: 'active',
-      discount: {
-        coupon: {
-          id: 'coupon_abc',
-        },
-      },
-    };
-
+  describe('removePlanChangeDiscount', function () {
     beforeEach(function () {
-      mockStripe = {
-        subscriptions: {
-          update: sinon.stub().resolves(mockSubscription),
-        },
-      };
+      mockStripe = { subscriptions: { update: sinon.stub() } };
       sinon.stub(stripe, 'Stripe').returns(mockStripe);
-      api.configure({
-        secretKey: '',
-      });
+      api.configure({ secretKey: '' });
     });
 
     afterEach(function () {
       sinon.restore();
     });
 
-    it('adds a coupon to a subscription', async function () {
-      const result = await api.addCouponToSubscription('sub_123', 'coupon_abc');
+    it('removes every discount and clears the marker in one update', async function () {
+      mockStripe.subscriptions.update.resolves({
+        id: 'sub_123',
+        customer: 'cus_123',
+        status: 'active',
+      });
 
-      sinon.assert.calledOnce(mockStripe.subscriptions.update);
-      assert.equal(mockStripe.subscriptions.update.args[0][0], 'sub_123');
-      assert.deepEqual(mockStripe.subscriptions.update.args[0][1], { coupon: 'coupon_abc' });
+      await api.removePlanChangeDiscount('sub_123');
 
-      assert.deepEqual(result, mockSubscription);
+      sinon.assert.calledOnceWithExactly(mockStripe.subscriptions.update, 'sub_123', {
+        discounts: '',
+        metadata: { ghost_remove_discount: null },
+      });
     });
   });
 

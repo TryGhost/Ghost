@@ -42,7 +42,7 @@ describe('Live automation label trigger', () => {
   it('unlocks only after turning off, saves a replacement on publish, and locks again', async () => {
     const { spring, fall, automation, browse, save } = serve();
     await render();
-    await expect.element(picker()).toHaveTextContent(spring.name);
+    await expect.element(picker()).toMatchTextContent(spring.name);
     await expect.element(picker()).toBeDisabled();
     await expect
       .element(picker())
@@ -70,7 +70,7 @@ describe('Live automation label trigger', () => {
 
     await picker().click();
     await page.getByRole('option', { name: fall.name, exact: true }).click();
-    await expect.element(picker()).toHaveTextContent(fall.name);
+    await expect.element(picker()).toMatchTextContent(fall.name);
     expect(save.requests).toHaveLength(1);
     await button('Publish').click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
@@ -81,7 +81,7 @@ describe('Live automation label trigger', () => {
     await button('Publish').click();
     await confirm('Publish');
     await expect.element(picker()).toBeDisabled();
-    await expect.element(picker()).toHaveTextContent(fall.name);
+    await expect.element(picker()).toMatchTextContent(fall.name);
     await expect.element(hint()).toBeVisible();
     expect(save.requests).toHaveLength(2);
     expect(save.lastRequest?.body).toMatchObject({
@@ -113,7 +113,7 @@ describe('Live automation label trigger', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
     await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
     await expect.element(picker()).toBeDisabled();
-    await expect.element(picker()).toHaveTextContent(spring.name);
+    await expect.element(picker()).toMatchTextContent(spring.name);
     await expect.element(hint()).toBeVisible();
   });
 });

@@ -19,7 +19,9 @@ function frameWithGift(giftToken?: string) {
 
 describe('Gift link access', function () {
   beforeAll(async function () {
-    await require('../../../../../core/server/services/posts-public').default.init();
+    await require('../../../../../core/server/services/posts-public').default.init({
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
   });
 
   let getPostByTokenStub: sinon.SinonStub;

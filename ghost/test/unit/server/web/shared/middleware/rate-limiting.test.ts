@@ -47,6 +47,24 @@ describe('rate limiting middleware', function () {
     sinon.assert.calledOnce(middleware);
   });
 
+  it('skips userLoginEmail without an email, so keyless requests share no count', function () {
+    const { middleware } = stubLimiter('userLoginEmail');
+    const next = sinon.stub();
+
+    for (const body of [{}, { username: '' }, { username: '   ' }]) {
+      (rateLimiting.userLoginEmail as Middleware)({ body }, {}, next);
+    }
+    sinon.assert.notCalled(middleware);
+    sinon.assert.calledThrice(next);
+
+    (rateLimiting.userLoginEmail as Middleware)(
+      { body: { username: 'owner@example.com' } },
+      {},
+      next,
+    );
+    sinon.assert.calledOnce(middleware);
+  });
+
   it('resets contentApiKey once a request succeeds', function () {
     const { resetRequest } = stubLimiter('contentApiKey');
     const listeners: Record<string, () => void> = {};

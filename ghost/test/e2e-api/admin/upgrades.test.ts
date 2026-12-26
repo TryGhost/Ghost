@@ -6,7 +6,7 @@ import { agentProvider, configUtils, fixtureManager } from '../../utils/e2e-fram
 // Required, not imported, so these are the module instances Ghost uses at runtime.
 const { UpgradeAdapterError } = require('@tryghost/adapter-base-upgrade');
 const jwt = require('jsonwebtoken');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const db = require('../../../core/server/data/db');
 const spamPrevention = require('../../../core/server/web/shared/middleware/api/spam-prevention');
 

@@ -9,7 +9,9 @@ const urlUtils = require('../../../core/shared/url-utils').default;
 const {
   registerHelpers,
 } = require('../../../core/server/services/email-service/helpers/register-helpers');
-const MemberWelcomeEmailRenderer = require('../../../core/server/services/member-welcome-emails/member-welcome-email-renderer');
+const {
+  MemberWelcomeEmailRenderer,
+} = require('../../../core/server/services/member-welcome-emails/member-welcome-email-renderer');
 const { readTemplate } = require('../../utils/member-welcome-email-templates');
 
 describe('Member Welcome Email Renderer Snapshots', function () {

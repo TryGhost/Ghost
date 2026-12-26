@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import { deepFreeze } from '../../shared/deep-freeze';
+import { deepFreeze } from '#support/objects';
 
 /** A Bookshelf model, loaded by id during the transition (plan §3.4). */
 export interface ModelLike {

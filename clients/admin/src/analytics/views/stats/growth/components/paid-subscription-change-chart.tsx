@@ -31,7 +31,6 @@ import {
   resolveEffectiveRangeDays,
   sanitizeChartData,
 } from '@/shared/analytics/chart-helpers';
-import { useShade } from '@tryghost/shade/app';
 
 type PaidMembersChangeChartProps = {
   dateFrom: string;
@@ -186,8 +185,6 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
   range,
   isLoading,
 }) => {
-  // admin7Design charts are flat: solid fills, no gradients.
-  const { admin7Design } = useShade();
   // State for user-selected resolution
   const [selectedResolution, setSelectedResolution] = useState<ResolutionOption>(() =>
     getDefaultResolution(range),
@@ -397,7 +394,7 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
 
   return (
     <Card data-testid="paid-members-change-card">
-      <CardHeader>
+      <CardHeader className="analytics-phone:p-4">
         <div className="flex items-start justify-between gap-1.5">
           <div className="flex flex-col gap-1.5">
             <CardTitle>Paid subscriptions</CardTitle>
@@ -426,40 +423,24 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
           )}
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
         {hasData ? (
           <div>
             <ChartContainer
-              className="aspect-auto h-[200px] w-full md:h-[220px] xl:h-[260px]"
+              className="aspect-auto h-[200px] w-full md:h-[220px] xl:h-[260px] analytics-phone:compact-chart-gutter"
               config={paidChangeChartConfig}
             >
               <Recharts.BarChart data={paidChangeChartData} stackOffset="sign">
                 <defs>
                   <linearGradient id="tealGradient" x1="0" x2="0" y1="0" y2="1">
-                    <stop
-                      offset="0%"
-                      stopColor={'var(--color-new)'}
-                      stopOpacity={admin7Design ? 1 : 0.8}
-                    />
-                    <stop
-                      offset="100%"
-                      stopColor={'var(--color-new)'}
-                      stopOpacity={admin7Design ? 1 : 0.6}
-                    />
+                    <stop offset="0%" stopColor={'var(--color-new)'} stopOpacity={1} />
+                    <stop offset="100%" stopColor={'var(--color-new)'} stopOpacity={1} />
                   </linearGradient>
                 </defs>
                 <defs>
                   <linearGradient id="roseGradient" x1="0" x2="0" y1="0" y2="1">
-                    <stop
-                      offset="0%"
-                      stopColor={'var(--color-cancelled)'}
-                      stopOpacity={admin7Design ? 1 : 0.6}
-                    />
-                    <stop
-                      offset="100%"
-                      stopColor={'var(--color-cancelled)'}
-                      stopOpacity={admin7Design ? 1 : 0.8}
-                    />
+                    <stop offset="0%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
+                    <stop offset="100%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
                   </linearGradient>
                 </defs>
                 <Recharts.CartesianGrid stroke="var(--border)" vertical={false} />

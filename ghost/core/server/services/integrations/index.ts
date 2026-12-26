@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 
 export default defineService('Integrations', () => {
   const models = require('../../models');

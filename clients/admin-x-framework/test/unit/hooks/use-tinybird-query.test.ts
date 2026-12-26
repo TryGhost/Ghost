@@ -237,6 +237,28 @@ describe('useTinybirdQuery', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('retries failed KPI queries on focus after remounting', async () => {
+    fetchMock.mockResolvedValueOnce(errorResponse(408, 'query timed out'));
+    const { result, unmount } = renderQuery({ endpoint: 'api_kpis' });
+    await waitFor(() => expect(result.current.error?.message).toContain('408'));
+    unmount();
+
+    const remounted = renderQuery({ endpoint: 'api_kpis' });
+    expect(remounted.result.current.error?.message).toContain('408');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    try {
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(remounted.result.current.data).toEqual(rows));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  });
+
   it('refetches stale data when the window regains focus', async () => {
     const { result } = renderQuery();
     await waitFor(() => expect(result.current.loading).toBe(false));

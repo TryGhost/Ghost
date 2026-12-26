@@ -6,7 +6,7 @@ import CloseButton from '../common/close-button';
 import GiftCard from '../common/gift-card';
 import GiftDetailsToggle from '../common/gift-details-toggle';
 import InputForm from '../common/input-form';
-import { ValidateInputForm } from '../../utils/form';
+import { validateInputForm } from '../../utils/form';
 import { getSiteDateString } from '../../utils/date-time';
 import {
   getGiftDurationLabel,
@@ -158,7 +158,7 @@ const GiftRedemptionPage = () => {
       return;
     }
 
-    const formErrors = ValidateInputForm({ fields: formFields });
+    const formErrors = validateInputForm({ fields: formFields });
     const hasErrors = Object.values(formErrors).some((errorMessage) => !!errorMessage);
 
     setErrors(formErrors);

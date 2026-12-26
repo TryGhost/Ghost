@@ -107,10 +107,8 @@ export default function NewsletterSelectionPage({ pageData, onBack }) {
     isRunning = true;
   }
   let label = t('Continue');
-  let retry = false;
   if (action === 'signup:failed') {
     label = t('Retry');
-    retry = true;
   }
 
   const disabled = action === 'signup:running' ? true : false;
@@ -132,7 +130,6 @@ export default function NewsletterSelectionPage({ pageData, onBack }) {
           <div style={{ marginBottom: '20px' }}>
             <ActionButton
               isRunning={isRunning}
-              retry={retry}
               disabled={disabled}
               onClick={() => {
                 const newsletters = subscribedNewsletters.map((d) => {

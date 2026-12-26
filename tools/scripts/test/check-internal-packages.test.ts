@@ -148,15 +148,13 @@ test('accepts a compliant nested private package', async () => {
   assert.deepEqual(await checkInternalPackages(rootDirectory), []);
 });
 
-test('applies the golden path to packages under contracts/', async () => {
+test('does not apply the golden path to packages under contracts/', async () => {
   const rootDirectory = await createRepository();
   const manifest = compliantManifest('contracts/example');
   delete manifest.ghostPackage;
   await createCompliantPackage(rootDirectory, 'contracts/example', manifest);
 
-  assert.deepEqual(await checkInternalPackages(rootDirectory), [
-    'contracts/example/package.json: ghostPackage.goldenPath must be one of compliant, migration, exempt',
-  ]);
+  assert.deepEqual(await checkInternalPackages(rootDirectory), []);
 });
 
 test('reports workspace discovery failures through the checker interface', async () => {

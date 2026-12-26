@@ -1,4 +1,5 @@
 import { GiftEmailRenderer, Translate } from './gift-email-renderer';
+import { buildGiftManageUrl } from './gift-manage-link';
 import type { GiftRecipientNoticeData } from './email-templates/gift-buyer-notice';
 import type { GiftCadence } from './gift-schema';
 import { Color } from '@tryghost/color-utils';
@@ -63,6 +64,8 @@ interface PurchaseConfirmationData {
   expiresAt: Date;
   scheduledAt: Date | null;
   recipientEmail?: string | null;
+  /** Lets a scheduled gift's receipt carry the buyer's delivery details link. */
+  giftId?: string | null;
 }
 
 interface ReminderData {
@@ -109,6 +112,7 @@ export class GiftEmailService {
   private readonly blogIcon: BlogIcon;
   private readonly renderer: GiftEmailRenderer;
   private readonly t: Translate;
+  private readonly getManageSecret: () => string | null;
 
   constructor({
     config,
@@ -120,6 +124,7 @@ export class GiftEmailService {
     getReplyToAddress,
     blogIcon,
     t,
+    getManageSecret,
   }: {
     config: Pick<ConfigInstance, 'get'>;
     transactionalMailer: TransactionalMailer;
@@ -130,6 +135,7 @@ export class GiftEmailService {
     getReplyToAddress: () => string;
     blogIcon: BlogIcon;
     t: Translate;
+    getManageSecret: () => string | null;
   }) {
     this.config = config;
     this.transactionalMailer = transactionalMailer;
@@ -140,8 +146,15 @@ export class GiftEmailService {
     this.getReplyToAddress = getReplyToAddress;
     this.blogIcon = blogIcon;
     this.t = t;
+    this.getManageSecret = getManageSecret;
 
     this.renderer = new GiftEmailRenderer({ t });
+  }
+
+  /** The buyer's private delivery details link, if it can be signed. */
+  private manageUrl(giftId: string | null | undefined): string | null {
+    const secret = this.getManageSecret();
+    return giftId && secret ? buildGiftManageUrl(this.urlUtils.getSiteUrl(), giftId, secret) : null;
   }
 
   private get siteDomain(): string {
@@ -188,6 +201,7 @@ export class GiftEmailService {
     expiresAt,
     scheduledAt,
     recipientEmail = null,
+    giftId = null,
   }: PurchaseConfirmationData): Promise<void> {
     const siteDomain = this.siteDomain;
     const siteUrl = this.urlUtils.getSiteUrl();
@@ -202,8 +216,11 @@ export class GiftEmailService {
       siteIconUrl: this.blogIcon.getIconUrl({ absolute: true, fallbackToDefault: false }),
       siteDomain,
       accentColor: this.settingsCache.get('accent_color'),
+      buttonColor: this.accentColor,
       toEmail: buyerEmail,
       gift: {
+        // Only a scheduled gift has a delivery left to change.
+        manageUrl: scheduled ? this.manageUrl(giftId) : null,
         tierName,
         duration,
         isMonthly: cadence === 'month',

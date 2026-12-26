@@ -52,7 +52,7 @@ Authentication and Authorization covers how Ghost works out who made a request a
 
 ### Better Auth
 
-Path: `ghost/core/server/auth/better-auth/CONTEXT.md`
+Path: `ghost/shared/better-auth/CONTEXT.md`
 
 Better Auth covers how staff users sign in, stay signed in and keep a password when a site runs the Better Auth engine, and the parts of that the legacy engine shares.
 

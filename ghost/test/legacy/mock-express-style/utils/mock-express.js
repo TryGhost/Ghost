@@ -35,24 +35,24 @@ module.exports = {
       res.end = function (body) {
         resolve({
           err: res.req.err,
-          body: body,
+          body,
           statusCode: res.statusCode,
           headers: res.getHeaders(),
           template: res._template,
-          req: req,
-          res: res,
+          req,
+          res,
         });
       };
 
       res.send = function (body) {
         resolve({
           err: res.req.err,
-          body: body,
+          body,
           statusCode: res.statusCode,
           headers: res.getHeaders(),
           template: res._template,
-          req: req,
-          res: res,
+          req,
+          res,
         });
       };
 

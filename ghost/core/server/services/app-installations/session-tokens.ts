@@ -46,6 +46,11 @@ function notIssued(refused: AppTokenRefusal) {
   }
 }
 
+/** Whether the installation's sessions ended since one started at `sessionRevision`. */
+function movedOn(installation: Installation, sessionRevision: number | undefined): boolean {
+  return sessionRevision !== undefined && installation.session_revision !== sessionRevision;
+}
+
 /** The installation doesn't exist or has been uninstalled. */
 function notInstalled() {
   return new errors.NotFoundError({
@@ -54,7 +59,10 @@ function notInstalled() {
   });
 }
 
-/** The session can't go on: the installation was suspended, or changed since it started. */
+/**
+ * The session can't go on: the installation was suspended, or a change since it started ended
+ * its sessions.
+ */
 function sessionEnded() {
   return new errors.ConflictError({
     message: 'This app session has ended.',
@@ -101,8 +109,8 @@ export class AppSessionTokens {
 
   /**
    * An app user token for an installation that was active when read, holding the scopes of its
-   * approved manifest. Null when it was suspended meanwhile, or given `atRevision`, moved to
-   * another revision; throws when it was uninstalled.
+   * approved manifest. Null when it was suspended meanwhile, or given `atSessionRevision`, moved
+   * to another session revision; throws when it was uninstalled.
    *
    * Its client follows the installation, so a suspension or uninstall that lands while issuing
    * either refuses the token or deletes it before it's stored. The installation is read again
@@ -115,15 +123,15 @@ export class AppSessionTokens {
   issue(
     installation: Installation,
     staff: StaffSession,
-    { atRevision }: { atRevision?: number } = {},
+    { atSessionRevision }: { atSessionRevision?: number } = {},
   ): Promise<AppSessionToken | null> {
-    return this.issueOnce(installation, staff, atRevision, { retry: true });
+    return this.issueOnce(installation, staff, atSessionRevision, { retry: true });
   }
 
   private async issueOnce(
     installation: Installation,
     staff: StaffSession,
-    atRevision: number | undefined,
+    atSessionRevision: number | undefined,
     { retry }: { retry: boolean },
   ): Promise<AppSessionToken | null> {
     // The provider checks no scopes, so they come from the approved manifest
@@ -136,18 +144,18 @@ export class AppSessionTokens {
     if ('refused' in issued) {
       if (issued.refused === 'client_unavailable') {
         const current = await this.stillActive(installation);
-        if (!current || (atRevision !== undefined && current.revision !== atRevision)) {
+        if (!current || movedOn(current, atSessionRevision)) {
           return null;
         }
         if (retry) {
           await this.reconcileClient(current.id, current);
-          return this.issueOnce(installation, staff, atRevision, { retry: false });
+          return this.issueOnce(installation, staff, atSessionRevision, { retry: false });
         }
       }
       throw notIssued(issued.refused);
     }
     const current = await this.stillActive(installation);
-    if (!current || (atRevision !== undefined && current.revision !== atRevision)) {
+    if (!current || movedOn(current, atSessionRevision)) {
       return null;
     }
     return { access_token: issued.accessToken, expires_in: issued.expiresIn };
@@ -171,20 +179,24 @@ export class AppSessionTokens {
   }
 
   /**
-   * A fresh app user token for a session started at `revision`, without fetching the manifest.
-   * Nothing about the session is stored. The same checks as starting a session, and the
-   * session must still be current.
+   * A fresh app user token for a session started at `sessionRevision`, without fetching the
+   * manifest. Nothing about the session is stored. The same checks as starting a session, and
+   * the session must still be current.
    */
-  async renew(id: string, revision: number, principal: Principal | null): Promise<AppSessionToken> {
+  async renew(
+    id: string,
+    sessionRevision: number,
+    principal: Principal | null,
+  ): Promise<AppSessionToken> {
     const staff = this.staffSessionFor(principal);
     const installation = await this.findInstallation(id);
     if (!installation) {
       throw notInstalled();
     }
-    if (installation.status !== 'active' || installation.revision !== revision) {
+    if (installation.status !== 'active' || movedOn(installation, sessionRevision)) {
       throw sessionEnded();
     }
-    const token = await this.issue(installation, staff, { atRevision: revision });
+    const token = await this.issue(installation, staff, { atSessionRevision: sessionRevision });
     if (!token) {
       throw sessionEnded();
     }
@@ -218,6 +230,8 @@ export class AppSessionTokens {
         id,
         active: installation?.status === 'active',
         scopes: installation?.manifest.scopes ?? [],
+        // An uninstalled installation has no sessions, and its client is disabled anyway
+        sessionRevision: installation?.session_revision ?? 0,
       });
     } catch (err) {
       this.logging.error(err);

@@ -6,6 +6,7 @@ import {
 } from '@/hooks/user-preferences';
 import { useMutation, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { FLOATING_SIDEBAR_DURATION } from '@tryghost/shade/components';
 
 export type SidebarMode = NonNullable<NavigationPreferences['menu']['mode']>;
@@ -51,6 +52,29 @@ export const useNavigationExpanded = (
   };
 
   return [expanded ?? true, setExpanded];
+};
+
+const SHOW_ALL_PREFERENCES = {
+  posts: 'showAllPostViews',
+  members: 'showAllMemberViews',
+} as const;
+
+export type SavedViewSection = keyof typeof SHOW_ALL_PREFERENCES;
+
+export const useShowAllViews = (section: SavedViewSection): [boolean, (value: boolean) => void] => {
+  const preference = SHOW_ALL_PREFERENCES[section];
+  const { data: navigationPreferences } = useNavigationPreferences();
+  const { mutateAsync: editNavigationPreferences } = useEditNavigationPreferences();
+  const [chosen, setChosen] = useState<boolean | null>(null);
+
+  const setShowAll = (value: boolean) => {
+    setChosen(value);
+    editNavigationPreferences({ [preference]: value }).catch(() => {
+      toast.error("Couldn't save your sidebar");
+    });
+  };
+
+  return [chosen ?? navigationPreferences?.[preference] ?? false, setShowAll];
 };
 
 export const useNavigationMenuVisibility = (): [boolean, (value: boolean) => Promise<void>] => {

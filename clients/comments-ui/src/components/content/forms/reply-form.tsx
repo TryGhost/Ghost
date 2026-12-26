@@ -28,7 +28,7 @@ const ReplyForm: React.FC<Props> = ({ openForm, parent }) => {
     async ({ html }) => {
       // Send comment to server
       await dispatchAction('addReply', {
-        parent: parent,
+        parent,
         reply: {
           post_id: postId,
           in_reply_to_id: openForm.in_reply_to_id,

@@ -35,7 +35,7 @@ test.describe('DOM validation for rendered AP content', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(testPost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(testPost.id)}?format=reader`,
           response: {
             ...testPost,
             post: {
@@ -118,7 +118,7 @@ test.describe('DOM validation for rendered AP content', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(testPost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(testPost.id)}?format=reader`,
           response: {
             ...testPost,
             post: {
@@ -198,7 +198,7 @@ test.describe('DOM validation for rendered AP content', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(testPost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(testPost.id)}?format=reader`,
           response: {
             ...testPost,
             post: {

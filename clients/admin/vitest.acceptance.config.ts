@@ -12,6 +12,7 @@ import tailwindcss from '@tailwindcss/vite';
 // From source: the package isn't built yet when this config loads.
 import { OVERLAY_FRAME_NAME } from '../../contracts/app-contracts/src/bridge/rules';
 
+import { ShardSequencer } from './test-utils/acceptance/shard-sequencer';
 import { sharedDefine, sharedResolve } from './vite.shared';
 
 /**
@@ -343,6 +344,8 @@ export default defineConfig({
     outputFile: { json: './test-results/acceptance.json' },
     include: ['src/**/*.acceptance.test.tsx', 'src/**/*.component.test.tsx'],
     maxWorkers: getWorkerCount(),
+    // CI's shards split by recorded duration: see test-utils/acceptance/README.md.
+    sequence: { sequencer: ShardSequencer },
     setupFiles: ['./test-utils/acceptance/react-production.ts', './test-utils/acceptance/setup.ts'],
     // Most journeys finish well under a second, but a few that wait out a
     // product-side hold reach ~6s; this leaves those headroom on slower CI.
@@ -355,6 +358,8 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
+      // Preserve the suite's partial text locators across the Vitest 5 default change.
+      locators: { exact: false },
       provider: playwright({ launchOptions: { args: CHROMIUM_ARGS } }),
       commands: {
         bundleAppSdk,
@@ -385,7 +390,7 @@ export default defineConfig({
           }),
         },
       ],
-      // Failure screenshots land in __screenshots__/ (gitignored).
+      // Failure screenshots land in .vitest/attachments/failure-screenshots/ (gitignored).
       screenshotFailures: true,
       // Match the e2e suite's desktop viewport — the admin chrome
       // collapses into mobile menus at the vitest default (414px).

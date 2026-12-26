@@ -86,11 +86,15 @@ export const commentsScreen = {
   analyticsSheet: () => page.getByRole('dialog', { name: analyticsSheetLabel }),
   analyticsDateRange: () => page.getByRole('combobox', { name: dateRangeSelect }),
   analyticsDateRangeOption: (name: string) => page.getByRole('option', { name }),
-  customDateRangeDialog: () => page.getByRole('dialog', { name: 'Custom date range' }),
-  customDateRangeStart: () => commentsScreen.customDateRangeDialog().getByLabelText('Start date'),
-  customDateRangeEnd: () => commentsScreen.customDateRangeDialog().getByLabelText('End date'),
+  customDateRangeButton: () => page.getByRole('button', { name: /^Date range,/ }),
+  clearCustomDateRangeButton: () => page.getByRole('button', { name: 'Clear custom date range' }),
+  customDateRangePopover: () => page.getByRole('dialog', { name: 'Custom date range' }),
+  customDateRangeStart: () => commentsScreen.customDateRangePopover().getByLabelText('Start date'),
+  customDateRangeEnd: () => commentsScreen.customDateRangePopover().getByLabelText('End date'),
   applyCustomDateRangeButton: () =>
-    commentsScreen.customDateRangeDialog().getByRole('button', { name: 'Apply', exact: true }),
+    commentsScreen.customDateRangePopover().getByRole('button', { name: 'Apply', exact: true }),
+  cancelCustomDateRangeButton: () =>
+    commentsScreen.customDateRangePopover().getByRole('button', { name: 'Cancel', exact: true }),
   analyticsKpiValue: (metric: 'comments' | 'commenters' | 'reported') =>
     page.getByTestId(`${commentsAnalyticsKpiPrefix}${metric}`),
   analyticsKpiTrend: (metric: 'comments' | 'commenters' | 'reported') =>

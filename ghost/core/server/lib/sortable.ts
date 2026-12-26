@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { type SortableDefinition, sortableDeclarationProblems } from '../data/schema/lib/sortable';
 import schema from '../data/schema/schema';
 import type { TableDefinition } from '../data/schema/types';
-import { DbCount } from './db-types/count';
+import { DbCount } from '#support/database';
 import { ensureTransaction } from './ensure-transaction';
 
 /**

@@ -4,13 +4,14 @@ import {
   type InferMethodFrame,
   resourceBody,
 } from '@tryghost/api-framework';
-import { z } from 'zod';
 import { actingContext } from '../../lib/actor';
 import segments from '../../services/segments';
 import {
   NewSegmentBody,
+  SegmentBrowseOptions,
   SegmentEditBody,
   SegmentOrderBody,
+  SegmentReadOptions,
   SegmentRoute,
 } from '../../services/segments/serializers';
 
@@ -19,20 +20,20 @@ const noCacheInvalidation = { cacheInvalidate: false };
 
 const browse = defineMethod({
   headers: noCacheInvalidation,
-  // Browse takes no options; the empty schema lets it parse its request like the others.
-  schema: { options: z.object({}) },
+  schema: { options: SegmentBrowseOptions },
   permissions: true,
-  query() {
-    return segments.service.browse();
+  query(frame) {
+    return segments.service.browse({ include: frame.validated.options.include });
   },
 });
 
 const read = defineMethod({
   headers: noCacheInvalidation,
-  schema: { options: SegmentRoute },
+  schema: { options: SegmentReadOptions },
   permissions: true,
   query(frame) {
-    return segments.service.read(frame.validated.options.id);
+    const { id, include } = frame.validated.options;
+    return segments.service.read(id, { include });
   },
 });
 

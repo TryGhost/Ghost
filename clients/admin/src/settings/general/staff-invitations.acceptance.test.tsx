@@ -68,7 +68,7 @@ describe('Staff invitations', () => {
       await modal.getByRole('radio', { name: /^Author\b/ }).click();
       await modal.getByRole('button', { name: 'Send invitation' }).click();
 
-      await expect.element(settingsScreen.successToast()).toHaveTextContent('Invitation sent');
+      await expect.element(settingsScreen.successToast()).toMatchTextContent('Invitation sent');
       await expect(modal).toHaveCount(0);
       expect(addApi.lastRequest?.body).toMatchObject({
         invites: [{ email: created.email, role_id: role('Author').id }],
@@ -91,7 +91,7 @@ describe('Staff invitations', () => {
     await expect.element(modal.getByRole('button', { name: 'Sending...' })).toBeDisabled();
 
     pendingAdd.resolve({ invites: [created] });
-    await expect.element(settingsScreen.successToast()).toHaveTextContent('Invitation sent');
+    await expect.element(settingsScreen.successToast()).toMatchTextContent('Invitation sent');
     await expect.element(modal).not.toBeInTheDocument();
   });
 
@@ -136,7 +136,7 @@ describe('Staff invitations', () => {
     await modal.getByRole('radio', { name: /^Author\b/ }).click();
     await modal.getByRole('button', { name: 'Retry' }).click();
 
-    await expect.element(settingsScreen.successToast()).toHaveTextContent('Invitation sent');
+    await expect.element(settingsScreen.successToast()).toMatchTextContent('Invitation sent');
     expect(addApi.lastRequest?.body).toEqual({
       invites: [
         {
@@ -201,7 +201,7 @@ describe('Staff invitations', () => {
     await item.hover();
     await item.getByRole('button', { name: 'Resend' }).click();
 
-    await expect.element(settingsScreen.successToast()).toHaveTextContent('Invitation resent');
+    await expect.element(settingsScreen.successToast()).toMatchTextContent('Invitation resent');
     expect(deleteApi.requests).toHaveLength(1);
     expect(addApi.lastRequest?.body).toMatchObject({
       invites: [{ email: existing.email, role_id: existing.role_id }],
@@ -236,7 +236,7 @@ describe('Staff invitations', () => {
     const item = settingsScreen.users().getByTestId('user-invite');
     await item.hover();
     await item.getByRole('button', { name: 'Resend' }).click();
-    await expect.element(settingsScreen.successToast()).toHaveTextContent('Invitation resent');
+    await expect.element(settingsScreen.successToast()).toMatchTextContent('Invitation resent');
     expect(deleteApi.requests).toHaveLength(0);
     expect(addApi.requests).toHaveLength(1);
     await expect.poll(() => settingsScreen.users().getByTestId('user-invite').all().length).toBe(1);
@@ -290,7 +290,7 @@ describe('Staff invitations', () => {
       await item.hover();
       await item.getByRole('button', { name: 'Resend' }).click();
       const toast = settingsScreen.errorToast();
-      await expect.element(toast).toHaveTextContent(message);
+      await expect.element(toast).toMatchTextContent(message);
       expect(deleteApi.requests).toHaveLength(0);
       await expect.element(item.getByText(existing.email)).toBeVisible();
       await toast.getByRole('button', { name: 'Upgrade', exact: true }).click();
@@ -339,7 +339,9 @@ describe('Staff invitations', () => {
     await item.hover();
     await item.getByRole('button', { name: 'Resend' }).click();
 
-    await expect.element(settingsScreen.errorToast()).toHaveTextContent('Try again in 60 seconds.');
+    await expect
+      .element(settingsScreen.errorToast())
+      .toMatchTextContent('Try again in 60 seconds.');
     await expect.element(item.getByText(existing.email)).toBeVisible();
     expect(deleteApi.requests).toHaveLength(0);
   });
@@ -354,7 +356,7 @@ describe('Staff invitations', () => {
     await item.hover();
     await item.getByRole('button', { name: 'Revoke' }).click();
 
-    await expect.element(settingsScreen.successToast()).toHaveTextContent('Invitation revoked');
+    await expect.element(settingsScreen.successToast()).toMatchTextContent('Invitation revoked');
     await expect(settingsScreen.users().getByTestId('user-invite')).toHaveCount(0);
     expect(deleteApi.requests).toHaveLength(1);
   });
@@ -378,7 +380,7 @@ describe('Staff invitations', () => {
       await expect(section.getByText('invitee100@test.com', { exact: true })).toHaveCount(0);
       await expect
         .element(section.getByRole('tab', { name: 'Invited' }))
-        .toHaveTextContent('Invited101');
+        .toMatchTextContent('Invited101');
       await section.getByRole('button', { name: 'Load more (showing 100/101 invites)' }).click();
 
       await expect.element(section.getByText('invitee100@test.com', { exact: true })).toBeVisible();
@@ -398,7 +400,7 @@ describe('Staff invitations', () => {
 
     const modal = await openInviteModal();
     await modal.getByRole('radio', { name: /^Author\b/ }).click();
-    await expect.element(modal).toHaveTextContent('Your plan does not support more staff');
+    await expect.element(modal).toMatchTextContent('Your plan does not support more staff');
 
     await modal.getByRole('radio', { name: /^Contributor\b/ }).click();
     await expect(modal.getByText('Your plan does not support more staff')).toHaveCount(0);
@@ -426,7 +428,7 @@ describe('Staff invitations', () => {
 
     const modal = await openInviteModal();
     await modal.getByRole('radio', { name: /^Author\b/ }).click();
-    await expect.element(modal).toHaveTextContent('Your plan does not support more staff');
+    await expect.element(modal).toMatchTextContent('Your plan does not support more staff');
 
     await modal.getByRole('radio', { name: /^Contributor\b/ }).click();
     await expect(modal.getByText('Your plan does not support more staff')).toHaveCount(0);
@@ -455,7 +457,7 @@ describe('Staff invitations', () => {
       boot: { ...boot, browseConfig: { response: config } },
     });
     const modal = await openInviteModal();
-    await expect.element(modal).toHaveTextContent('Your plan supports up to 10 staff');
+    await expect.element(modal).toMatchTextContent('Your plan supports up to 10 staff');
     await modal.getByRole('link', { name: 'Upgrade to invite more people' }).click();
     await expect.poll(() => window.location.hash).toBe('#/pro');
   });
@@ -503,9 +505,9 @@ describe('Staff invitations', () => {
       const modal = await openInviteModal();
       await modal.getByLabelText('Email address').fill('new@example.com');
       await modal.getByRole('button', { name: 'Send invitation' }).click();
-      await expect.element(modal).toHaveTextContent(message);
+      await expect.element(modal).toMatchTextContent(message);
       await modal.getByRole('radio', { name: 'Editor', exact: true }).click();
-      await expect.element(modal).toHaveTextContent(message);
+      await expect.element(modal).toMatchTextContent(message);
       await expect.element(modal.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
       await modal.getByRole('link', { name: 'Upgrade to invite more people' }).click();
       await expect.poll(() => window.location.hash).toBe('#/pro/custom-upgrade');

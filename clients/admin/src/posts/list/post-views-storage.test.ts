@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPostViewDelete, applyPostViewSave } from './post-views-storage';
+import { applyPostViewDelete, applyPostViewOrder, applyPostViewSave } from './post-views-storage';
 import type { SharedView } from '@/members/api';
 
 /**
@@ -130,5 +130,70 @@ describe('applyPostViewDelete', () => {
     expect(() => applyPostViewDelete('nonsense', postsView('News', { tag: 'news' }))).toThrow(
       /could not be read/i,
     );
+  });
+});
+
+describe('applyPostViewOrder', () => {
+  const names = (json: string) => (parse(json) as { name: string }[]).map(({ name }) => name);
+
+  it('moves posts views among their own places, leaving every other entry where it is', () => {
+    const existing = [
+      postsView('News', { tag: 'news' }),
+      { name: 'VIPs', route: 'members', filter: { filter: 'label:vip' }, future: true },
+      postsView('Reviews', { tag: 'reviews' }),
+      { route: 'posts' },
+      postsView('Guides', { tag: 'guides' }),
+    ];
+
+    const result = applyPostViewOrder(JSON.stringify(existing), ['Guides', 'News', 'Reviews']);
+
+    expect(parse(result)).toEqual([
+      existing[4],
+      existing[1],
+      existing[0],
+      existing[3],
+      existing[2],
+    ]);
+  });
+
+  it('keeps a view added elsewhere, and ignores one deleted elsewhere', () => {
+    const stored = JSON.stringify([
+      postsView('News', { tag: 'news' }),
+      postsView('Added', { tag: 'added' }),
+      postsView('Guides', { tag: 'guides' }),
+    ]);
+
+    expect(names(applyPostViewOrder(stored, ['Guides', 'Deleted', 'News']))).toEqual([
+      'Guides',
+      'Added',
+      'News',
+    ]);
+  });
+
+  it('keeps an entry that is nothing at all', () => {
+    const news = postsView('News', { tag: 'news' });
+    const guides = postsView('Guides', { tag: 'guides' });
+
+    const result = applyPostViewOrder(JSON.stringify([null, news, guides]), ['Guides', 'News']);
+
+    expect(parse(result)).toEqual([null, guides, news]);
+  });
+
+  it('keeps every entry when two have the same name', () => {
+    const first = postsView('News', { tag: 'news' });
+    const second = postsView('News', { tag: 'other-news' });
+    const guides = postsView('Guides', { tag: 'guides' });
+
+    const result = applyPostViewOrder(JSON.stringify([first, second, guides]), [
+      'Guides',
+      'News',
+      'News',
+    ]);
+
+    expect(parse(result)).toEqual([guides, second, first]);
+  });
+
+  it('refuses to write when the stored value is unreadable', () => {
+    expect(() => applyPostViewOrder('nope', ['News'])).toThrow();
   });
 });

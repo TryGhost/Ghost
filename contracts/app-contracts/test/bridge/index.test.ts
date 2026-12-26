@@ -6,13 +6,13 @@ import type { AppExports, HostExports } from '../../src/bridge/index.ts';
 describe('the bridge entry point', () => {
   it('exposes the contract and nothing else', () => {
     expect(Object.keys(bridge).sort()).toEqual([
-      'ADMIN_API_ALLOWLIST',
       'APP_ERROR_CODES',
       'APP_PATH_MAX_LENGTH',
       'ARGUMENT_MESSAGES',
       'AppPathSchema',
       'BRIDGE_ERROR_CODES',
       'CONNECT_MESSAGE_TYPE',
+      'DEFAULT_INCLUDES',
       'FETCH_BODY_MAX_BYTES',
       'FETCH_METHODS',
       'FETCH_PATH_MAX_LENGTH',
@@ -25,6 +25,7 @@ describe('the bridge entry point', () => {
       'OVERLAY_FRAME_NAME',
       'OVERLAY_TINTS',
       'OverlayOptionsSchema',
+      'POST_FIELD_SCOPES',
       'PathMoveSchema',
       'PlaceSchema',
       'START_TIMEOUT_MS',

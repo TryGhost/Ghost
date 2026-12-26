@@ -8,6 +8,11 @@ export const appsScreen = {
   rows: () => page.getByTestId(sel.appsListRow),
   row: (name: string) => page.getByTestId(sel.appsListRow).filter({ hasText: name }),
   emptyState: () => page.getByText(sel.emptyStateText),
+  browsePage: () => page.getByTestId(sel.appsBrowsePage),
+  browseEmptyState: () => page.getByText(sel.browseEmptyStateText),
+  browseAppsLink: () => page.getByRole('link', { name: sel.browseAppsLink, exact: true }),
+  browseBreadcrumb: () =>
+    page.getByTestId(sel.appsBrowsePage).getByRole('link', { name: sel.appsBreadcrumbLink }),
 
   installDialog: () => page.getByTestId(sel.appInstallDialog),
   notAllowedDialog: () => page.getByTestId(sel.appInstallNotAllowedDialog),
@@ -32,6 +37,8 @@ export const appsScreen = {
     page.getByTestId('admin-sidebar').getByRole('link', { name: 'Apps', exact: true }),
   sidebarApps: () => page.getByTestId(sel.navApps),
   sidebarAppItems: () => page.getByTestId(sel.navApps).getByTestId(sel.navApp),
+  sidebarBrowse: () =>
+    page.getByTestId(sel.navApps).getByRole('link', { name: sel.sidebarBrowseLink, exact: true }),
   sidebarApp: (name: string) =>
     page.getByTestId(sel.navApps).getByRole('link', { name, exact: true }),
   sidebarNeedsApproval: () => page.getByTestId(sel.navApps).getByTestId(sel.navAppNeedsApproval),
@@ -67,11 +74,12 @@ export const appsScreen = {
   approveChangesButton: () => button(sel.approveChangesButton),
   tryAgainButton: () => button(sel.tryAgainButton),
   okButton: () => button(sel.okButton),
-  doneButton: () => button(sel.doneButton),
   cancelButton: () => button(sel.cancelButton),
   uninstallButton: () => button(sel.uninstallButton),
   reviewChangesLink: () => page.getByRole('link', { name: sel.reviewChangesLink, exact: true }),
   // The same words as the link, as a button where there is nothing to link to yet.
   reviewChangesButton: () => button(sel.reviewChangesLink),
   openLink: () => page.getByRole('link', { name: sel.openLink, exact: true }),
+  // The same words as the link, as a button in a dialog.
+  openButton: () => button(sel.openLink),
 };

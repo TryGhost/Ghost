@@ -8,13 +8,15 @@ import BaseModel from '../../../core/server/models/base';
 // @ts-expect-error Models do not have type definitions.
 import models from '../../../core/server/models';
 import { knex } from '../../../core/server/data/db';
+import type { Condition } from '../../../core/server/lib/filters';
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 type PageOptions = {
   limit: number;
   page: number;
   autoOrder?: string;
   order?: string;
-  filter?: string;
+  filter?: Condition;
 };
 
 type MemberPage = {
@@ -112,7 +114,7 @@ describe('Member Model: deep offset pagination', function () {
       limit: PAGE_SIZE,
       page: DEEP_PAGE,
       autoOrder: BROWSE_ORDER,
-      filter: 'status:free',
+      filter: parseCondition('status:free'),
     });
 
     const freeEmails = seededEmails.filter((_email, idx) => idx % 10 !== 0);

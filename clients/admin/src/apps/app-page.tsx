@@ -24,6 +24,7 @@ import {
   type ActiveAppSession,
   type AppInstallation,
   type AppSession,
+  type ApprovalPreview,
   isActiveAppSession,
   useBrowseAppInstallations,
   useReadAppInstallation,
@@ -45,7 +46,7 @@ import { AppCanvas } from './components/app-canvas';
 import { WithAppFooter } from './components/app-footer';
 import { AppOverlay } from './components/app-overlay';
 import { AppsGate } from './components/apps-gate';
-import { InstallDialog, type InstallDone } from './components/install-dialog/install-dialog';
+import { ApproveChangesDialog } from './components/review/approve-changes-dialog';
 import { createAppFrameSession } from './lib/app-frame-session';
 import { createAppTokenHolder } from './lib/app-token';
 import {
@@ -71,7 +72,6 @@ import {
 } from './lib/app-failure';
 import { isInstallationNotFound } from './lib/not-found';
 import { reportAppsError } from './lib/report-error';
-import { appRoute } from './lib/routes';
 import { appPageUrl, servedFrom } from './lib/served-from';
 
 const Centered: React.FC<{ children: React.ReactNode; testId?: string }> = ({
@@ -113,7 +113,7 @@ const NotResponding: React.FC<{
             <Button onClick={onRetry}>Try again</Button>
           </>
         }
-        description="Ghost couldn’t reach the app. It might be down, or having a temporary problem. Your site isn’t affected."
+        description="Ghost couldn’t reach the app. It might be down, or having a temporary problem."
         title={`${installation.manifest.name} isn’t responding`}
       >
         <LucideIcon.CloudOff />
@@ -135,6 +135,8 @@ const NotResponding: React.FC<{
  *
  * Nor is there a Contact support link then. The developer's link often lives on the app's own
  * origin, which is the one Ghost couldn't confirm, so the screen offers Back to Apps.
+ *
+ * An app that needs a later Ghost gets neither, nor Try again, since only a Ghost update helps.
  */
 const Unavailable: React.FC<{
   installationId: string;
@@ -144,11 +146,13 @@ const Unavailable: React.FC<{
   const { data, isLoading } = useBrowseAppInstallations({ defaultErrorHandler: false });
   const installation = data?.app_installations.find(({ id }) => id === installationId);
   const name = installation?.manifest.name ?? 'This app';
-  const offersSupport = !failure.unconfirmed;
+  const offersSupport = !failure.unconfirmed && !failure.needsNewerGhost;
   const at = installation ? ` at ${servedFrom(installation.manifest)}` : '';
-  const explanation = failure.unconfirmed
-    ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it. Your site isn’t affected.`
-    : `Ghost couldn’t load the app${at}. It might be down or misconfigured. Your site isn’t affected.`;
+  const explanation = failure.needsNewerGhost
+    ? `${failure.needsNewerGhost} It can’t open until Ghost is updated.`
+    : failure.unconfirmed
+      ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it.`
+      : `Ghost couldn’t load the app${at}. It might be down or misconfigured.`;
   return (
     <Centered testId="app-unavailable">
       <EmptyIndicator
@@ -166,7 +170,7 @@ const Unavailable: React.FC<{
                 <Link to="/apps">Back to Apps</Link>
               </Button>
             )}
-            <Button onClick={onRetry}>Try again</Button>
+            {!failure.needsNewerGhost && <Button onClick={onRetry}>Try again</Button>}
           </>
         }
         description={
@@ -180,7 +184,9 @@ const Unavailable: React.FC<{
         title={
           failure.unconfirmed
             ? `Ghost couldn’t confirm this is ${installation?.manifest.name ?? 'the app you installed'}`
-            : `${name} isn’t available right now`
+            : failure.needsNewerGhost
+              ? `${name} needs a newer version of Ghost`
+              : `${name} isn’t available right now`
         }
       >
         <LucideIcon.TriangleAlert />
@@ -209,18 +215,23 @@ type ReceivedSession<Session extends AppSession = AppSession> = Session & { rece
 const SESSION_END_SEARCH_PARAMS: Record<string, string> = {};
 
 /**
- * Ends the session when a fresh read of the installation shows a higher revision than the one the
- * session started with. The app would then be running an unapproved manifest, or nothing at all.
- * Only a read made during this session counts, and only a higher revision ends it. Revisions only
- * increase, so a read sent before the session started that arrives after it shows a lower revision.
+ * Ends the session when a fresh read of the installation shows a higher session revision than the
+ * one the session started with. The app would then be running an unapproved manifest, at an old
+ * URL, or nothing at all. Only a read made during this session counts, and only a higher session
+ * revision ends it. It only increases, so a read sent before the session started that arrives after
+ * it shows a lower one.
+ *
+ * Returns the installation as last read during the session, so a change that leaves the session
+ * running, such as an approved new name or a new icon, shows around the app. A read older than the
+ * session's installation, by its revision, doesn't.
  *
  * This only sees changes this tab reads. Ghost catches the rest: the app's calls are refused once
- * the installation isn't active, and renewing the token ends the session once its revision
- * changed.
+ * the installation isn't active or its tokens are deleted, and renewing the token ends the session
+ * once its session revision changed.
  */
-function useSessionEnd(session: AppSession, onEnded: () => void) {
+function useSessionEnd(session: AppSession, onEnded: () => void): AppInstallation {
   const [since] = useState(() => Date.now());
-  const started = session.installation.revision;
+  const started = session.installation.session_revision;
   const { data, dataUpdatedAt, isFetching } = useReadAppInstallation(session.installation.id, {
     defaultErrorHandler: false,
     // Without the history the details page shows; this one has no use for it.
@@ -235,12 +246,14 @@ function useSessionEnd(session: AppSession, onEnded: () => void) {
     // change made in another window side by side isn't seen until the page next opens.
     refetchOnWindowFocus: 'always',
   });
-  const revision = data?.app_installations[0]?.revision;
+  const read = dataUpdatedAt >= since ? data?.app_installations[0] : undefined;
+  const sessionRevision = read?.session_revision;
   useEffect(() => {
-    if (!isFetching && dataUpdatedAt >= since && revision !== undefined && revision > started) {
+    if (!isFetching && sessionRevision !== undefined && sessionRevision > started) {
       onEnded();
     }
-  }, [dataUpdatedAt, isFetching, onEnded, revision, started, since]);
+  }, [isFetching, onEnded, sessionRevision, started]);
+  return read && read.revision >= session.installation.revision ? read : session.installation;
 }
 
 const NO_INSETS: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -261,7 +274,8 @@ const AppFrame: React.FC<{
   onEnded: () => void;
 }> = ({ session, site, user, timezone, accentColor, onEnded }) => {
   const { installation } = session;
-  useSessionEnd(session, onEnded);
+  // What the page shows around the app. The frame stays pinned to the session's installation.
+  const shown = useSessionEnd(session, onEnded);
   // Owned by this session, like the frame's session below, and renewed in place, so a new token
   // never reloads the frame.
   const [tokenHolder] = useState(() =>
@@ -296,7 +310,8 @@ const AppFrame: React.FC<{
     site: { url: site.url, title: site.title, timezone, locale: site.locale },
     user: { id: user.id, role: user.roles[0]?.name ?? '' },
     theme,
-    session: { revision: installation.revision },
+    session: { revision: installation.session_revision },
+    scopes: [...manifest.scopes],
     path,
     layout,
   };
@@ -329,8 +344,7 @@ const AppFrame: React.FC<{
     createAppFrameSession({
       surfaceOrigin,
       context: () => contextRef.current,
-      // The session is pinned to this installation's revision, so its approved scopes hold for
-      // as long as the session does.
+      // The scopes approved when the session started, which a change to them ends.
       fetchAdminApi: createAdminApiFetch({
         apiRoot: new URL(apiUrl('/')),
         approvedScopes: approvedScopes(manifest.scopes),
@@ -366,7 +380,7 @@ const AppFrame: React.FC<{
     setFrameSource({ attempt, src: appFrameUrl(url, path) });
   }
 
-  useAppTitle(manifest.name, title);
+  useAppTitle(shown.manifest.name, title);
   useAppTokenRenewal(tokenHolder, { installation, running: status !== 'failed', onEnded });
 
   // Runs for every location, keyed by `location.key`. React Router commits in a transition, so a
@@ -379,17 +393,13 @@ const AppFrame: React.FC<{
 
   if (status === 'failed') {
     return (
-      <NotResponding
-        installation={installation}
-        startedAt={startedAt}
-        onRetry={frameSession.restart}
-      />
+      <NotResponding installation={shown} startedAt={startedAt} onRetry={frameSession.restart} />
     );
   }
 
   return (
     <AppCanvas
-      app={installation}
+      app={shown}
       placeholder={
         status === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center">
@@ -412,7 +422,7 @@ const AppFrame: React.FC<{
         referrerPolicy="strict-origin-when-cross-origin"
         sandbox={APP_FRAME_SANDBOX}
         src={frameSource.src}
-        title={manifest.name}
+        title={shown.manifest.name}
       />
       {/* Once the page has started, so it doesn't slow the page's own load. */}
       {status === 'ready' && (
@@ -424,7 +434,7 @@ const AppFrame: React.FC<{
           // The page's current address, so dialogs get that page's stylesheets.
           src={appFrameUrl(url, path)}
           tint={overlay}
-          title={manifest.name}
+          title={shown.manifest.name}
           onDismiss={frameSession.overlayDismissed}
           onLeft={frameSession.overlayLeft}
         />
@@ -538,42 +548,35 @@ const ActiveApp: React.FC<{
 };
 
 /**
- * A suspended app doesn't load. The review of its changes opens over the page straight away. The
- * page behind it explains why, and has a button to reopen the review once it's closed.
- *
- * Approving starts a new session. So does a review that finds the changes already approved, for
- * example from another tab. If the review finds the app was uninstalled in the meantime, it offers
- * a fresh install, which creates a new installation. If it finds the app was reinstalled in the
- * meantime, it has found a different installation. Either way, the page opens that installation
- * instead.
+ * A suspended app doesn't load. The review from its session opens over the page straight away, and
+ * the page behind it explains why, with a button to review the changes once it's closed. The
+ * button, approving, and an outdated review each start a new session, which decides what the page
+ * shows next. A review that replaces an outdated one says the app changed.
  */
-const NeedsApproval: React.FC<{ installation: AppInstallation; onApproved: () => void }> = ({
-  installation,
-  onApproved,
-}) => {
-  const navigate = useNavigate();
+const NeedsApproval: React.FC<{
+  installation: AppInstallation;
+  preview: ApprovalPreview;
+  afterOutdatedReview: boolean;
+  onRestart: () => void;
+  onOutdated: () => void;
+}> = ({ installation, preview, afterOutdatedReview, onRestart, onOutdated }) => {
   const [reviewing, setReviewing] = useState(true);
-  const onDone = (done: InstallDone | undefined) => {
-    if (done && done.installationId !== installation.id) {
-      navigate(appRoute(done.installationId), { replace: true });
-    } else {
-      onApproved();
-    }
-  };
   return (
     <Centered testId="app-needs-approval">
       <EmptyIndicator
-        actions={<Button onClick={() => setReviewing(true)}>Review changes</Button>}
+        actions={<Button onClick={onRestart}>Review changes</Button>}
         description="It’s been updated and needs your approval before it can open."
         title={`${installation.manifest.name} needs approval`}
       >
         <LucideIcon.ShieldAlert />
       </EmptyIndicator>
       {reviewing && (
-        <InstallDialog
-          manifestUrl={installation.manifest_url}
+        <ApproveChangesDialog
+          afterOutdatedReview={afterOutdatedReview}
+          preview={preview}
+          onApproved={onRestart}
           onClose={() => setReviewing(false)}
-          onDone={onDone}
+          onOutdated={onOutdated}
         />
       )}
     </Centered>
@@ -587,21 +590,19 @@ const SITE_BLOCKS_APPS: Record<
   'new-auth-engine': {
     testId: 'app-needs-new-auth-engine',
     title: 'Apps aren’t available on this site',
-    description:
-      'Apps need Ghost’s new auth engine, which this site doesn’t use yet. Your site isn’t affected.',
+    description: 'Apps need Ghost’s new auth engine, which this site doesn’t use yet.',
     retry: false,
   },
   restart: {
     testId: 'apps-need-restart',
     title: 'Apps aren’t available on this site',
-    description:
-      'Apps were turned on after Ghost started, so they open once Ghost restarts. Your site isn’t affected.',
+    description: 'Apps were turned on after Ghost started, so they open once Ghost restarts.',
     retry: true,
   },
   off: {
     testId: 'apps-turned-off',
     title: 'Apps are turned off on this site',
-    description: 'Apps can’t open while they’re turned off. Your site isn’t affected.',
+    description: 'Apps can’t open while they’re turned off.',
     retry: false,
   },
 };
@@ -650,7 +651,7 @@ const NoAppsAccess: React.FC = () => (
           <Link to="/">Back to Admin</Link>
         </Button>
       }
-      description="Only Administrators and the Owner can open apps. Your site isn’t affected."
+      description="Only Administrators and the Owner can open apps."
       title="You don’t have access to apps"
     >
       <LucideIcon.Lock />
@@ -674,21 +675,31 @@ const NotInstalled: React.FC = () => (
   </Centered>
 );
 
+/** Why a session replaced the one before it, when the page has something to say about it. */
+type RestartReason = 'outdated-review';
+
 /**
- * Starts a session of the app when the page opens, and again on `restart`. Ghost first re-checks
- * the app's manifest, and only its response decides what the page shows. No part of the app loads
- * before then.
+ * Starts a session of the app when the page opens, and again on `restart` or `retry`. Ghost first
+ * re-checks the app's manifest, and only its response decides what the page shows. No part of the
+ * app loads before then.
  */
 function useAppSession(installationId: string): {
   settled: boolean;
   session?: ReceivedSession;
   error?: unknown;
+  /** The reason the last `restart` gave, if any. */
+  restartedAfter?: RestartReason;
   /** Ends this session and starts a new one, for example after approving changes. */
-  restart: () => void;
+  restart: (after?: RestartReason) => void;
+  /** Starts a session that failed to start again, for the same reason as before. */
+  retry: () => void;
 } {
   const { mutateAsync: start } = useStartAppSession();
   const fetchApi = useFetchApi();
-  const [generation, setGeneration] = useState(0);
+  const [{ generation, restartedAfter }, setStarted] = useState<{
+    generation: number;
+    restartedAfter?: RestartReason;
+  }>({ generation: 0 });
 
   // One start per open and per restart. Each start is its own query that never goes stale, isn't
   // retried, and is removed once nothing renders it.
@@ -717,18 +728,31 @@ function useAppSession(installationId: string): {
     refetchOnReconnect: false,
   });
 
-  const restart = useCallback(() => setGeneration((value) => value + 1), []);
-  return { settled: !isPending, session: data ?? undefined, error: error ?? undefined, restart };
+  const restart = useCallback(
+    (after?: RestartReason) =>
+      setStarted((started) => ({ generation: started.generation + 1, restartedAfter: after })),
+    [],
+  );
+  const retry = useCallback(
+    () => setStarted((started) => ({ ...started, generation: started.generation + 1 })),
+    [],
+  );
+  return {
+    settled: !isPending,
+    session: data ?? undefined,
+    error: error ?? undefined,
+    restartedAfter,
+    restart,
+    retry,
+  };
 }
 
 /**
  * `/apps/:installationId/*`. Only an active installation loads, in its own session. The rest of the
  * path is the app's own route, which the bridge passes to the app.
  */
-export const AppPage: React.FC = () => {
-  const { installationId = '' } = useParams();
-  const { settled, session, error, restart } = useAppSession(installationId);
-  const installation = session?.installation;
+const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
+  const { settled, session, error, restartedAfter, restart, retry } = useAppSession(installationId);
   const failure = sessionFailureOf(error);
   const blocked = siteBlocksApps(error);
   const denied = refusesStaffUser(error);
@@ -752,24 +776,30 @@ export const AppPage: React.FC = () => {
     );
   } else if (isActiveAppSession(session)) {
     body = <ActiveApp session={session} onEnded={restart} />;
-  } else if (installation?.status === 'suspended') {
+  } else if (session?.preview) {
     body = (
-      <WithAppFooter app={installation}>
-        <NeedsApproval installation={installation} onApproved={restart} />
+      <WithAppFooter app={session.installation}>
+        <NeedsApproval
+          afterOutdatedReview={restartedAfter === 'outdated-review'}
+          installation={session.installation}
+          preview={session.preview}
+          onOutdated={() => restart('outdated-review')}
+          onRestart={restart}
+        />
       </WithAppFooter>
     );
   } else if (blocked) {
-    body = <AppsBlocked reason={blocked} onRetry={restart} />;
+    body = <AppsBlocked reason={blocked} onRetry={retry} />;
   } else if (denied) {
     body = <NoAppsAccess />;
   } else if (failure) {
-    body = <Unavailable failure={failure} installationId={installationId} onRetry={restart} />;
+    body = <Unavailable failure={failure} installationId={installationId} onRetry={retry} />;
   } else if (error && !notFound) {
     body = (
       <Centered>
         <Stack align="center" gap="md">
           <Text tone="secondary">Couldn’t load this app. Please try again.</Text>
-          <Button variant="outline" onClick={restart}>
+          <Button variant="outline" onClick={retry}>
             Retry
           </Button>
         </Stack>
@@ -790,10 +820,14 @@ export const AppPage: React.FC = () => {
   );
 };
 
-const AppPageScreen: React.FC = () => (
-  <AppsGate>
-    <AppPage />
-  </AppsGate>
-);
+const AppPageScreen: React.FC = () => {
+  const { installationId = '' } = useParams();
+  return (
+    <AppsGate>
+      {/* A page per installation, so nothing still running for one app acts on another. */}
+      <AppPage key={installationId} installationId={installationId} />
+    </AppsGate>
+  );
+};
 
 export default AppPageScreen;

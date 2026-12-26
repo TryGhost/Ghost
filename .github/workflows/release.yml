@@ -26,7 +26,7 @@ on:
 
 env:
   FORCE_COLOR: 1
-  NODE_VERSION: 22.23.5
+  NODE_VERSION: 26.15.1
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -91,7 +91,7 @@ jobs:
           ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       # Fetch submodules separately via HTTPS — the deploy key is scoped to
-      # Ghost only and can't authenticate against Casper/Source over SSH
+      # Ghost only and can't authenticate against the theme repositories over SSH
       - run: git submodule update --init
 
       - uses: ./.github/actions/setup-node-pnpm

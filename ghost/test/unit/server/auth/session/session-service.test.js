@@ -18,19 +18,21 @@ const SessionService = (options) =>
     limitVerificationEmailForUser: sinon.stub().resolves(),
     resetVerificationEmailForUser: sinon.stub().resolves(),
     consumeAuthCodeAttempt: sinon.stub().resolves(),
+    consumeSession: sinon.stub().resolves(true),
     ...options,
   });
 
-// Mimics express-session, where regenerate swaps in a brand new session object
+// Mimics express-session, where regenerate swaps in a brand new session object and id
+let sessionIds = 0;
 function createGetSession(initialProps = {}) {
   return async function getSession(req) {
     if (!req.session) {
       const destroy = sinon.spy((cb) => cb());
       const regenerate = sinon.spy((cb) => {
-        req.session = { destroy, regenerate };
+        req.session = { id: `sid-${(sessionIds += 1)}`, destroy, regenerate };
         cb();
       });
-      req.session = { destroy, regenerate, ...initialProps };
+      req.session = { id: `sid-${(sessionIds += 1)}`, destroy, regenerate, ...initialProps };
     }
     return req.session;
   };
@@ -347,6 +349,106 @@ describe('SessionService', function () {
     await sessionService.createSessionForUser(req, res, { id: 'bacon' });
     assert.equal(req.session.user_id, 'bacon');
     assert.equal(req.session.verified, undefined);
+  });
+
+  it('#verifySession replaces the pending session, so its id never becomes verified', async function () {
+    const sessionService = SessionService({
+      getSession: createGetSession(),
+      findUserById: sinon.spy(async ({ id }) => ({ id })),
+      getOriginOfRequest: sinon.stub().returns('https://admin.example.com'),
+      getSettingsCache,
+      isStaffDeviceVerificationDisabled: sinon.stub().returns(false),
+      urlUtils,
+    });
+    const req = Object.create(express.request, {
+      ip: { value: '0.0.0.0' },
+      headers: { value: { cookie: 'thing' } },
+      get: { value: () => 'https://admin.example.com' },
+    });
+    const res = Object.create(express.response);
+
+    await sessionService.createSessionForUser(req, res, { id: 'egg' });
+    const pending = req.session;
+    await sessionService.generateAuthCodeForUser(req, res);
+    assert.ok(pending.auth_code_challenge);
+
+    await sessionService.verifySession(req, res);
+
+    // The mock's regenerate swaps in a new object, as express-session issues a new id
+    assert.notEqual(req.session, pending);
+    assert.equal(pending.verified, undefined);
+    assert.equal(req.session.verified, true);
+    assert.equal(req.session.verified_user_id, 'egg');
+    assert.equal(req.session.user_id, 'egg');
+    assert.equal(req.session.origin, 'https://admin.example.com');
+    assert.equal(req.session.ip, pending.ip);
+    assert.equal(req.session.user_agent, pending.user_agent);
+    assert.equal(req.session.auth_code_challenge, undefined);
+  });
+
+  it('#verifySession issues nothing for a pending session already gone from the store', async function () {
+    // Revoked by a password reset, or consumed by an overlapping verification
+    const consumeSession = sinon.stub().resolves(false);
+    const resetVerificationEmailForUser = sinon.stub().resolves();
+    const sessionService = SessionService({
+      getSession: createGetSession(),
+      findUserById: sinon.spy(async ({ id }) => ({ id })),
+      getOriginOfRequest: sinon.stub().returns('https://admin.example.com'),
+      getSettingsCache,
+      isStaffDeviceVerificationDisabled: sinon.stub().returns(false),
+      urlUtils,
+      consumeSession,
+      resetVerificationEmailForUser,
+    });
+    const req = Object.create(express.request, {
+      ip: { value: '0.0.0.0' },
+      headers: { value: { cookie: 'thing' } },
+      get: { value: () => 'https://admin.example.com' },
+    });
+    const res = Object.create(express.response);
+    await sessionService.createSessionForUser(req, res, { id: 'egg' });
+    const pending = req.session;
+    req.body = { token: await sessionService.generateAuthCodeForUser(req, res) };
+    const challenge = pending.auth_code_challenge;
+
+    assert.equal(await sessionService.verifyAuthCodeForUser(req, res), true);
+    await assert.rejects(sessionService.verifySession(req, res), errors.UnauthorizedError);
+
+    sinon.assert.calledOnceWithExactly(consumeSession, pending.id);
+    assert.equal(req.session, pending);
+    assert.equal(pending.verified, undefined);
+    // Unchanged, so express-session doesn't save the revoked session back
+    assert.equal(pending.auth_code_challenge, challenge);
+    sinon.assert.notCalled(resetVerificationEmailForUser);
+  });
+
+  it('#createVerifiedSessionForUser regenerates once and consumes nothing', async function () {
+    const consumeSession = sinon.stub().resolves(true);
+    const sessionService = SessionService({
+      getSession: createGetSession(),
+      findUserById: sinon.spy(async ({ id }) => ({ id })),
+      getOriginOfRequest: sinon.stub().returns('https://admin.example.com'),
+      getSettingsCache,
+      isStaffDeviceVerificationDisabled: sinon.stub().returns(false),
+      urlUtils,
+      consumeSession,
+    });
+    const req = Object.create(express.request, {
+      ip: { value: '0.0.0.0' },
+      headers: { value: { cookie: 'thing' } },
+      get: { value: () => 'https://admin.example.com' },
+    });
+    const res = Object.create(express.response);
+    await createGetSession()(req);
+    const before = req.session;
+
+    await sessionService.createVerifiedSessionForUser(req, res, { id: 'egg' });
+
+    sinon.assert.calledOnce(before.regenerate);
+    sinon.assert.notCalled(consumeSession);
+    assert.notEqual(req.session, before);
+    assert.equal(req.session.verified, true);
+    assert.equal(req.session.verified_user_id, 'egg');
   });
 
   it('#createSessionForUser does not carry verification to a different user after logout', async function () {
@@ -678,17 +780,10 @@ describe('SessionService', function () {
   });
 
   it('Generates a valid auth code and verifies it correctly', async function () {
-    const getSession = async (req) => {
-      if (req.session) {
-        return req.session;
-      }
-      req.session = {
-        destroy: sinon.spy((cb) => cb()),
-        user_id: 'user-123',
-        origin: 'https://admin.example.com',
-      };
-      return req.session;
-    };
+    const getSession = createGetSession({
+      user_id: 'user-123',
+      origin: 'https://admin.example.com',
+    });
     const findUserById = sinon.spy(async ({ id }) => ({ id }));
     const getOriginOfRequest = sinon.stub().returns('https://admin.example.com');
 
@@ -726,8 +821,9 @@ describe('SessionService', function () {
     // Verify the auth code
     const isValid = await sessionService.verifyAuthCodeForUser(req, res);
     assert.equal(isValid, true);
+    await sessionService.verifySession(req, res);
 
-    // A code can only be used once
+    // A code can only be used once: its challenge went with the pending session
     const isValidOnSecondUse = await sessionService.verifyAuthCodeForUser(req, res);
     assert.equal(isValidOnSecondUse, false);
   });

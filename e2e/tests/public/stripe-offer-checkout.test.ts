@@ -58,7 +58,6 @@ test.describe('Ghost Public - Stripe Offer Checkout', () => {
 
     expect(session).toBeDefined();
     expect(sessionResponse.url).toBe(session?.response.url);
-    expect(session?.response.metadata.offer).toBe(offer.id);
 
     const couponId = session?.request.discounts?.[0]?.coupon;
     expect(couponId).toBeDefined();

@@ -9,7 +9,8 @@
  * `isGhostHost`, as the site's or Admin's URL can change after a manifest was accepted, and
  * an older Ghost refused only their exact origins.
  *
- * The format is unversioned while only Ghost builds apps.
+ * The format is unversioned: Ghost leaves out fields it doesn't know, and an app that needs a
+ * later Ghost says so in `min_ghost_version`.
  */
 
 export { AppScopesSchema } from './scopes-schema.ts';
@@ -41,4 +42,6 @@ export {
   type AppSurfaceType,
 } from './schema.ts';
 export { isLocalhost } from './localhost.ts';
+export { isOlderThan } from './ghost-version.ts';
+export { SURFACE_TYPES_SINCE } from './surfaces.ts';
 export { appPageUrl, movedBetween, servedFrom, type AppMove } from './served-from.ts';

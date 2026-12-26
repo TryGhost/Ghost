@@ -9,18 +9,19 @@ const {
 const { anyEtag } = matchers;
 const recommendationsService = require('../../../core/server/services/recommendations').default;
 const { Recommendation } = require('../../../core/server/services/recommendations/service');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 async function testClicked({ recommendationId, memberId }, test) {
   const before =
     await recommendationsService.service.controller.service.clickEventRepository.getAll({
-      filter: `recommendationId:'${recommendationId}'`,
+      filter: parseCondition(`recommendationId:'${recommendationId}'`),
     });
 
   await test();
 
   const after = await recommendationsService.service.controller.service.clickEventRepository.getAll(
     {
-      filter: `recommendationId:'${recommendationId}'`,
+      filter: parseCondition(`recommendationId:'${recommendationId}'`),
     },
   );
 
@@ -54,12 +55,12 @@ async function testNotSubscribed(test) {
 async function testSubscribed({ recommendationId, memberId }, test) {
   const before =
     await recommendationsService.service.controller.service.subscribeEventRepository.getAll({
-      filter: `recommendationId:'${recommendationId}'`,
+      filter: parseCondition(`recommendationId:'${recommendationId}'`),
     });
   await test();
   const after =
     await recommendationsService.service.controller.service.subscribeEventRepository.getAll({
-      filter: `recommendationId:'${recommendationId}'`,
+      filter: parseCondition(`recommendationId:'${recommendationId}'`),
     });
 
   assert.equal(after.length, before.length + 1);

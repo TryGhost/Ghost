@@ -38,7 +38,7 @@ describe('Default recipient settings', () => {
       .toBeVisible();
 
     await selectDefaultRecipients(choice);
-    await expect.element(settingsScreen.defaultRecipientsSelect()).toHaveTextContent(choice);
+    await expect.element(settingsScreen.defaultRecipientsSelect()).toMatchTextContent(choice);
     await section.getByRole('button', { name: 'Save' }).click();
 
     await expect(settingsApi).toHaveEditedSettings([
@@ -71,18 +71,19 @@ describe('Default recipient settings', () => {
     await expect.element(section.getByRole('button', { name: 'Saved' })).toBeVisible();
     await expect
       .element(settingsScreen.defaultRecipientsSelect())
-      .toHaveTextContent('Specific people');
+      .toMatchTextContent('Specific people');
     await expect(settingsApi).toHaveEditedSettings([
       { key: 'editor_default_email_recipients', value: 'filter' },
       {
         key: 'editor_default_email_recipients_filter',
-        value: `tier:${supporter.slug},label:${firstLabel.slug},offer_redemptions:${firstOffer.id}`,
+        value: `tier:'${supporter.slug}',label:'${firstLabel.slug}',offer_redemptions:${firstOffer.id}`,
       },
     ]);
   });
 
   it.each([
-    { format: 'a tier slug', tierSegment: (tierItem: Tier) => `tier:${tierItem.slug}` },
+    { format: 'a tier slug', tierSegment: (tierItem: Tier) => `tier:'${tierItem.slug}'` },
+    { format: 'an unquoted tier slug', tierSegment: (tierItem: Tier) => `tier:${tierItem.slug}` },
     { format: 'a bare tier id', tierSegment: (tierItem: Tier) => tierItem.id },
   ])('hydrates an existing specific segment saved with $format', async ({ tierSegment }) => {
     const supporter = tier({ id: '645453f4d254799990dd0e22', name: 'Basic Supporter' });
@@ -128,14 +129,14 @@ describe('Default recipient settings', () => {
 
     const section = settingsScreen.defaultRecipients();
     const filter = section.getByLabelText('Filter');
-    await expect.element(filter).toHaveTextContent(savedTier.name);
+    await expect.element(filter).toMatchTextContent(savedTier.name);
     await filter.click();
     await settingsScreen.selectOption(addedTier.name).click();
-    await expect.element(filter).toHaveTextContent(addedTier.name);
+    await expect.element(filter).toMatchTextContent(addedTier.name);
     await section.getByRole('button', { name: 'Cancel' }).click();
 
-    await expect.element(filter).toHaveTextContent(savedTier.name);
-    await expect.element(filter).not.toHaveTextContent(addedTier.name);
+    await expect.element(filter).toMatchTextContent(savedTier.name);
+    await expect.element(filter).not.toMatchTextContent(addedTier.name);
   });
 
   it('retries failed segment hydration without dropping the saved filter', async () => {
@@ -163,11 +164,11 @@ describe('Default recipient settings', () => {
 
     const section = settingsScreen.defaultRecipients();
     const filter = section.getByLabelText('Filter');
-    await expect.element(filter).toHaveTextContent('Retry loading saved filter');
+    await expect.element(filter).toMatchTextContent('Retry loading saved filter');
 
     fakeTiers([savedTier, addedTier]);
     await filter.click();
-    await expect.element(filter).toHaveTextContent(savedTier.name);
+    await expect.element(filter).toMatchTextContent(savedTier.name);
     await filter.click();
     await settingsScreen.selectOption(addedTier.name).click();
     await section.getByRole('button', { name: 'Save' }).click();
@@ -175,7 +176,7 @@ describe('Default recipient settings', () => {
     await expect(settingsApi).toHaveEditedSettings([
       {
         key: 'editor_default_email_recipients_filter',
-        value: `tier:${savedTier.slug},tier:${addedTier.slug}`,
+        value: `tier:'${savedTier.slug}',tier:'${addedTier.slug}'`,
       },
     ]);
   });

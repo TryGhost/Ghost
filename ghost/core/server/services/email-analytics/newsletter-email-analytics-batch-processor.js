@@ -96,12 +96,20 @@ class NewsletterEmailAnalyticsBatchProcessor {
    * @param {boolean} [options.skipUnchanged] Skip aggregation when no new recipient timestamps were stored
    * @param {EventProcessingResult} options.processingResult
    * @param {boolean} options.isFinal
+   * @param {AbortSignal} [options.signal] Stops between batches, leaving processingResult unreset
    * @returns {Promise<null | {
    *     emailAggregationTimeMs: number;
    *     memberAggregationTimeMs: number;
+   *     interrupted?: boolean;
    * }>}
    */
-  async aggregate({ includeOpenedEvents, skipUnchanged = false, processingResult, isFinal }) {
+  async aggregate({
+    includeOpenedEvents,
+    skipUnchanged = false,
+    processingResult,
+    isFinal,
+    signal,
+  }) {
     if (
       skipUnchanged &&
       processingResult.storedDelivered === 0 &&
@@ -128,7 +136,10 @@ class NewsletterEmailAnalyticsBatchProcessor {
       return null;
     }
 
-    const result = await this.#aggregateStats(processingResult, includeOpenedEvents);
+    const result = await this.#aggregateStats(processingResult, includeOpenedEvents, signal);
+    if (result.interrupted) {
+      return result;
+    }
 
     processingResult.reset();
     this.#lastAggregation = Date.now();
@@ -259,13 +270,28 @@ class NewsletterEmailAnalyticsBatchProcessor {
   /**
    * @param {{emailIds?: string[], memberIds?: string[]}} stats
    * @param {boolean} includeOpenedEvents
-   * @returns {Promise<{emailAggregationTimeMs: number, memberAggregationTimeMs: number}>}
+   * @param {AbortSignal} [signal]
+   * @returns {Promise<{emailAggregationTimeMs: number, memberAggregationTimeMs: number, interrupted?: boolean}>}
    */
-  async #aggregateStats({ emailIds = [], memberIds = [] }, includeOpenedEvents = true) {
+  async #aggregateStats({ emailIds = [], memberIds = [] }, includeOpenedEvents = true, signal) {
     const useBatchProcessing = this.#config.get('emailAnalytics:batchProcessing');
+    const stopped = () => {
+      if (signal?.aborted) {
+        logging.info('[EmailAnalytics] Stopped aggregating stats for shutdown');
+        return true;
+      }
+      return false;
+    };
 
     const emailAggregationStart = Date.now();
     for (const emailId of emailIds) {
+      if (stopped()) {
+        return {
+          emailAggregationTimeMs: Date.now() - emailAggregationStart,
+          memberAggregationTimeMs: 0,
+          interrupted: true,
+        };
+      }
       await this.#aggregateEmailStats(emailId, includeOpenedEvents);
     }
     const emailAggregationTimeMs = Date.now() - emailAggregationStart;
@@ -273,6 +299,11 @@ class NewsletterEmailAnalyticsBatchProcessor {
     const memberMetric = this.#prometheusClient?.getMetric(AGGREGATE_MEMBER_STATS_METRIC_NAME);
 
     const memberAggregationStart = Date.now();
+    const interruptedResult = () => ({
+      emailAggregationTimeMs,
+      memberAggregationTimeMs: Date.now() - memberAggregationStart,
+      interrupted: true,
+    });
     if (useBatchProcessing) {
       // Batched mode: process 100 members at a time
       logging.info(
@@ -280,6 +311,9 @@ class NewsletterEmailAnalyticsBatchProcessor {
       );
       const BATCH_SIZE = 100;
       for (let i = 0; i < memberIds.length; i += BATCH_SIZE) {
+        if (stopped()) {
+          return interruptedResult();
+        }
         const batch = memberIds.slice(i, i + BATCH_SIZE);
         await this.#aggregateMemberStatsBatch(batch);
         memberMetric?.inc(batch.length);
@@ -290,6 +324,9 @@ class NewsletterEmailAnalyticsBatchProcessor {
         `[EmailAnalytics] Aggregating stats for ${memberIds.length} members using SEQUENTIAL mode`,
       );
       for (const memberId of memberIds) {
+        if (stopped()) {
+          return interruptedResult();
+        }
         await this.#aggregateMemberStats(memberId);
         memberMetric?.inc();
       }

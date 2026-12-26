@@ -64,6 +64,22 @@
       "defaultValue": null,
       "type": "string"
     },
+    "explore_public_key": {
+      "defaultValue": null,
+      "type": "string"
+    },
+    "explore_private_key": {
+      "defaultValue": null,
+      "type": "string"
+    },
+    "explore_next_private_key": {
+      "defaultValue": null,
+      "type": "string"
+    },
+    "explore_previous_public_key": {
+      "defaultValue": null,
+      "type": "string"
+    },
     "members_email_auth_secret": {
       "defaultValue": null,
       "type": "string"

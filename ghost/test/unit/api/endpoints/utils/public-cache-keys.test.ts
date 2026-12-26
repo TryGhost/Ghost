@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 // Use the CJS instances reached by the endpoint controllers and serializers.
 const { pipeline } = require('@tryghost/api-framework');
 const MemoryCache = require('../../../../../core/server/adapters/cache/MemoryCache');
+const { prepareFilter } = require('../../../../../core/server/api/endpoints/utils/prepare-filter');
 const gating = require('../../../../../core/server/api/endpoints/utils/serializers/output/utils/post-gating');
 const pagesController = require('../../../../../core/server/api/endpoints/pages-public');
 
@@ -29,7 +30,9 @@ const embed = '<iframe src="https://partner.transistor.fm/ghost/embed/%7Buuid%7D
 
 describe('Public post response cache member isolation', function () {
   beforeAll(async function () {
-    await require('../../../../../core/server/services/posts-public').default.init();
+    await require('../../../../../core/server/services/posts-public').default.init({
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
   });
 
   // Pages does not cache responses today, but its read key shares the helper
@@ -67,6 +70,7 @@ describe('Public post response cache member isolation', function () {
         const api = pipeline(
           controller,
           {
+            prepareFilter,
             serializers: {
               input: {},
               output: {

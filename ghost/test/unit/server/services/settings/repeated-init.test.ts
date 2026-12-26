@@ -4,8 +4,9 @@ import sinon from 'sinon';
 const config = require('../../../../../core/shared/config');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
-const { limitService } = require('../../../../../core/server/services/limits');
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 const MemoryCache = require('../../../../../core/server/adapters/cache/MemoryCache');
 const sentry = require('../../../../../core/shared/sentry');
 
@@ -58,7 +59,7 @@ describe('Settings repeated initialization', function () {
     rows = {};
     overrides = {};
     sandbox.stub(sentry);
-    sandbox.stub(limitService, 'isDisabled').returns(false);
+    sandbox.stub(getLimitService(), 'isDisabled').returns(false);
     const getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('hostSettings:settingsOverrides').callsFake(() => overrides);
     getConfig.withArgs('mail:from').returns('sender@example.com');

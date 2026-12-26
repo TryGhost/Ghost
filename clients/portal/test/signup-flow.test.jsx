@@ -12,6 +12,7 @@ const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
 
 const offerSetup = async ({ site, member = null, offer }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site: deepClone(site),
@@ -100,6 +101,7 @@ const offerSetup = async ({ site, member = null, offer }) => {
 
 const setup = async ({ site, member = null, checkoutPlanError = null }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site: deepClone(site),
@@ -170,6 +172,7 @@ const setup = async ({ site, member = null, checkoutPlanError = null }) => {
 
 const multiTierSetup = async ({ site, member = null }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site: deepClone(site),

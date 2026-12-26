@@ -96,7 +96,7 @@ describe('Automation list status actions', () => {
     }
     await expect
       .element(page.getByTestId('automation-list-row'))
-      .toHaveTextContent(nextStatus === 'archived' ? 'Archived' : 'Off');
+      .toMatchTextContent(nextStatus === 'archived' ? 'Archived' : 'Off');
     expect(read.requests).toHaveLength(0);
     await expect.element(automationsScreen.heading()).toBeVisible();
   });
@@ -114,7 +114,7 @@ describe('Automation list status actions', () => {
     await expect.poll(() => edit.requests.length).toBe(1);
     await expect(filter()).toHaveCount(0);
     await expect.element(page.getByText('Nothing archived')).not.toBeInTheDocument();
-    await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent('Off');
+    await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Off');
   });
 
   it('preserves the All automations selection after unarchiving the last archived automation', async () => {
@@ -125,17 +125,17 @@ describe('Automation list status actions', () => {
 
     await filter.click();
     await page.getByRole('option', { name: 'All automations', exact: true }).click();
-    await expect.element(filter).toHaveTextContent('All automations');
-    await expect.element(row).toHaveTextContent('Archived');
+    await expect.element(filter).toMatchTextContent('All automations');
+    await expect.element(row).toMatchTextContent('Archived');
     await actions().click();
     await page.getByRole('menuitem', { name: 'Unarchive', exact: true }).click();
     await expect(filter).toHaveCount(0);
-    await expect.element(row).toHaveTextContent('Off');
+    await expect.element(row).toMatchTextContent('Off');
 
     await actions().click();
     await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
-    await expect.element(filter).toHaveTextContent('All automations');
-    await expect.element(row).toHaveTextContent('Archived');
+    await expect.element(filter).toMatchTextContent('All automations');
+    await expect.element(row).toMatchTextContent('Archived');
   });
 
   it('keeps failed archiving unchanged and allows retry from the menu', async () => {
@@ -159,7 +159,7 @@ describe('Automation list status actions', () => {
     await expect
       .element(page.getByText('Automation couldn’t be saved', { exact: true }))
       .toBeVisible();
-    await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent('Off');
+    await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Off');
     await expect.element(actions()).toBeEnabled();
     await expect(dialog()).toHaveCount(0);
 
@@ -171,7 +171,7 @@ describe('Automation list status actions', () => {
     await expect(page.getByTestId('automation-list-row')).toHaveCount(0);
     await page.getByRole('combobox', { name: 'Automations to show' }).click();
     await page.getByRole('option', { name: 'Archived automations', exact: true }).click();
-    await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent('Archived');
+    await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Archived');
   });
 
   it('disables the action menu while archiving', async () => {
@@ -197,7 +197,7 @@ describe('Automation list status actions', () => {
     await expect(page.getByTestId('automation-list-row')).toHaveCount(0);
     await page.getByRole('combobox', { name: 'Automations to show' }).click();
     await page.getByRole('option', { name: 'Archived automations', exact: true }).click();
-    await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent('Archived');
+    await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Archived');
     await expect.element(actions()).toBeEnabled();
   });
 
@@ -239,7 +239,7 @@ describe('Automation list status actions', () => {
       await expect(dialog()).toHaveCount(0);
       await expect.poll(() => edit.requests.length).toBe(1);
       expect(edit.requests[0].body).toEqual({ automations: [{ status: nextStatus }] });
-      await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent(badge);
+      await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent(badge);
       expect(read.requests).toHaveLength(0);
       await expect.element(automationsScreen.heading()).toBeVisible();
     },
@@ -277,13 +277,13 @@ describe('Automation list status actions', () => {
     await openConfirmation('Turn off');
     await dialog().getByRole('button', { name: 'Turn off', exact: true }).click();
     await expect.element(dialog().getByRole('button', { name: 'Retry' })).toBeVisible();
-    await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent('Live');
+    await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Live');
     expect(edit.requests).toHaveLength(1);
     fail = false;
     await dialog().getByRole('button', { name: 'Retry' }).click();
     await expect(dialog()).toHaveCount(0);
     await expect.poll(() => edit.requests.length).toBe(2);
-    await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent('Off');
+    await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Off');
   });
 
   it('prevents dismissal and duplicate writes while saving', async () => {
@@ -311,7 +311,7 @@ describe('Automation list status actions', () => {
       release();
     }
     await expect(dialog()).toHaveCount(0);
-    await expect.element(page.getByTestId('automation-list-row')).toHaveTextContent('Off');
+    await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Off');
     expect(edit.requests).toHaveLength(1);
   });
 });

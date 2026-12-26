@@ -105,7 +105,10 @@ function makeImporter(): ContentCSVImporter {
     email,
     dispatchJob: (job) => getJobsService().dispatch(job),
     fileStager: createImportFileStager(
-      () => require('../adapter-manager').default.getAdapter('storage:imports'),
+      () =>
+        require('../../../legacy-registry/adapter-manager')
+          .getAdapterManager()
+          .getAdapter('storage:imports'),
       downloadToTempFile,
     ),
     report,

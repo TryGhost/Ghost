@@ -46,7 +46,11 @@ export type CurrentCountQuery = (
 /** Renders a count for a message, where the plain number is not what a reader wants. */
 export type Formatter = (count: Count) => string;
 
-/** One limit as its host configured it, merged with what the product declares about it. */
+/**
+ * One limit as its host configured it, merged with what the product declares about it.
+ * `parseHostLimits` reads a host's configuration into these. A field set to `undefined` is
+ * the same as one left out.
+ */
 export interface LimitConfig {
   max?: number;
   maxPeriodic?: number;

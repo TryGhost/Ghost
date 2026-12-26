@@ -191,7 +191,7 @@ describe('Analytics settings', () => {
     try {
       await expect.poll(() => exportApi.requests.length).toBe(1);
       await expect.element(button).toBeDisabled();
-      await expect.element(button).toHaveTextContent('Loading...');
+      await expect.element(button).toMatchTextContent('Loading...');
     } finally {
       // Settle the held export even when an assertion fails.
       pendingExport.resolve({});

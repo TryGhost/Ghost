@@ -1,6 +1,7 @@
 import assert from 'assert/strict';
 import sinon from 'sinon';
 import fs from 'fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'path';
 import zlib from 'node:zlib';
 import { Readable, Writable } from 'stream';
@@ -46,6 +47,9 @@ const createNotFoundError = () => {
 describe('S3Storage', function () {
   afterEach(function () {
     sinon.restore();
+    // A lazy import can capture a stubbed fs.promises method in its named exports.
+    // Restore those bindings too, since unit files share this worker's module cache.
+    syncBuiltinESMExports();
   });
 
   function createStorage(overrides: Record<string, unknown> = {}) {

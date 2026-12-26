@@ -42,6 +42,7 @@ describe.skipIf(!appTokensAtBoot)('App tokens on security events', function () {
       id: installationId,
       active: true,
       scopes: ['post:browse'],
+      sessionRevision: 0,
     });
     const issued = await auth().appTokens.issue({
       installationId,

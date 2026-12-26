@@ -1,3 +1,4 @@
+import { isNativeError } from 'node:util/types';
 import { test as baseTest, describe, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -251,14 +252,15 @@ describe('useChangelog', () => {
       {
         scenario: 'network failure',
         networkOptions: { networkError: true },
-        expectedMessage: 'Failed to fetch',
+        expectedMessage: 'fetch failed',
       },
     ].forEach(({ scenario, networkOptions, expectedMessage }) => {
       test(`errors when ${scenario}`, async ({ setup }) => {
         const result = await setup(undefined, networkOptions);
 
         expect(result.current.isError).toBe(true);
-        expect(result.current.error).toBeInstanceOf(Error);
+        // MSW 3 lets native fetch reject, so its Error comes from outside this VM.
+        expect(isNativeError(result.current.error)).toBe(true);
         expect((result.current.error as Error).message).toBe(expectedMessage);
       });
     });

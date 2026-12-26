@@ -10,7 +10,7 @@ import type { EmailsResponseType } from '../api/emails';
 import { apiUrl, useFetchApi, type RequestOptions } from '../utils/api/fetch-api';
 import { LIMIT_SERVICE_ERRORS } from '../utils/limit-service-errors';
 
-import { LimitService, type LimitConfig } from '@tryghost/limit-service';
+import { HOST_LIMIT_CONFIG_WARNING, LimitService, parseHostLimits } from '@tryghost/limit-service';
 
 export interface Limiter {
   isLimited: (limitName: string) => boolean;
@@ -90,30 +90,29 @@ export const useLimiter = ({ limits: wanted, requestOptions }: UseLimiterOptions
       return noOpLimiter;
     }
 
-    // A subscription without a start can't anchor a period, so it's treated as absent
-    const subscriptionStart = config.hostSettings.subscription?.start;
-    const subscription = subscriptionStart
-      ? { startDate: subscriptionStart, interval: 'month' as const }
-      : undefined;
+    // The same rules the server applies: an invalid limit is left out, so its feature is
+    // unlimited, and the rest still load. A periodic limit needs a subscription with an
+    // ISO 8601 start.
+    const {
+      limits: hostLimits,
+      subscription,
+      problems,
+    } = parseHostLimits(config.hostSettings.limits, {
+      subscription: config.hostSettings.subscription,
+    });
+    // Only problems with the limits this caller asked for, so each screen warns about its own.
+    for (const problem of problems) {
+      if (!wanted || problem.limit === undefined || wanted.includes(problem.limit)) {
+        console.warn(HOST_LIMIT_CONFIG_WARNING, problem); // eslint-disable-line no-console
+      }
+    }
 
-    // Periodic limits need a subscription to build, and registration stops at the first
-    // limit that throws, so without one they're skipped to keep the rest working
     const limits = Object.fromEntries(
-      Object.entries(config.hostSettings.limits).filter(([name, limit]) => {
+      Object.entries(hostLimits).filter(
         // Invitation email usage is authoritative on the server, not the pending-invite list.
-        if (name === 'inviteEmails') {
-          return false;
-        }
-        if (wanted && !wanted.includes(name)) {
-          return false;
-        }
-        if (!subscription && limit && Object.prototype.hasOwnProperty.call(limit, 'maxPeriodic')) {
-          console.warn(`Skipping ${name} limit: periodic limits need hostSettings.subscription`); // eslint-disable-line no-console
-          return false;
-        }
-        return true;
-      }),
-    ) as Record<string, LimitConfig>;
+        ([name]) => name !== 'inviteEmails' && (!wanted || wanted.includes(name)),
+      ),
+    );
     const limiter = new LimitService();
 
     if (limits.staff) {

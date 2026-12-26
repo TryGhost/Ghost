@@ -1,5 +1,5 @@
-import { defineService } from '../../../support/define-service';
-import { AutoFillingMap } from '../../lib/auto-filling-map';
+import { defineService } from '#support/service';
+import { AutoFillingMap } from '#support/collections';
 
 /**
  * Slug identifying an internal integration whose API key is consumed

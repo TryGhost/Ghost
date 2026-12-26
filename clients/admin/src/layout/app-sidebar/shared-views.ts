@@ -2,19 +2,17 @@ import { useMemo } from 'react';
 import { parseAllSharedViewsJSON } from '@/members/api';
 import { getSettingValue, useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 
-// Palette variables so the dots follow the admin7Design palette; flag off they
-// resolve to the previous hex values. Teal has no palette family and orange is
-// off the previous orange ramp, so both stay literal.
+// Palette variables keep saved-view dots consistent with the shared colors.
 export function getColorHex(color: string): string {
   const colorMap: Record<string, string> = {
     midgrey: 'var(--color-gray-700)',
     blue: 'var(--color-blue-500)',
     green: 'var(--color-green-500)',
     red: 'var(--color-red-500)',
-    teal: 'var(--saved-view-teal, #4dcddc)',
+    teal: 'var(--chart-teal)',
     purple: 'var(--color-purple-500)',
     yellow: 'var(--color-yellow-500)',
-    orange: 'var(--saved-view-orange, #fe8b05)',
+    orange: 'var(--color-orange-500)',
     pink: 'var(--color-pink-500)',
   };
 

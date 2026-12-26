@@ -16,7 +16,7 @@ This lightweight image:
 **[`Dockerfile.production`](../../Dockerfile.production)** (for E2E tests and published images):
 
 - Builds Ghost Core and its workspace dependencies into a production-only app
-- Builds no frontend apps; the `full` target copies in a prebuilt Admin and embed renderer
+- Builds Admin and the embed renderer for the `full` target, and the public apps for the test-only `e2e` target
 - Bakes everything into the image
 
 **This `Dockerfile`** (for local development):

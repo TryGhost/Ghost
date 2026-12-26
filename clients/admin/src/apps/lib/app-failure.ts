@@ -14,7 +14,13 @@ const errorField = z
   .nullish()
   .transform((value) => value || undefined);
 
-const FailureSchema = z.object({ code: errorField, type: errorField });
+const FailureSchema = z.object({
+  code: errorField,
+  type: errorField,
+  // Only shown to the publisher, so dropped if it isn't text rather than losing the code
+  message: errorField.catch(undefined),
+  context: errorField.catch(undefined),
+});
 
 const ErrorBodySchema = z.object({
   errors: z.tuple([FailureSchema]).rest(z.unknown()),
@@ -49,9 +55,21 @@ export async function failureOfResponse(response: Response): Promise<Failure | u
   }
 }
 
-/** Ghost refused the call's app token, rather than the call itself. */
+/**
+ * Ghost refused the call's app token, rather than the call itself. A refusal of the call, such
+ * as `APP_NOT_ALLOWED` or `APP_SCOPE_REQUIRED`, comes with a token Ghost accepted, so it says
+ * nothing about the session.
+ */
 export function isRefusedToken(failure: Failure | undefined): boolean {
   return failure?.code === 'APP_TOKEN_INVALID';
+}
+
+/**
+ * Ghost's permission check refused the staff user's role. Ghost gives that refusal no code, so a
+ * refusal with a code, such as one of an app's scopes, isn't this.
+ */
+function refusesRole(failure: Failure | undefined): boolean {
+  return failure?.type === 'NoPermissionError' && failure.code === undefined;
 }
 
 /**
@@ -125,7 +143,7 @@ export function refusesStaffUser(error: unknown): boolean {
     return false;
   }
   const failure = failureOf(error);
-  return failure?.code === 'APP_STAFF_SESSION_REQUIRED' || failure?.type === 'NoPermissionError';
+  return failure?.code === 'APP_STAFF_SESSION_REQUIRED' || refusesRole(failure);
 }
 
 /** Codes that end an open app session: nothing it can do opens it again as it was. */
@@ -146,7 +164,7 @@ export function endsAppSession(error: unknown): boolean {
   const failure = failureOf(error);
   return (
     (failure?.code !== undefined && ENDS_SESSION.has(failure.code)) ||
-    failure?.type === 'NoPermissionError' ||
+    refusesRole(failure) ||
     isUncodedNotFound(error)
   );
 }
@@ -160,6 +178,8 @@ export interface SessionFailure {
    * broken. The publisher is told to contact the developer, not to install it again.
    */
   unconfirmed: boolean;
+  /** What Ghost said when the app needs a later Ghost, naming both versions. */
+  needsNewerGhost: string | undefined;
 }
 
 /**
@@ -167,9 +187,18 @@ export interface SessionFailure {
  * opens the app once it's fixed.
  */
 export function sessionFailureOf(error: unknown): SessionFailure | undefined {
-  const code = failureOf(error)?.code;
+  const failure = failureOf(error);
+  const code = failure?.code;
   if (!isAppFailureCode(code) || ENDS_SESSION.has(code)) {
     return undefined;
   }
-  return { code, unconfirmed: isUnconfirmedAppCode(code) };
+  return {
+    code,
+    unconfirmed: isUnconfirmedAppCode(code),
+    needsNewerGhost:
+      code === 'APP_GHOST_TOO_OLD'
+        ? [failure?.message, failure?.context].filter(Boolean).join(' ') ||
+          'This app needs a newer version of Ghost.'
+        : undefined,
+  };
 }

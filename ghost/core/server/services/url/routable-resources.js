@@ -1,4 +1,5 @@
 const errors = require('@tryghost/errors');
+const { builder: f } = require('../../lib/filters');
 
 /**
  * Enumerates the routable resources of a type: the rows the URL service would
@@ -18,20 +19,24 @@ const TYPE_CONFIG = {
   posts: {
     modelName: 'Post',
     table: 'posts',
-    filter: 'status:published+type:post',
+    filter: f.and(f.eq('status', 'published'), f.eq('type', 'post')),
     canCarryRelations: true,
   },
-  pages: { modelName: 'Post', table: 'posts', filter: 'status:published+type:page' },
+  pages: {
+    modelName: 'Post',
+    table: 'posts',
+    filter: f.and(f.eq('status', 'published'), f.eq('type', 'page')),
+  },
   tags: {
     modelName: 'Tag',
     table: 'tags',
-    filter: 'visibility:public',
+    filter: f.eq('visibility', 'public'),
     shouldHavePosts: { joinTo: 'tag_id', joinTable: 'posts_tags' },
   },
   authors: {
     modelName: 'User',
     table: 'users',
-    filter: 'visibility:public',
+    filter: f.eq('visibility', 'public'),
     shouldHavePosts: { joinTo: 'author_id', joinTable: 'posts_authors' },
   },
 };

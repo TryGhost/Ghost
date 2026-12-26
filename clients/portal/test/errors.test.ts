@@ -21,6 +21,47 @@ describe('error messages are set correctly', () => {
     vi.clearAllMocks();
   });
 
+  test('keeps the default and generic fallbacks for thrown values without a message', () => {
+    expect(chooseBestErrorMessage('network error', 'Try again')).toBe('Try again');
+    expect(chooseBestErrorMessage('network error')).toBe(
+      'translated An error occurred: network error',
+    );
+    expect(chooseBestErrorMessage(null)).toBe('translated An error occurred');
+    expect(() => chooseBestErrorMessage(null, 'Try again')).toThrow(TypeError);
+  });
+
+  test('handles thrown callables with messages and rejects malformed message values', () => {
+    const error = Object.assign(() => {}, { message: 'Invalid verification code' });
+    expect(chooseBestErrorMessage(error)).toBe('translated Invalid verification code');
+    expect(() => chooseBestErrorMessage({ message: 42 })).toThrow(TypeError);
+  });
+
+  test('reads messages from boxed strings and proxies like plain ones', () => {
+    const boxed = { message: new String('Too many attempts try again in 5 minutes.') };
+    expect(chooseBestErrorMessage(boxed, 'Try again')).toBe(
+      'translated Too many attempts try again in 5 minutes.',
+    );
+
+    const proxied = new Proxy(
+      {},
+      { get: (_, key) => (key === 'message' ? 'Invalid verification code' : undefined) },
+    );
+    expect(chooseBestErrorMessage(proxied, 'Try again')).toBe(
+      'translated Invalid verification code',
+    );
+  });
+
+  test('keeps unchecked server codes and properties as sent', async () => {
+    const response = new Response(
+      '{"errors":[{"message":42,"code":7,"property":{"key":"custom"}}]}',
+      { status: 422 },
+    );
+    const error = await HumanReadableError.fromApiResponse(response);
+    expect(error?.message).toBe('42');
+    expect(error?.code).toBe(7);
+    expect(error?.property).toEqual({ key: 'custom' });
+  });
+
   test('handles 400 error without defaultMessage', async () => {
     const error = new Response('{"errors":[{"message":"This is a 400 error"}]}', { status: 400 });
     const humanReadableError = await HumanReadableError.fromApiResponse(error);

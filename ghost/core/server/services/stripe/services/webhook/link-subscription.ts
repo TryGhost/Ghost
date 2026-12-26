@@ -1,15 +1,6 @@
 import errors from '@tryghost/errors';
 import { isUniqueViolation } from '../../../../lib/db-errors';
-
-/** Where a paid member came from, as the member repository saves it with their subscription. */
-export interface MemberAttribution {
-  id: string | null;
-  url: string | null;
-  type: string | null;
-  referrerSource: string | null;
-  referrerMedium: string | null;
-  referrerUrl: string | null;
-}
+import type { Attribution } from '../../../../lib/db-types/attribution';
 
 /**
  * A Stripe subscription to link to a member, as the member repository's `linkSubscription` takes
@@ -21,7 +12,7 @@ export interface SubscriptionLink {
   id: string;
   subscription: { id: string; customer: string };
   offerId?: string | undefined;
-  attribution?: MemberAttribution;
+  attribution?: Attribution;
 }
 
 /** The part of the member repository that links a Stripe subscription to a member. */

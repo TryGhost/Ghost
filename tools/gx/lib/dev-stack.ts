@@ -171,7 +171,7 @@ export function unusedDatabases(
 // snapshot in the MySQL container's /tmp with sha1(root).slice(0, 8)
 const E2E_KEYED_NAMES = [
   /^ghost-dev-e2e-([0-9a-f]{8})$/,
-  /^ghost_e2e_([0-9a-f]{8})_(?:base|[0-9a-f]{8}(?:_[0-9a-f]{4}){3}_[0-9a-f]{12})$/,
+  /^ghost_e2e_([0-9a-f]{8})_(?:base|template|worker_\d+|[0-9a-f]{8}(?:_[0-9a-f]{4}){3}_[0-9a-f]{12})$/,
   /^ghost_e2e_([0-9a-f]{8})_base\.sql$/,
 ];
 

@@ -52,7 +52,7 @@ const EditForm: React.FC<Props> = ({ comment, openForm, parent }) => {
           id: comment.id,
           html,
         },
-        parent: parent,
+        parent,
       });
     },
     [parent, comment, dispatchAction],

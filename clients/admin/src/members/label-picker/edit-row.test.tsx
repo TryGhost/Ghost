@@ -3,6 +3,15 @@ import { type ErrorResponse, ValidationError } from '@tryghost/admin-x-framework
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 
+vi.mock('@/automations/api', () => ({
+  useLabelAutomations: () => ({
+    matches: [],
+    isLoading: false,
+    isError: false,
+    check: vi.fn().mockResolvedValue([]),
+  }),
+}));
+
 const label = {
   id: '1',
   name: 'Existing',
@@ -102,5 +111,19 @@ describe('EditRow', () => {
 
     expect(await screen.findByText('Name is required')).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('keeps the edit row usable after a failed deletion', async () => {
+    const { onDelete, onCancel } = renderEditRow({
+      onDelete: vi.fn().mockRejectedValue(new Error('Deletion refused')),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await screen.findByText('Delete label?');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(screen.queryByText('Delete label?')).not.toBeInTheDocument());
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(label.id);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 });

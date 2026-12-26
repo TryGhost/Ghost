@@ -21,8 +21,8 @@ and nothing else. The contract follows the BetterAuth client:
   throws, while a transport failure (and the global upgrade/maintenance states)
   does;
 - `error.code` is set only where a screen branches on it
-  (`USER_NOT_FOUND`, `INVALID_PASSWORD`, `PASSWORD_RESET_REQUIRED`,
-  `INVALID_CODE`); `error.message` is the text to show;
+  (`INVALID_PASSWORD`, `PASSWORD_RESET_REQUIRED`, `INVALID_CODE`);
+  `error.message` is the text to show;
 - sign in reports a required emailed code as data
   (`{twoFactorRedirect: true}`), with Ghost's reason as an extension field;
 - `invitation`, `setup`, `useSetupStatus`, `useInvitation` and

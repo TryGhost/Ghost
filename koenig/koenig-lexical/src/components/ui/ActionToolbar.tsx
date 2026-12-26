@@ -1,6 +1,11 @@
 import {useKoenigSelectedCardContext} from '../../context/KoenigSelectedCardContext';
+import type React from 'react';
 
-export function ActionToolbar({isVisible, children, ...props}) {
+interface ActionToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
+    isVisible: boolean;
+}
+
+export function ActionToolbar({isVisible, children, ...props}: ActionToolbarProps) {
     const {isDragging} = useKoenigSelectedCardContext();
 
     if (isVisible && !isDragging) {

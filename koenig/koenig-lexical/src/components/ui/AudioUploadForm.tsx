@@ -1,12 +1,21 @@
-export function AudioUploadForm({onFileChange, fileInputRef, mimeTypes = ['audio/*']}) {
+import React from 'react';
+
+interface AudioUploadFormProps {
+    onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    fileInputRef: React.Ref<HTMLInputElement>;
+    mimeTypes?: string[];
+}
+
+export function AudioUploadForm({onFileChange, fileInputRef, mimeTypes = ['audio/*']}: AudioUploadFormProps) {
     return (
-        <form onChange={onFileChange}>
+        <form>
             <input
                 ref={fileInputRef}
                 accept={mimeTypes.join(',')}
                 hidden={true}
                 name="audio-input"
                 type='file'
+                onChange={onFileChange}
             />
         </form>
     );

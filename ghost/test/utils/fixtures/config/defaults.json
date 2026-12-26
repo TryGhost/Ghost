@@ -15,6 +15,12 @@
             "maxWait": 604800000,
             "freeRetries": 4
         },
+        "user_login_email": {
+            "minWait": 600000,
+            "maxWait": 3600000,
+            "lifetime": 3600,
+            "freeRetries": 9
+        },
         "user_reset": {
             "minWait": 3600000,
             "maxWait": 3600000,
@@ -130,9 +136,15 @@
             "lifetime": 3600
         },
         "presence_block": {
-            "freeRetries": 11,
-            "minWait": 10000,
-            "maxWait": 10000,
+            "freeRetries": 29,
+            "minWait": 3000,
+            "maxWait": 3000,
+            "lifetime": 10
+        },
+        "presence_leave_block": {
+            "freeRetries": 59,
+            "minWait": 3000,
+            "maxWait": 3000,
             "lifetime": 10
         },
         "email_preview_block": {
@@ -148,5 +160,10 @@
         "fixtures": "core/server/data/schema/fixtures/fixtures",
         "defaultSettings": "core/server/data/schema/default-settings/default-settings",
         "assetSrc": "core/frontend/src"
+    },
+    "updateCheck": {
+        "enabled": true,
+        "url": "https://updates.ghost.org",
+        "forceUpdate": false
     }
 }

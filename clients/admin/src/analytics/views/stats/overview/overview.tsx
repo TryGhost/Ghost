@@ -1,4 +1,3 @@
-import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import LatestPost from './components/latest-post';
 import OverviewKPIs from './components/overview-kpis';
 import React, { useMemo } from 'react';
@@ -10,8 +9,6 @@ import { ALL_AUDIENCES } from '@/shared/analytics/constants';
 import { type GhAreaChartDataItem } from '@tryghost/shade/patterns';
 import { H3 } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
-import { NavbarActions } from '@tryghost/shade/components';
-import { useShade } from '@tryghost/shade/app';
 import {
   centsToDollars,
   formatQueryDate,
@@ -46,14 +43,14 @@ export const HelpCard: React.FC<HelpCardProps> = ({
   return (
     <a
       className={cn(
-        'group/card block rounded-xl border bg-card p-6 transition-all hover:bg-table-row-hover hover:shadow-xs',
+        'group/card block rounded-xl border bg-card p-6 transition-all hover:bg-table-row-hover hover:shadow-xs analytics-phone:p-4 analytics-phone:hover:bg-card analytics-phone:hover:shadow-none',
         className,
       )}
       href={url}
       rel="noreferrer"
       target="_blank"
     >
-      <div className="flex items-center gap-6">
+      <div className="flex items-center gap-6 analytics-phone:gap-4">
         {children}
         <div className="flex flex-col gap-0.5 leading-tight">
           <span className="text-base font-semibold">{title}</span>
@@ -82,7 +79,6 @@ type GrowthChartDataItem = {
 };
 
 const Overview: React.FC = () => {
-  const { admin7Design } = useShade();
   const paidMembersEnabled = usePaidMembersEnabled();
   const { range } = useAnalytics();
   const { statsConfig, isLoading: isConfigLoading } = useAnalyticsData();
@@ -109,7 +105,7 @@ const Overview: React.FC = () => {
     site_uuid: statsConfig?.id || '',
     date_from: formatQueryDate(startDate),
     date_to: formatQueryDate(endDate),
-    timezone: timezone,
+    timezone,
     member_status: getAudienceQueryParam(ALL_AUDIENCES),
   };
 
@@ -245,11 +241,7 @@ const Overview: React.FC = () => {
 
   return (
     <StatsLayout>
-      <StatsHeader>
-        <NavbarActions>
-          <DateRangeSelect excludeRanges={['today']} />
-        </NavbarActions>
-      </StatsHeader>
+      <StatsHeader excludeRanges={['today']} />
       <StatsView isLoading={isPageLoading} loadingComponent={<></>}>
         <OverviewKPIs
           currencySymbol={currencySymbol}
@@ -265,8 +257,8 @@ const Overview: React.FC = () => {
         />
         <LatestPost isLoading={isLatestPostLoading} latestPostStats={latestPostStats} />
         <TopPosts isLoading={isTopPostsLoading} topPostsData={topPostsData} />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <H3 className="mt-4 -mb-4 lg:col-span-2">Grow your audience</H3>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 analytics-phone:gap-4">
+          <H3 className="mt-4 -mb-4 lg:col-span-2 analytics-phone:-mb-1">Grow your audience</H3>
           <HelpCard
             description="Find out how to review the performance of your content and get the most out of post analytics in Ghost."
             title="Understanding analytics in Ghost"
@@ -274,14 +266,12 @@ const Overview: React.FC = () => {
           >
             <div
               className={cn(
-                'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100',
-                admin7Design
-                  ? 'bg-blue-500/20'
-                  : 'bg-gradient-to-tr from-[#14B8FF]/20 to-[#00BBA7]/20',
+                'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100 analytics-phone:size-16 analytics-phone:min-w-16',
+                'bg-blue-500/20',
               )}
             >
               <LucideIcon.ChartColumnIncreasing
-                className={admin7Design ? 'text-blue-600' : 'text-[#00BBA7]'}
+                className="text-blue-600"
                 size={20}
                 strokeWidth={1.5}
               />
@@ -294,17 +284,11 @@ const Overview: React.FC = () => {
           >
             <div
               className={cn(
-                'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100',
-                admin7Design
-                  ? 'bg-yellow-500/20'
-                  : 'bg-gradient-to-tl from-[#FDC700]/20 to-[#FF2056]/20',
+                'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100 analytics-phone:size-16 analytics-phone:min-w-16',
+                'bg-yellow-500/20',
               )}
             >
-              <LucideIcon.Globe
-                className={admin7Design ? 'text-yellow-600' : 'text-[#FE9A00]'}
-                size={20}
-                strokeWidth={1.5}
-              />
+              <LucideIcon.Globe className="text-yellow-600" size={20} strokeWidth={1.5} />
             </div>
           </HelpCard>
         </div>

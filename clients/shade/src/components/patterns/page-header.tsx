@@ -154,18 +154,27 @@ PageHeaderSelectTrigger.displayName = 'PageHeaderSelectTrigger';
 // Title-block primitives
 // ---------------------------------------------------------------------------
 
+// The trail sits level with the actions, at the size Breadcrumb gives it.
 // Crumbs truncate rather than wrapping under the title or running under the
-// actions. They render as blocks, since a flex link can't show an ellipsis.
-// Earlier crumbs keep their width up to a cap, so a long one can't crowd out
-// the current page, which shrinks to fit the rest.
-const breadcrumbFitClassName =
-  'min-w-0 [&_nav]:min-w-0 [&_ol]:flex-nowrap [&_li]:shrink-0 [&_li>*]:block [&_li>*]:truncate [&_li:not(:last-child)>*]:max-w-40 [&_li:last-child]:min-w-0 [&_li:last-child]:shrink';
+// actions. Links and the current page render as blocks, since a flex element
+// can't show an ellipsis; anything else in a crumb (a badge, a skeleton)
+// keeps its own layout. Earlier crumbs keep their width up to a cap, so a
+// long one can't crowd out the current page, which shrinks to fit the rest.
+const breadcrumbFitClassName = [
+  'min-w-0 [&_li]:shrink-0 [&_li:last-child]:min-w-0 [&_li:last-child]:shrink [&_nav]:min-w-0 [&_ol]:flex-nowrap',
+  '[&_[data-slot=breadcrumb-link]]:block [&_[data-slot=breadcrumb-link]]:truncate [&_li:not(:last-child)>[data-slot=breadcrumb-link]]:max-w-40',
+  '[&_[data-slot=breadcrumb-page]]:block [&_[data-slot=breadcrumb-page]]:truncate',
+].join(' ');
 
+/**
+ * The trail above the title: pass it a `Breadcrumb`, from the section the page
+ * belongs to down to the current page.
+ */
 function PageHeaderBreadcrumb({ className, children }: PropsWithChildrenAndClassName) {
   return (
     <Inline
       align="center"
-      className={cn('pt-1 text-sm text-muted-foreground', breadcrumbFitClassName, className)}
+      className={cn('text-muted-foreground', breadcrumbFitClassName, className)}
       data-page-header="breadcrumb"
       gap="sm"
     >
@@ -211,9 +220,11 @@ function PageHeaderMeta({ className, children }: PropsWithChildrenAndClassName) 
 }
 
 /**
- * `Title` accepts heading text plus optional `Count`, `Description`, and `Meta`
- * children. `Count` flows inline inside the H1; `Description` and `Meta` stack
- * below the heading.
+ * `Title` accepts heading text plus optional `Breadcrumb`, `Count`,
+ * `Description`, and `Meta` children. `Count` flows inline inside the H1;
+ * `Description` and `Meta` stack below the heading. A `Breadcrumb` stacks
+ * above it, so under a large title it is drawn above the large heading
+ * rather than in the header row beside it.
  */
 function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName) {
   const largeTitle = React.useContext(PageHeaderLargeTitleContext);
@@ -222,22 +233,31 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
 
   const headingChildren: React.ReactNode[] = [];
   const subTextChildren: React.ReactNode[] = [];
+  const aboveChildren: React.ReactNode[] = [];
 
-  React.Children.forEach(children, (child) => {
-    if (!React.isValidElement(child)) {
-      headingChildren.push(child);
-      return;
-    }
-
-    switch (child.type) {
-      case PageHeaderDescription:
-      case PageHeaderMeta:
-        subTextChildren.push(child);
-        break;
-      default:
+  const collect = (nodes: React.ReactNode) =>
+    React.Children.forEach(nodes, (child) => {
+      if (!React.isValidElement<{ children?: React.ReactNode }>(child)) {
         headingChildren.push(child);
-    }
-  });
+        return;
+      }
+
+      switch (child.type) {
+        case React.Fragment:
+          collect(child.props.children);
+          break;
+        case PageHeaderBreadcrumb:
+          aboveChildren.push(child);
+          break;
+        case PageHeaderDescription:
+        case PageHeaderMeta:
+          subTextChildren.push(child);
+          break;
+        default:
+          headingChildren.push(child);
+      }
+    });
+  collect(children);
 
   // Shown large above the page's header, the title is that heading; the one
   // in the header is a stand-in, fading in as the header takes over
@@ -257,6 +277,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
         {largeTitle.slot &&
           createPortal(
             <Stack data-page-header="large-title" gap="none">
+              {aboveChildren}
               <H1
                 className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
                 data-large-title=""
@@ -282,9 +303,10 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
     </H1>
   );
 
-  if (subTextChildren.length > 0) {
+  if (subTextChildren.length > 0 || aboveChildren.length > 0) {
     return (
       <Stack data-page-header="title-body" gap="none">
+        {aboveChildren}
         {heading}
         {subTextChildren}
       </Stack>

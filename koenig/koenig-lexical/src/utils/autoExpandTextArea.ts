@@ -1,6 +1,7 @@
 import {useEffect} from 'react';
+import type {RefObject} from 'react';
 
-const useAutoExpandTextArea = ({el, value}) => {
+const useAutoExpandTextArea = ({el, value}: {el: RefObject<HTMLTextAreaElement | null>; value: string}): void => {
     useEffect(() => {
         const element = el.current;
         if (element) {

@@ -138,7 +138,7 @@ const NewslettersTabContent: React.FC<NewslettersTabContentProps> = ({ filter })
         }
         confirm({
           title: 'Error verifying email address',
-          prompt: prompt,
+          prompt,
           okLabel: 'Close',
           cancelLabel: '',
           onOk: (confirmModal) => confirmModal?.remove(),

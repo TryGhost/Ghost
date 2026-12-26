@@ -1,6 +1,17 @@
-const clean = require('../utils/clean');
 const url = require('../utils/url');
 const rolePermissions = require('../../../../../../auth/permissions/role-permissions');
+const utils = require('../../../index');
+
+// The Content API returns these user fields as null when they are empty
+const NULL_WHEN_EMPTY_IN_CONTENT_API = [
+  'twitter',
+  'bio',
+  'website',
+  'facebook',
+  'meta_title',
+  'meta_description',
+  'location',
+];
 
 const toPermissionJSON = (perm) => ({
   action_type: perm.action_type,
@@ -33,7 +44,13 @@ module.exports = (model, frame) => {
     }));
   }
 
-  clean.author(jsonModel, frame);
+  if (utils.isContentAPI(frame)) {
+    for (const field of NULL_WHEN_EMPTY_IN_CONTENT_API) {
+      if (jsonModel[field] === '') {
+        jsonModel[field] = null;
+      }
+    }
+  }
 
   return jsonModel;
 };

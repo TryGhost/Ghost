@@ -22,6 +22,19 @@ export function isUniqueViolation(err: unknown): boolean {
   );
 }
 
+export function isForeignKeyViolation(err: unknown): boolean {
+  const failed = DatabaseError.safeParse(err);
+  if (!failed.success) {
+    return false;
+  }
+  const { code, message } = failed.data;
+  return (
+    code === 'ER_ROW_IS_REFERENCED_2' ||
+    code === 'ER_NO_REFERENCED_ROW_2' ||
+    (code.startsWith('SQLITE_CONSTRAINT') && message.includes('FOREIGN KEY constraint failed'))
+  );
+}
+
 /**
  * The column a unique index over that one column of `table` holds, when that index rejected the
  * write `err` failed with: `name` when another row has the name, for example. Undefined when `err`

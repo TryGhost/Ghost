@@ -32,7 +32,7 @@ describe('Member location maps', () => {
     await expect
       .element(page.getByRole('img', { name: 'Reunion — approximate country location' }))
       .toBeVisible();
-    await expect.element(page.getByTestId('member-detail-location')).toHaveTextContent('Réunion');
+    await expect.element(page.getByTestId('member-detail-location')).toMatchTextContent('Réunion');
     await expect
       .element(page.getByTestId('member-location-map-header'))
       .toHaveAttribute('data-member-map-location', 'known');
@@ -61,7 +61,7 @@ describe('Member location maps', () => {
         .toBeVisible();
       await expect
         .element(page.getByTestId('member-detail-title'))
-        .toHaveTextContent('Ada Lovelace');
+        .toMatchTextContent('Ada Lovelace');
       await expect(page.getByRole('heading', { name: 'Ada Lovelace', level: 2 })).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'ada@example.com' })).toHaveCount(0);
     },
@@ -83,7 +83,7 @@ describe('Member location maps', () => {
   it('keeps the new-member form without a map', async () => {
     fakeMembers([]);
     await renderAdminApp('/members/new');
-    await expect.element(page.getByTestId('member-detail-title')).toHaveTextContent('New member');
+    await expect.element(page.getByTestId('member-detail-title')).toMatchTextContent('New member');
     await expect.element(page.getByLabelText('Name')).toBeVisible();
     await expect(page.getByTestId('member-location-map-header')).toHaveCount(0);
   });

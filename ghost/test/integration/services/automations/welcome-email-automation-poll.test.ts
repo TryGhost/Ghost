@@ -765,32 +765,42 @@ describe('welcome email automations poll', function () {
         next_welcome_email_automated_email_id: automatedEmail.id,
         ready_at: readyAt,
       });
+    const claimedIds: string[] = [];
     for (let i = 0; i < MAX_RUNS_PER_BATCH - 1; i += 1) {
-      await createRunReadyAt(new Date(Date.now() - 1000));
+      const run = await createRunReadyAt(new Date(Date.now() - 1000));
+      claimedIds.push(run.id);
     }
-    await createRunReadyAt(new Date(Date.now() + 60 * 1000));
-    await createRunReadyAt(new Date(Date.now() + 60 * 1000));
+    await createRunReadyAt(new Date(Date.now() - 1000));
+    const remainingRun = await createRunReadyAt(new Date(Date.now() + 60 * 1000));
 
     const holder = await testUtils.knex.transaction();
-    await holder('welcome_email_automation_runs').select('id').forUpdate();
-    const polls: Promise<void>[] = [];
+    let poll = Promise.resolve();
     try {
+      // Hold the competing claim open so the poll first reads a full batch.
+      await holder('welcome_email_automation_runs')
+        .whereIn('id', claimedIds)
+        .update({ step_started_at: new Date(), step_attempts: 1 });
       await waitForDueRunReads(1, () => {
-        polls.push(welcomeEmailAutomationPoll(options));
+        poll = welcomeEmailAutomationPoll(options);
+        // Observe any early rejection until the transaction releases its locks.
+        void poll.catch(() => {});
       });
       clock.tick(2 * 60 * 1000);
-      await waitForDueRunReads(1, () => {
-        polls.push(welcomeEmailAutomationPoll(options));
-      });
-    } finally {
       await holder.commit();
+    } finally {
+      if (!holder.isCompleted()) {
+        await holder.rollback();
+      }
+      await poll;
     }
-    await Promise.all(polls);
 
-    sinon.assert.calledOnce(options.enqueueAnotherPollAt);
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, new Date());
+    sinon.assert.calledOnce(options.memberWelcomeEmailService.send);
+    assert.equal((await readRun(remainingRun.id)).exit_reason, null);
 
     await welcomeEmailAutomationPoll(options);
 
-    sinon.assert.callCount(options.memberWelcomeEmailService.send, MAX_RUNS_PER_BATCH + 1);
+    sinon.assert.calledTwice(options.memberWelcomeEmailService.send);
+    assert.equal((await readRun(remainingRun.id)).exit_reason, 'finished');
   });
 });

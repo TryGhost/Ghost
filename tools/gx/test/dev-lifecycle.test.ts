@@ -46,8 +46,12 @@ async function stack(
     const fs = require('node:fs');
     ${options.resistTerm ? "process.on('SIGTERM', () => {});" : ''}
     const server = net.createServer(socket => socket.end());
-    server.listen(0, '127.0.0.1', () => fs.writeFileSync(${JSON.stringify(infoFile)},
-      JSON.stringify({port: server.address().port, pid: process.pid})));
+    server.listen(0, '127.0.0.1', () => {
+      // Rename so the test never reads the file before it has its contents
+      fs.writeFileSync(${JSON.stringify(`${infoFile}.tmp`)},
+        JSON.stringify({port: server.address().port, pid: process.pid}));
+      fs.renameSync(${JSON.stringify(`${infoFile}.tmp`)}, ${JSON.stringify(infoFile)});
+    });
   `;
   // As an Nx task, the listener leads its own process group under a leader that stays up
   const task = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(server)}],

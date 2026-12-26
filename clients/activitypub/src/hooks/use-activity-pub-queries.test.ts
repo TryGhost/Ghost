@@ -101,6 +101,30 @@ describe('useReplyChainForUser', () => {
     expect(mockApi.getPost).toHaveBeenCalledTimes(1);
     expect(mockApi.getPost).toHaveBeenCalledWith('post-1');
   });
+
+  it('caches the reader format separately', async () => {
+    const queryClient = createQueryClient();
+    const wrapper = createWrapper(queryClient);
+    const replyChain = { ancestors: { chain: [], hasMore: false }, children: [], next: null };
+    const inlineChain = { ...replyChain, post: { id: 'post-1', content: 'inline' } };
+    const readerChain = { ...replyChain, post: { id: 'post-1', content: 'reader' } };
+
+    mockApi.getReplies.mockImplementation(async (_id: string, _next?: string, format?: string) =>
+      format === 'reader' ? readerChain : inlineChain,
+    );
+
+    const inline = renderHook(() => useReplyChainForUser('index', 'post-1'), { wrapper });
+    await waitFor(() => expect(inline.result.current.data).toEqual(inlineChain));
+
+    const reader = renderHook(() => useReplyChainForUser('index', 'post-1', 'reader'), {
+      wrapper,
+    });
+    await waitFor(() => expect(reader.result.current.data).toEqual(readerChain));
+
+    expect(mockApi.getReplies).toHaveBeenCalledWith('post-1', undefined, undefined);
+    expect(mockApi.getReplies).toHaveBeenCalledWith('post-1', undefined, 'reader');
+    expect(inline.result.current.data).toEqual(inlineChain);
+  });
 });
 
 describe('useDeleteMutationForUser', () => {

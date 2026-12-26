@@ -256,7 +256,7 @@ export function generateDecoratorNode({nodeType, properties, defaultRenderFn, ve
         exportJSON(): SerializedGeneratedDecoratorNode {
             const dataset = {
                 type: nodeType,
-                version: version,
+                version,
                 ...internalProps.reduce((obj: Record<string, unknown>, prop) => {
                     obj[prop.name] = this[prop.name];
                     return obj;

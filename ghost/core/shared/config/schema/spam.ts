@@ -59,6 +59,9 @@ export const spam = knownKeys('spam', {
   user_login: limiter(
     'Staff sign-in attempts per IP, and member sign-in requests per email and IP.',
   ),
+  user_login_email: limiter(
+    'Staff sign-in attempts per email, across IPs, so rotating IPs cannot keep guessing one password.',
+  ),
   user_reset: limiter('Staff password reset requests per email and IP.'),
   send_verification_code_user: limiter(
     'Staff verification emails per user, across IPs and sessions.',
@@ -80,7 +83,10 @@ export const spam = knownKeys('spam', {
   webmentions_block: limiter('Incoming webmentions per IP.'),
   upgrade_api_block: limiter('Requests to the upgrade routes per IP.'),
   upgrade_block: limiter('Upgrade requests per staff user.'),
-  presence_block: limiter('Editor presence requests per staff user, counted in process memory.'),
+  presence_block: limiter('Editor presence polls per staff user, counted in process memory.'),
+  presence_leave_block: limiter(
+    'Editor presence leave requests per staff user, counted in process memory.',
+  ),
   staff_invite_block: limiter('Staff invitations sent, across the whole site.'),
   member_email_update: limiter('Member email change requests per member, across IP addresses.'),
   email_preview_block: limiter('Test newsletter sends, across the whole site.'),

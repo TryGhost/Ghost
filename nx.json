@@ -5,7 +5,8 @@
     "sharedGlobals": [
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-workspace.yaml",
-      "{workspaceRoot}/pnpm-lock.yaml"
+      "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/.nx-cache-version"
     ]
   },
   "parallel": 4,
@@ -47,6 +48,16 @@
     "test:ci:*": {
       "cache": true,
       "inputs": ["default", "^default"]
+    },
+    "test:acceptance": {
+      "cache": true,
+      "parallelism": false,
+      "inputs": ["default", "^default", { "env": "CI" }],
+      "outputs": [
+        "{projectRoot}/playwright-report",
+        "{projectRoot}/test-results",
+        "{projectRoot}/test/**/__screenshots__/**"
+      ]
     },
     "dev": {
       "dependsOn": ["^dev"],

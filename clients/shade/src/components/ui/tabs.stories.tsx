@@ -266,3 +266,50 @@ export const CountBackgrounds: Story = {
     },
   },
 };
+
+export const CountWidths: Story = {
+  render: () => (
+    <Tabs defaultValue="1" variant="underline">
+      <TabsList>
+        {['1', '4', '12', '128', '1,234', '12.5k'].map((count) => (
+          <TabsTrigger key={count} value={count}>
+            Count
+            <TabsTriggerCount>{count}</TabsTriggerCount>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A count is never narrower than it is tall, so a single digit sits in a circle. Longer counts widen it into a pill instead of overflowing.',
+      },
+    },
+  },
+};
+
+export const MobileOverflow: Story = {
+  render: () => (
+    <ShadeApp darkMode={false}>
+      <Tabs className="max-w-80" defaultValue="administrators" variant="underline">
+        <TabsList>
+          <TabsTrigger value="administrators">Administrators</TabsTrigger>
+          <TabsTrigger value="editors">Editors</TabsTrigger>
+          <TabsTrigger value="authors">Authors</TabsTrigger>
+          <TabsTrigger value="contributors">Contributors</TabsTrigger>
+          <TabsTrigger value="invited">Invited</TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </ShadeApp>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Below 1024px, tabs have a 24px fade only at edges with more tabs to scroll to. Resize or scroll to compare the start, middle and end.',
+      },
+    },
+  },
+};

@@ -5,7 +5,8 @@ import InMemoryJobsBackend from '../../../../../core/server/adapters/jobs/InMemo
 import type ProcessWebmentionJob from '../../../../../core/server/services/mentions/process-webmention-job';
 
 const JOBS_SERVICE_PATH = '../../../../../core/server/services/jobs-service';
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const logging = require('@tryghost/logging');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
 const MentionController = require('../../../../../core/server/services/mentions/mention-controller');

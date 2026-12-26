@@ -42,9 +42,3 @@ export const AppScopesSchema = z.codec(
   z.array(z.enum(KEYS)),
   { decode: byRegistryOrder, encode: byRegistryOrder },
 );
-
-/**
- * Why a manifest with `optional_scopes` is refused: until Ghost does something with optional
- * scopes, so no developer thinks it already does.
- */
-export const OPTIONAL_SCOPES_REFUSED = 'Optional scopes aren’t supported yet';

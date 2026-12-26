@@ -12,6 +12,7 @@ const settingsCache = require('../../../core/shared/settings-cache');
 const events = require('../../../core/server/lib/common/events');
 const configUtils = require('../../utils/config-utils');
 const urlUtilsHelper = require('../../utils/url-utils');
+const { parseCondition } = require('../../../core/server/lib/filters');
 const context = testUtils.context.owner;
 const markdownToLexical = testUtils.DataGenerator.markdownToLexical;
 
@@ -101,23 +102,36 @@ describe('Post Model', function () {
             assert.equal(paginationResult.data.length, 30);
 
             // Test featured pages
-            paginationResult = await models.Post.findPage({ limit: 10, filter: 'featured:true' });
+            paginationResult = await models.Post.findPage({
+              limit: 10,
+              filter: parseCondition('featured:true'),
+            });
             assert.equal(paginationResult.meta.pagination.page, 1);
             assert.equal(paginationResult.meta.pagination.limit, 10);
             assert.equal(paginationResult.meta.pagination.pages, 1);
             assert.equal(paginationResult.data.length, 2);
 
             // Test both boolean formats for featured pages
-            paginationResult = await models.Post.findPage({ limit: 10, filter: 'featured:1' });
+            paginationResult = await models.Post.findPage({
+              limit: 10,
+              filter: parseCondition('featured:1'),
+            });
             assert.equal(paginationResult.meta.pagination.page, 1);
             assert.equal(paginationResult.meta.pagination.limit, 10);
             assert.equal(paginationResult.meta.pagination.pages, 1);
             assert.equal(paginationResult.data.length, 2);
 
-            paginationResult = await models.Post.findPage({ limit: 10, page: 2, status: 'all' });
+            paginationResult = await models.Post.findPage({
+              filter: parseCondition('status:[published,draft,scheduled,sent]'),
+              limit: 10,
+              page: 2,
+            });
             assert.equal(paginationResult.meta.pagination.pages, 11);
 
-            paginationResult = await models.Post.findPage({ limit: 'all', status: 'all' });
+            paginationResult = await models.Post.findPage({
+              filter: parseCondition('status:[published,draft,scheduled,sent]'),
+              limit: 'all',
+            });
             assert.equal(paginationResult.meta.pagination.page, 1);
             assert.equal(paginationResult.meta.pagination.limit, 'all');
             assert.equal(paginationResult.meta.pagination.pages, 1);
@@ -126,25 +140,37 @@ describe('Post Model', function () {
 
           it('can findPage for tag, with various options', async function () {
             // Test tag filter
-            let paginationResult = await models.Post.findPage({ page: 1, filter: 'tags:bacon' });
+            let paginationResult = await models.Post.findPage({
+              page: 1,
+              filter: parseCondition('tags:bacon'),
+            });
             assert.equal(paginationResult.meta.pagination.page, 1);
             assert.equal(paginationResult.meta.pagination.limit, 15);
             assert.equal(paginationResult.meta.pagination.pages, 1);
             assert.equal(paginationResult.data.length, 2);
 
-            paginationResult = await models.Post.findPage({ page: 1, filter: 'tags:kitchen-sink' });
+            paginationResult = await models.Post.findPage({
+              page: 1,
+              filter: parseCondition('tags:kitchen-sink'),
+            });
             assert.equal(paginationResult.meta.pagination.page, 1);
             assert.equal(paginationResult.meta.pagination.limit, 15);
             assert.equal(paginationResult.meta.pagination.pages, 1);
             assert.equal(paginationResult.data.length, 2);
 
-            paginationResult = await models.Post.findPage({ page: 1, filter: 'tags:injection' });
+            paginationResult = await models.Post.findPage({
+              page: 1,
+              filter: parseCondition('tags:injection'),
+            });
             assert.equal(paginationResult.meta.pagination.page, 1);
             assert.equal(paginationResult.meta.pagination.limit, 15);
             assert.equal(paginationResult.meta.pagination.pages, 2);
             assert.equal(paginationResult.data.length, 15);
 
-            paginationResult = await models.Post.findPage({ page: 2, filter: 'tags:injection' });
+            paginationResult = await models.Post.findPage({
+              page: 2,
+              filter: parseCondition('tags:injection'),
+            });
             assert.equal(paginationResult.meta.pagination.page, 2);
             assert.equal(paginationResult.meta.pagination.limit, 15);
             assert.equal(paginationResult.meta.pagination.pages, 2);
@@ -738,7 +764,9 @@ describe('Post Model', function () {
         assertExists(eventsTriggered['user.attached']);
 
         // Set the status to published to check that `published_at` is set.
-        const publishedPost = await createdPost.save({ status: 'published' }, context);
+        const publishedPost = await models.Base.transaction((transacting) =>
+          createdPost.save({ status: 'published' }, { ...context, transacting }),
+        );
         assert(publishedPost.get('published_at') instanceof Date);
         assert.equal(
           publishedPost.get('published_by'),
@@ -812,7 +840,9 @@ describe('Post Model', function () {
         assertExists(eventsTriggered['user.attached']);
 
         // Set the status to published to check that `published_at` is set.
-        const publishedPost = await createdPost.save({ status: 'published' }, context);
+        const publishedPost = await models.Base.transaction((transacting) =>
+          createdPost.save({ status: 'published' }, { ...context, transacting }),
+        );
         assert(publishedPost.get('published_at') instanceof Date);
         assert.equal(
           publishedPost.get('published_by'),
@@ -1869,7 +1899,7 @@ describe('Post Model', function () {
       assert.equal(preReassignPosts.length, 2 * staffCount);
 
       const preReassignOwnerWithPosts = await models.Post.findAll({
-        filter: `authors:${ownerData.slug}`,
+        filter: parseCondition(`authors:${ownerData.slug}`),
         context: { internal: true },
       });
       assert.equal(preReassignOwnerWithPosts.length, 2);
@@ -1881,7 +1911,7 @@ describe('Post Model', function () {
       assert.equal(postReassignPosts.length, 2 * staffCount);
 
       const postReassignOwnerWithPosts = await models.Post.findAll({
-        filter: `authors:${ownerData.slug}`,
+        filter: parseCondition(`authors:${ownerData.slug}`),
         context: { internal: true },
       });
       // 2 own and 2 reassigned from the other author
@@ -1942,14 +1972,14 @@ describe('Post Model', function () {
       ]);
 
       const preReassignAuthorWithPosts = await models.Post.findAll({
-        filter: `authors:${authorData.slug}`,
+        filter: parseCondition(`authors:${authorData.slug}`),
         context: { internal: true },
       });
       // 2 from 'posts:mu' fixtures and 3 inserted in the test case
       assert.equal(preReassignAuthorWithPosts.length, 5);
 
       const preReassignOtherAuthorWithPosts = await models.Post.findAll({
-        filter: `authors:${otherAuthorDate.slug}`,
+        filter: parseCondition(`authors:${otherAuthorDate.slug}`),
         context: { internal: true },
       });
       // 2 from 'posts:mu' fixtures and 1 inserted in the test case
@@ -1958,21 +1988,21 @@ describe('Post Model', function () {
       await models.Post.reassignByAuthor(authorData);
 
       const postReassignAuthorWithPosts = await models.Post.findAll({
-        filter: `authors:${authorData.slug}`,
+        filter: parseCondition(`authors:${authorData.slug}`),
         context: { internal: true },
       });
       // author under test should own nothing after reassignment
       assert.equal(postReassignAuthorWithPosts.length, 0);
 
       const postReassignOtherAuthorWithPosts = await models.Post.findAll({
-        filter: `authors:${otherAuthorDate.slug}`,
+        filter: parseCondition(`authors:${otherAuthorDate.slug}`),
         context: { internal: true },
       });
       // should stay the same as preassignment for another author
       assert.equal(postReassignOtherAuthorWithPosts.length, 3);
 
       const postReassignOwnerWithPosts = await models.Post.findAll({
-        filter: `authors:${ownerData.slug}`,
+        filter: parseCondition(`authors:${ownerData.slug}`),
         context: { internal: true },
       });
       // 5 from this test case's author under test + 4 from the test above (if executed exclusively will fail)

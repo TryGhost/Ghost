@@ -5,7 +5,7 @@ const exporter = require('../../data/exporter');
 const importer = require('../../data/importer');
 const mediaInliner = require('../../services/media-inliner').default;
 const errors = require('@tryghost/errors');
-const { promisePool } = require('../../lib/promise-pool');
+const { promisePool } = require('#support/async');
 const models = require('../../models');
 const settingsCache = require('../../../shared/settings-cache');
 
@@ -22,7 +22,8 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: exporter.BACKUP_TABLES,
+          // A table an export holds anyway is accepted too, as it once had to be asked for.
+          values: [...exporter.BACKUP_TABLES, ...exporter.TABLES_ALLOWLIST],
         },
       },
     },
@@ -46,7 +47,8 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: exporter.BACKUP_TABLES,
+          // A table an export holds anyway is accepted too, as it once had to be asked for.
+          values: [...exporter.BACKUP_TABLES, ...exporter.TABLES_ALLOWLIST],
         },
       },
     },
@@ -73,7 +75,7 @@ const controller = {
       try {
         return exporter.doExport({ include: frame.options.withRelated });
       } catch (err) {
-        throw new errors.InternalServerError({ err: err });
+        throw new errors.InternalServerError({ err });
       }
     },
   },
@@ -103,7 +105,7 @@ const controller = {
 
       return importer.getInstance().importFromFile(frame.file, {
         user: {
-          email: email,
+          email,
         },
         importTag,
       });
@@ -115,7 +117,7 @@ const controller = {
       cacheInvalidate: false,
     },
     permissions: {
-      method: 'importContent',
+      method: 'import_content',
     },
     validation: {
       options: {

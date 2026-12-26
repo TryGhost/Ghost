@@ -526,7 +526,7 @@ describe('MembersStatsService', function () {
       // Test with 2 days ago as start date (this has no events)
       const startDate = moment.utc().subtract(2, 'days').format('YYYY-MM-DD');
       const { data: results } = await membersStatsService.getCountHistory({
-        startDate: startDate,
+        startDate,
       });
 
       // Should get 3 days: baseline (3 days ago) + yesterday + today

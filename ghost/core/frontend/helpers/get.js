@@ -198,6 +198,10 @@ function resolvePaths(globals, data, value) {
 function parseOptions(globals, data, options) {
   if (typeof options.filter === 'string') {
     options.filter = resolvePaths(globals, data, options.filter);
+  } else if (options.filter instanceof SafeString) {
+    // A filter built by a helper, e.g. `filter=(concat "tag:" slug)`, is a SafeString,
+    // and the API only accepts filter text. Helper output is final, so it skips resolvePaths.
+    options.filter = options.filter.toString();
   }
 
   // Adjust limit to Ghost's max allowed value (default: 100 and no limit=all)
@@ -383,8 +387,8 @@ function renderResponse(response, resource, options, data) {
 
   // Call the main template function
   const rendered = options.fn(templateResponse, {
-    data: data,
-    blockParams: blockParams,
+    data,
+    blockParams,
   });
 
   if (degraded) {
@@ -424,7 +428,7 @@ module.exports = async function get(resource, options) {
   if (!RESOURCES[resource]) {
     data.error = tpl(messages.invalidResource, { resource });
     logging.warn(data.error);
-    return options.inverse(self, { data: data });
+    return options.inverse(self, { data });
   }
 
   const controllerName = RESOURCES[resource].alias;
@@ -487,9 +491,9 @@ module.exports = async function get(resource, options) {
     if (!cachedResponse && queryCache && cacheKey) {
       queryCache.delete(cacheKey);
     }
-    logging.error(error);
+    logging.error(error, { helper: 'get', resource, filter: apiOptions.filter });
     data.error = error.message;
-    return options.inverse(self, { data: data });
+    return options.inverse(self, { data });
   } finally {
     if (config.get('optimization:getHelper:notify:threshold')) {
       const totalMs = Date.now() - start;

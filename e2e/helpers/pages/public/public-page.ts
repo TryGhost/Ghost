@@ -80,7 +80,7 @@ export class PublicPage extends BasePage {
   }
 
   linkWithPostName(name: string): Locator {
-    return this.page.getByRole('link', { name: name });
+    return this.page.getByRole('link', { name });
   }
 
   // This is necessary because Ghost blocks analytics requests when in Playwright by default

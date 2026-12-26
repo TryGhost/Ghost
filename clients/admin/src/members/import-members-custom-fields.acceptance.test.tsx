@@ -14,7 +14,6 @@ import {
 } from '@test-utils/acceptance';
 import { importMembersScreen } from './import-members.screen';
 import { membersScreen } from './members.screen';
-import { CUSTOM_FIELDS_FLAG } from '@/shared/member-custom-fields/availability';
 import {
   type MemberCustomField,
   userTypeForFieldType,
@@ -23,11 +22,6 @@ import { MetafieldDefinitionSchema } from '@tryghost/metafield-types';
 import { CUSTOM_NAMESPACE, KeySchema } from '@tryghost/metafield-types/identity';
 import { FIELDS_IN_DEVELOPMENT } from '@tryghost/metafield-types/test/fixtures';
 import { z } from 'zod';
-
-// Admin goes live before the servers it talks to, and a server that hasn't released custom
-// fields reports their flag off and refuses new ones. The dialog still maps onto the fields
-// such a site has, but offers no way to make another.
-const WITHOUT_CUSTOM_FIELDS = { labs: { [CUSTOM_FIELDS_FLAG]: false } };
 
 // A `nickname` column no defined field matches, alongside the columns auto-detection claims.
 // `name` is present deliberately: it takes the /name/i heuristic, which would otherwise map
@@ -205,7 +199,7 @@ describe('Import members custom fields', () => {
 
       await openCreateForm('topics');
       const form = createForm();
-      await expect.element(form.getByLabelText('Type')).toHaveTextContent('List');
+      await expect.element(form.getByLabelText('Type')).toMatchTextContent('List');
       await expect.element(form.getByRole('button', { name: 'Remove Cooking' })).toBeVisible();
       await expect.element(form.getByLabelText('Allow multiple answers')).toBeChecked();
       await form.getByRole('button', { name: 'Save' }).click();
@@ -222,7 +216,7 @@ describe('Import members custom fields', () => {
             },
           ],
         });
-      await expect.element(fieldSelect('topics')).toHaveTextContent('Topics');
+      await expect.element(fieldSelect('topics')).toMatchTextContent('Topics');
     });
 
     // As in Settings: a refusal of something typed shows beside it, not as a failure of the form.
@@ -266,7 +260,7 @@ describe('Import members custom fields', () => {
 
       await openCreateForm('topics');
       const form = createForm();
-      await expect.element(form.getByLabelText('Type')).toHaveTextContent('Short text');
+      await expect.element(form.getByLabelText('Type')).toMatchTextContent('Short text');
       await form.getByLabelText('Type').click();
       await page.getByRole('option', { name: /List/ }).click();
 
@@ -362,7 +356,7 @@ describe('Import members custom fields', () => {
     await openMappingStep();
 
     await importToggle('nickname').click();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Select field');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Select field');
 
     await fieldSelect('nickname').click();
     await importMembersScreen.addCustomFieldOption().click();
@@ -387,7 +381,7 @@ describe('Import members custom fields', () => {
     // The row carries the new field immediately, from the create response: the browse query
     // is invalidated but not awaited, so waiting for the refetch would leave the picker
     // blank in between.
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Nickname');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Nickname');
   });
 
   it('creates a field for a column whose header is blank, and imports the column into it', async () => {
@@ -425,10 +419,10 @@ describe('Import members custom fields', () => {
     // Two rows read "Name" now, and the mark on the custom one is the whole of what tells
     // them apart once the list is closed. The membership field carries nothing: it is the
     // rule rather than the exception, and marking both is what this replaced.
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Name');
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Custom');
-    await expect.element(fieldSelect('name')).toHaveTextContent('Name');
-    await expect.element(fieldSelect('name')).not.toHaveTextContent('Custom');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Name');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Custom');
+    await expect.element(fieldSelect('name')).toMatchTextContent('Name');
+    await expect.element(fieldSelect('name')).not.toMatchTextContent('Custom');
   });
 
   it('leaves a custom field no membership field is named like unmarked', async () => {
@@ -439,8 +433,8 @@ describe('Import members custom fields', () => {
     await openCreateForm('nickname');
     await createForm().getByRole('button', { name: 'Save' }).click();
 
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Nickname');
-    await expect.element(fieldSelect('nickname')).not.toHaveTextContent('Custom');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Nickname');
+    await expect.element(fieldSelect('nickname')).not.toMatchTextContent('Custom');
   });
 
   it('selects the second of two fields sharing a name from the keyboard', async () => {
@@ -451,7 +445,7 @@ describe('Import members custom fields', () => {
     await openCreateForm('nickname');
     await userEvent.fill(createForm().getByLabelText('Name'), 'Name');
     await createForm().getByRole('button', { name: 'Save' }).click();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Name');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Name');
 
     await importToggle('city').click();
     await fieldSelect('city').click();
@@ -461,9 +455,9 @@ describe('Import members custom fields', () => {
     // Highlighting and selecting have to agree about which of the two this is.
     await userEvent.keyboard('{ArrowDown}{Enter}');
 
-    await expect.element(fieldSelect('city')).toHaveTextContent('Custom');
+    await expect.element(fieldSelect('city')).toMatchTextContent('Custom');
     // A target belongs to one column at a time, so this is the custom field changing hands.
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Select field');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Select field');
 
     await importToggle('nickname').click();
     await importMembersScreen.importButton(1).click();
@@ -512,7 +506,7 @@ describe('Import members custom fields', () => {
     // Back on the column it was opened for, which is still to answer.
     await expect.element(createForm()).not.toBeInTheDocument();
     await expect.element(fieldSelect('nickname')).toHaveFocus();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Select field');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Select field');
   });
 
   it('keeps its field when a column is deselected', async () => {
@@ -522,14 +516,14 @@ describe('Import members custom fields', () => {
 
     await openCreateForm('nickname');
     await importMembersScreen.createFieldForm().getByRole('button', { name: 'Save' }).click();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Nickname');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Nickname');
 
     // Excluding a column from this import and choosing what it holds are different answers,
     // so switching it back on must not make the publisher pick again.
     await importToggle('nickname').click();
     await importToggle('nickname').click();
 
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Nickname');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Nickname');
   });
 
   // A type still in development is offered only where its Labs flag is on, as in Settings.
@@ -587,7 +581,7 @@ describe('Import members custom fields', () => {
     await importMembersScreen.option('Shipping address (City)').click();
 
     // Mapped onto the part chosen, not the field's first column.
-    await expect.element(fieldSelect('city')).toHaveTextContent('Shipping address (City)');
+    await expect.element(fieldSelect('city')).toMatchTextContent('Shipping address (City)');
   });
 
   it('creates a list field with the options its form is given and maps the column onto it', async () => {
@@ -621,7 +615,7 @@ describe('Import members custom fields', () => {
           },
         ],
       });
-    await expect.element(fieldSelect('city')).toHaveTextContent('City');
+    await expect.element(fieldSelect('city')).toMatchTextContent('City');
   });
 
   it('says what a list field needs before sending it', async () => {
@@ -653,7 +647,7 @@ describe('Import members custom fields', () => {
 
     await createForm().getByRole('button', { name: 'Cancel' }).click();
     await expect.element(createForm()).not.toBeInTheDocument();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Select field');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Select field');
   });
 
   it('keeps a changed form on a stray click outside it', async () => {
@@ -707,8 +701,6 @@ describe('Import members custom fields', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    // Released however the test ends, as a save left in flight would fail the tests after it.
-    onTestFinished(() => release());
     const createApi = fakeAdminEndpoint('POST', '/members/metafields/custom/', async () => {
       await held;
       fields.push(NICKNAME_FIELD);
@@ -718,13 +710,22 @@ describe('Import members custom fields', () => {
     await openMappingStep();
 
     await openCreateForm('nickname');
-    // Straight after Enter, before the request has said it is under way.
-    await userEvent.keyboard('{Enter}{Enter}{Escape}');
-    await expect.element(createForm().getByRole('button', { name: 'Saving' })).toBeDisabled();
+    // Wait for the popover to become interactive so Escape goes to the active layer.
+    const nameInput = createForm().getByLabelText('Name');
+    await nameInput.click();
+    await expect.element(nameInput).toHaveFocus();
 
-    release();
+    try {
+      // Send the second Enter and Escape immediately after the first Enter starts saving.
+      await userEvent.keyboard('{Enter}{Enter}{Escape}');
+      await expect.element(createForm().getByRole('button', { name: 'Saving' })).toBeDisabled();
+      await expect.element(importMembersScreen.leaveConfirmationText()).not.toBeInTheDocument();
+    } finally {
+      // Let the request drain before the acceptance harness tears down.
+      release();
+    }
     await expect.element(createForm()).not.toBeInTheDocument();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Nickname');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Nickname');
     expect(createApi.requests).toHaveLength(1);
   });
 
@@ -759,7 +760,7 @@ describe('Import members custom fields', () => {
       .element(createForm().getByText('A custom field with this name already exists.'))
       .toBeVisible();
     await createForm().getByRole('button', { name: 'Cancel' }).click();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Select field');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Select field');
   });
 
   it('shows why the site cannot take another field, and stops offering to retry', async () => {
@@ -823,7 +824,7 @@ describe('Import members custom fields', () => {
 
     await expect
       .element(createForm().getByRole('alert'))
-      .toHaveTextContent('An unexpected error occurred, please try again.');
+      .toMatchTextContent('An unexpected error occurred, please try again.');
     expect(
       createForm()
         .getByText(/ER_LOCK_DEADLOCK/)
@@ -857,7 +858,7 @@ describe('Import members custom fields', () => {
 
     await expect
       .element(createForm().getByRole('alert'))
-      .toHaveTextContent("You don't have permission to create custom fields.");
+      .toMatchTextContent("You don't have permission to create custom fields.");
     await expect.element(createForm().getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
@@ -877,7 +878,7 @@ describe('Import members custom fields', () => {
       .element(createForm().getByText(/was created, but this column could not be mapped/))
       .toBeVisible();
     await createForm().getByRole('button', { name: 'Cancel' }).click();
-    await expect.element(fieldSelect('nickname')).toHaveTextContent('Select field');
+    await expect.element(fieldSelect('nickname')).toMatchTextContent('Select field');
   });
 
   // The importer treats a column the mapping never mentions as "carry it through under its
@@ -956,8 +957,8 @@ describe('Import members custom fields', () => {
 
     // Detected too, not merely displayed: a column the publisher has to map by hand because
     // an earlier row was short is barely better than one they never saw.
-    await expect.element(fieldSelect('name')).toHaveTextContent('Name');
-    await expect.element(fieldSelect('note')).toHaveTextContent('Note');
+    await expect.element(fieldSelect('name')).toMatchTextContent('Name');
+    await expect.element(fieldSelect('note')).toMatchTextContent('Note');
 
     await importToggle('note').click();
     await importMembersScreen.importButton(2).click();
@@ -1068,7 +1069,7 @@ describe('Import members custom fields', () => {
     await openMappingStep();
 
     // The table is reached at all — waiting on a failed query would leave it on a spinner.
-    await expect.element(fieldSelect('email')).toHaveTextContent('Email');
+    await expect.element(fieldSelect('email')).toMatchTextContent('Email');
     await importMembersScreen.importButton(1).click();
 
     await expect
@@ -1156,7 +1157,7 @@ describe('Import members custom fields', () => {
     await importToggle('metafields.custom.nickname').click();
     await expect
       .element(fieldSelect('metafields.custom.nickname'))
-      .toHaveTextContent('Select field');
+      .toMatchTextContent('Select field');
     await fieldSelect('metafields.custom.nickname').click();
 
     // Both kinds are reachable from the one list, without choosing between them first.
@@ -1272,39 +1273,10 @@ describe('Import members custom fields', () => {
   });
 
   describe('without field management', () => {
-    it('offers the defined fields, but no way to make another', async () => {
-      const { browseApi } = fakeCustomFieldsWorld([NICKNAME_FIELD]);
-      await renderAdminApp('/members', WITHOUT_CUSTOM_FIELDS);
-      await openMappingStep();
-
-      await importToggle('nickname').click();
-      await fieldSelect('nickname').click();
-
-      // Exact, or "Email" also matches "Subscribed to emails".
-      await expect.element(importMembersScreen.option('Email', { exact: true })).toBeVisible();
-      await expect.element(importMembersScreen.option('Nickname')).toBeVisible();
-      await expect.element(importMembersScreen.addCustomFieldOption()).not.toBeInTheDocument();
-
-      expect(browseApi.requests.length).toBeGreaterThan(0);
-    });
-
-    it('says no field matches a search rather than offering to make one', async () => {
-      fakeCustomFieldsWorld();
-      await renderAdminApp('/members', WITHOUT_CUSTOM_FIELDS);
-      await openMappingStep();
-
-      await importToggle('nickname').click();
-      await fieldSelect('nickname').click();
-      await userEvent.fill(importMembersScreen.searchFieldsInput(), 'zzzz');
-
-      // The offer to add a field was the list's only force-mounted item, so without it a
-      // fruitless search would leave the list blank with nothing said.
-      await expect.element(importMembersScreen.addCustomFieldOption()).not.toBeInTheDocument();
-      await expect.element(importMembersScreen.messageText('No fields found.')).toBeVisible();
-    });
-
     // While the host switches custom fields off every field reads as archived, so there is
-    // none to map onto, and the server would refuse a new one.
+    // none to map onto, and the server would refuse a new one. The offer to add a field was the
+    // list's only force-mounted item, so without it a fruitless search would leave the list
+    // blank with nothing said.
     it('offers no way to make a field while the host switches custom fields off', async () => {
       fakeCustomFieldsWorld();
       const config = configResponse();

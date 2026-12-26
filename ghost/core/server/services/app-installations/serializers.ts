@@ -2,13 +2,14 @@ import { z } from 'zod';
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
 import type { AppInstallationHistoryEntry, InstallationWithHistory } from './codec';
 import { AppInstallationStatus } from './schema';
-import type { AppSession } from './service';
+import type { ApprovalPreview, AppSession } from './service';
 
 const AppInstallationResource = z.object({
   id: z.string(),
   app_id: z.string(),
   status: AppInstallationStatus,
   revision: z.number(),
+  session_revision: z.number(),
   manifest_url: z.string(),
   // It was checked when it was read, and parsing it again could rewrite its URLs.
   manifest: z.custom<AppManifest>(),
@@ -44,6 +45,8 @@ const AppSessionsResponse = z.object({
     z.object({
       installation: AppInstallationResource,
       token: AppSessionTokenResource.nullable(),
+      // Served as the preview endpoint serves it.
+      preview: z.custom<ApprovalPreview>().nullable(),
     }),
   ]),
 });

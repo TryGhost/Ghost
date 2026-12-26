@@ -68,11 +68,11 @@ describe('Historical email snippets', () => {
     await select();
     await expect
       .element(canvas().getByRole('group', { name: 'Historical email subject' }))
-      .toHaveTextContent('Original subject');
+      .toMatchTextContent('Original subject');
     const preview = canvas().getByRole('region', { name: 'Historical email text preview' });
     await expect
       .element(preview)
-      .toHaveTextContent('Welcome back. Here is <b>literal text</b> from the original email.');
+      .toMatchTextContent('Welcome back. Here is <b>literal text</b> from the original email.');
     expect(preview.element().querySelector('b')).toBeNull();
     await close();
     await expect

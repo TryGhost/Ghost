@@ -6,6 +6,7 @@ const {
   BadRequestError,
 } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
+const { builder: f } = require('../../../../lib/filters');
 
 const messages = {
   priceMustBeInteger: 'Tier prices must be an integer.',
@@ -143,7 +144,7 @@ class ProductRepository {
    */
   async getDefaultProduct(options = {}) {
     const defaultProductPage = await this.list({
-      filter: 'type:paid+active:true',
+      filter: f.and(f.eq('type', 'paid'), f.eq('active', true)),
       limit: 1,
       ...options,
     });

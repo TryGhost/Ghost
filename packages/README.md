@@ -1,11 +1,14 @@
 # Internal package golden path
 
 This document is the source of truth for Node.js libraries created under
-`packages/` and [`contracts/`](../contracts/README.md) for use inside the Ghost
-monorepo. Start from [`_template`](./_template)
+`packages/` for use inside the Ghost monorepo. Start from [`_template`](./_template)
 and keep the resulting package aligned with these rules throughout its lifetime.
 Generate a package with `pnpm gx generate package <name>`; see
 [Ghost Dev Tools](../tools/gx/README.md) for options.
+
+[`contracts/`](../contracts/README.md#package-rules) and
+[`framework/`](../framework/README.md#package-rules) are separate areas with
+their own package rules. They build on this document and say where they differ.
 
 These defaults do not automatically apply to browser applications, test-only
 source helpers, or packages that Ghost intentionally publishes for third-party
@@ -29,7 +32,7 @@ support policy before removing `private` or adding publishing automation.
 
 ### Golden path status
 
-Every private package under `packages/` or `contracts/` declares its lifecycle state in
+Every private package under `packages/` declares its lifecycle state in
 `ghostPackage.goldenPath`:
 
 - `compliant` means the package is mechanically checked against this document;

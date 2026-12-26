@@ -4,7 +4,7 @@ const urlUtils = require('../../shared/url-utils').default;
 const config = require('../../shared/config');
 const labs = require('../../shared/labs');
 const settingsCache = require('../../shared/settings-cache');
-const adapterManager = require('../services/adapter-manager').default;
+const adapterManager = require('../../legacy-registry/adapter-manager').getAdapterManager();
 
 let nodes;
 let lexicalHtmlRenderer;
@@ -187,7 +187,7 @@ module.exports = {
         context: 'The html-to-lexical package was not installed',
         help: 'Please review any errors from the install process by checking the Ghost logs',
         code: 'HTML_TO_LEXICAL_INSTALLATION',
-        err: err,
+        err,
       });
     }
   },

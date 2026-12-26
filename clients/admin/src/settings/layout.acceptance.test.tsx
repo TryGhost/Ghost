@@ -78,13 +78,13 @@ describe('Settings layout', () => {
   });
 
   it.each([false, true])(
-    'prevents sideways scrolling at 820px with mobile hardening (admin7Design=%s)',
+    'prevents sideways scrolling at 820px by default (admin7Design=%s)',
     async (admin7Design) => {
       fakeSettingsScreens();
       fakeAnalyticsOverview();
       await page.viewport(820, 1000);
       try {
-        await renderAdminApp('/settings', { labs: { admin7Mobile: true, admin7Design } });
+        await renderAdminApp('/settings', { labs: { admin7Mobile: false, admin7Design } });
         await expect.element(settingsScreen.titleAndDescription()).toBeVisible();
         await expect(page.getByRole('combobox', { name: 'Who can comment on posts?' })).toHaveCount(
           1,
@@ -132,7 +132,7 @@ describe('Settings layout', () => {
     await settingsScreen.editTitle('New Site Title');
     await settingsScreen.exitButton().click();
 
-    await expect.element(settingsScreen.confirmationModal()).toHaveTextContent(/leave/i);
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/leave/i);
     await settingsScreen.confirmationAction('Stay').click();
     await expect.poll(currentRoute).toBe('/settings');
     await expect(settingsScreen.confirmationModal()).toHaveCount(0);
@@ -154,7 +154,7 @@ describe('Settings layout', () => {
     await expect(settingsScreen.confirmationModal()).toHaveCount(0);
     await userEvent.keyboard('{Escape}');
 
-    await expect.element(settingsScreen.confirmationModal()).toHaveTextContent(/leave/i);
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/leave/i);
     await expect.poll(currentRoute).toBe('/settings');
   });
 
@@ -210,11 +210,11 @@ describe('Settings layout on mobile', () => {
     await expect(toggleSidebar()).toHaveCount(0);
     await expect.element(settingsScreen.search()).not.toHaveFocus();
 
-    expect(settingsScreen.exitButton().element().getBoundingClientRect().left).toBe(32);
+    expect(settingsScreen.exitButton().element().getBoundingClientRect().left).toBe(16);
     expect(
       page.getByRole('heading', { name: 'General settings' }).element().getBoundingClientRect()
         .left,
-    ).toBe(32);
+    ).toBe(16);
 
     await settingsScreen.exitButton().click();
     await expect.poll(currentRoute).toBe('/tags');

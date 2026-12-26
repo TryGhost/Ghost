@@ -1,6 +1,9 @@
-import dotenv from 'dotenv';
+import { existsSync } from 'node:fs';
+
 // load environment variables from .env file
-dotenv.config({ quiet: true });
+if (existsSync('.env')) {
+  process.loadEnvFile();
+}
 
 // Simple config object with just the values
 export const appConfig = {

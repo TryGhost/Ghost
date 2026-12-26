@@ -52,12 +52,12 @@ describe('Run history preserves editor drafts', () => {
     await select();
     await expect
       .element(canvas().getByRole('alert'))
-      .toHaveTextContent('Could not load run history');
+      .toMatchTextContent('Could not load run history');
     expect(originalInput.isConnected).toBe(true);
 
     const retried = respond(history('a'));
     await canvas().getByRole('button', { name: 'Retry', exact: true }).click();
-    await expect.element(canvas()).toHaveTextContent('Waited 3 days');
+    await expect.element(canvas()).toMatchTextContent('Waited 3 days');
     expect(retried.requests).toHaveLength(1);
     await close();
     expect(input.element()).toBe(originalInput);
@@ -80,10 +80,10 @@ describe('Run history preserves editor drafts', () => {
     await select();
     await expect
       .element(canvas().getByRole('button', { name: 'Back to editing' }))
-      .toHaveTextContent('Alex');
+      .toMatchTextContent('Alex');
     await expect
       .element(canvas().getByRole('button', { name: 'Back to editing' }))
-      .toHaveTextContent('Updated Alex');
+      .toMatchTextContent('Updated Alex');
     expect(list.requests).toHaveLength(1);
     expect(counts.requests).toHaveLength(1);
     await close();
@@ -105,7 +105,7 @@ describe('Run history preserves editor drafts', () => {
     await input.fill('31');
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     await expect
       .element(document.querySelector<HTMLElement>('[aria-label="Editing canvas"]'))
       .not.toBeVisible();
@@ -125,11 +125,11 @@ describe('Run history preserves editor drafts', () => {
     await page.getByRole('textbox', { name: 'Wait for' }).fill('3');
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     await page.getByRole('link', { name: 'Back to automations' }).click();
     await expect.element(page.getByRole('alertdialog')).toBeVisible();
     await page.getByRole('button', { name: 'Stay', exact: true }).click();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     await close();
     await expect.element(page.getByRole('article', { name: 'Wait: 3 days' })).toBeVisible();
   });
@@ -158,7 +158,7 @@ describe('Run history preserves editor drafts', () => {
     await editEmailSubject(page.getByRole('article', { name: /^Send email/ }), 'Unsaved subject');
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     await expect
       .element(page.getByRole('complementary', { name: 'Step details' }))
       .not.toBeInTheDocument();

@@ -12,7 +12,7 @@ const onHeaders = require('on-headers');
 const tiers = require('../tiers').default;
 const config = require('../../../shared/config');
 const settingsHelpers = require('../settings-helpers');
-const { timingSafeStringEqual } = require('../../../shared/timing-safe-string-equal');
+const { timingSafeStringEqual } = require('#support/crypto');
 
 const messages = {
   missingUuid: 'Missing uuid.',

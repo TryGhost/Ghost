@@ -163,14 +163,14 @@ module.exports = {
       // CASE: remove extracted dir from gscan happens in background
       if (checkedTheme) {
         fs.remove(checkedTheme.path).catch((err) => {
-          logging.error(new errors.InternalServerError({ err: err }));
+          logging.error(new errors.InternalServerError({ err }));
         });
       }
 
       // CASE: remove the backup and any staging copy left behind by a failure
       for (const leftover of [backupName, stagingName]) {
         storage.delete(leftover).catch((err) => {
-          logging.error(new errors.InternalServerError({ err: err }));
+          logging.error(new errors.InternalServerError({ err }));
         });
       }
     }

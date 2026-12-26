@@ -201,20 +201,11 @@ module.exports = function (Bookshelf) {
           return;
         }
 
-        let context = {
+        const context = {
           count,
           action_name: options.actionName,
+          ...options.actionContext,
         };
-
-        if (
-          this.getBulkActionExtraContext &&
-          typeof this.getBulkActionExtraContext === 'function'
-        ) {
-          context = {
-            ...context,
-            ...this.getBulkActionExtraContext.bind(this)(options),
-          };
-        }
         setAppInstallation(context, options);
 
         const data = {

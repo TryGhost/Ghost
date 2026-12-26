@@ -73,7 +73,7 @@ const doExport = async function doExport(options) {
     return exportData;
   } catch (err) {
     throw new errors.DataExportError({
-      err: err,
+      err,
       context: tpl(messages.errorExportingData),
     });
   }

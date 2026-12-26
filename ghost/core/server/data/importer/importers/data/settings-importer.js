@@ -153,7 +153,7 @@ class SettingsImporter extends BaseImporter {
             this.dataToImport.push({
               id: ObjectId().toHexString(),
               key: to.key,
-              value: value,
+              value,
               group: to.group,
               type: to.type,
               flags: to.flags || null,

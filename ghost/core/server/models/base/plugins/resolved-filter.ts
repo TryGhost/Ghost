@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import type { FilterTransformer } from '../../../lib/filters';
+import type { Condition, FilterContext, Transform } from '../../../lib/filters';
 
 // A model's filter is resolved before it builds a query, because resolving can be asynchronous,
 // such as reading records the filter names, and building a model's query is not.
@@ -8,16 +8,15 @@ import type { FilterTransformer } from '../../../lib/filters';
 // which has none of the methods, so the mistake fails at the first call instead of building a
 // query without the filter.
 
-export type { FilterTransformer };
+export type { Transform };
 
 /** The query options a filter is resolved from. Models read other options besides these. */
 export interface FilterOptions {
-  filter?: string;
-  /** The caller's rewrite of the parsed filter, such as the Admin API's check for restricted fields. */
-  mongoTransformer?: FilterTransformer;
+  filter?: Condition;
   transacting?: Knex.Transaction;
   /** Locks the rows the query selects, when it runs in a transaction. */
   forUpdate?: boolean;
+  context?: FilterContext['context'];
   [option: string]: unknown;
 }
 
@@ -37,7 +36,7 @@ export interface FilterQueries<Target extends FilterTarget> {
    */
   collection(options: Readonly<FilterOptions>): Target;
   /** Applies the filter and the model's default and enforced filters to `target`'s query. */
-  apply(target: Target, options: Readonly<FilterOptions>): void;
+  apply(target: Target): void;
 }
 
 /** A model's query options with their filter resolved, and the methods that build its queries. */
@@ -82,6 +81,6 @@ export class ResolvedFilter<Target extends FilterTarget> {
    * has the attributes it is fetched by, such as its id.
    */
   applyTo(target: Target): void {
-    this.#queries.apply(target, this.#options);
+    this.#queries.apply(target);
   }
 }

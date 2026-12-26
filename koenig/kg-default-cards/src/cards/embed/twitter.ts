@@ -110,8 +110,8 @@ const twitterCard = {
             data: content.slice(last, entity.start).join('').replace(/\n/g, '<br>'),
           });
           parts.push({
-            type: type,
-            data: data,
+            type,
+            data,
           });
           last = entity.end + 1;
         }

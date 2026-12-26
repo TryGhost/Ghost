@@ -56,7 +56,7 @@ describe('Members row surfaces', () => {
     expect(parseFloat(surface.borderTopRightRadius)).toBeGreaterThan(0);
     expect(parseFloat(surface.borderBottomRightRadius)).toBeGreaterThan(0);
     expect(getComputedStyle(end).paddingRight).toBe('0px');
-    expect(surface.opacity).toBe('1');
+    expect(surface.opacity).toBe(width < 640 ? '0' : '1');
 
     row.element().classList.add(rowSurfaceClasses.inset);
     expect(getComputedStyle(cells[0], '::before').left).toBe('0px');
@@ -87,9 +87,11 @@ describe('Members row surfaces', () => {
   it.each(['light', 'dark'] as const)(
     'keeps the pinned cell aligned and highlighted with keyboard focus in %s mode',
     async (theme) => {
-      await page.viewport(1100, 800);
+      await page.viewport(1440, 800);
       fakeMembers([member({ name: 'Ada Lovelace' }), member({ name: 'Grace Hopper' })]);
-      await renderAdminApp('/members', { labs: { admin7Design: true } });
+      await renderAdminApp('/members?filter=subscriptions.plan_interval:month', {
+        labs: { admin7Design: true },
+      });
       await sidebarScreen.selectAppearance(theme);
       const ada = membersScreen.memberRow('Ada Lovelace');
       const grace = membersScreen.memberRow('Grace Hopper');

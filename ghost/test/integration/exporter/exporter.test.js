@@ -91,6 +91,7 @@ describe('Exporter', function () {
       'offers',
       'offer_redemptions',
       'outbox',
+      'pending_checkouts',
       'permissions',
       'permissions_roles',
       'permissions_users',
@@ -100,6 +101,7 @@ describe('Exporter', function () {
       'posts_authors',
       'posts_meta',
       'posts_products',
+      'posts_segments',
       'posts_tags',
       'products',
       'products_benefits',
@@ -213,6 +215,8 @@ describe('Exporter', function () {
       'members_email_auth_secret',
       'members_private_key',
       'ghost_private_key',
+      'explore_private_key',
+      'explore_next_private_key',
     ];
 
     assert.equal(_.filter(exportData.data.settings, { group: 'core' }).length, 0);

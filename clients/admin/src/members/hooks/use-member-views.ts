@@ -2,6 +2,7 @@ import { type Segment, useBrowseSegments } from '@tryghost/admin-x-framework/api
 import { canManageMembers, hasAdminAccess } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useEffect, useMemo } from 'react';
+import { isSameFilter } from '@/shared/filters';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 
 /**
@@ -17,13 +18,14 @@ const NO_VIEWS: Segment[] = [];
  * without a toast, because the sidebar asks for it on every screen, and it is requested again
  * the next time the members screen is opened.
  */
-export function useMemberViews(): Segment[] {
+export function useMemberViewsQuery() {
   const { data: currentUser } = useCurrentUser();
-  const { data, error } = useBrowseSegments({
+  const query = useBrowseSegments({
     defaultErrorHandler: false,
     enabled: Boolean(currentUser && canManageMembers(currentUser)),
   });
   const handleError = useHandleError();
+  const { error } = query;
 
   useEffect(() => {
     if (error) {
@@ -31,7 +33,11 @@ export function useMemberViews(): Segment[] {
     }
   }, [error, handleError]);
 
-  return data?.segments ?? NO_VIEWS;
+  return query;
+}
+
+export function useMemberViews(): Segment[] {
+  return useMemberViewsQuery().data?.segments ?? NO_VIEWS;
 }
 
 /**
@@ -50,13 +56,16 @@ export function useCanChangeMemberViews(): boolean {
  */
 export const MEMBER_VIEW_NAME_MAX_LENGTH = 191;
 
-/** The saved view whose filter is the one applied, if there is one. */
+/**
+ * The saved view whose filter is the one applied, if there is one. A view saved before Admin wrote
+ * a label's slug in quotes is still the view of the filter Admin writes for it now.
+ */
 export function useActiveMemberView(views: Segment[], nql: string | undefined): Segment | null {
   return useMemo(() => {
     if (!nql || views.length === 0) {
       return null;
     }
 
-    return views.find((view) => view.filter === nql) ?? null;
+    return views.find((view) => isSameFilter(view.filter, nql)) ?? null;
   }, [views, nql]);
 }

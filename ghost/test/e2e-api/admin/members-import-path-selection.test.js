@@ -8,7 +8,7 @@ const config = require('../../../core/shared/config');
 const jobsService = require('../../../core/server/services/jobs-service');
 const logging = require('@tryghost/logging');
 const sinon = require('sinon');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const { mockManager } = require('../../utils/e2e-framework');
 
 // An import is performed while the request is open, or handed to a background

@@ -1,4 +1,8 @@
-import type { AppFailureCode, ManifestChange } from '@tryghost/app-contracts';
+import {
+  isUnconfirmedAppCode,
+  type AppFailureCode,
+  type ManifestChange,
+} from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import type { GhostLogger } from '@tryghost/logging';
 import type { Knex } from 'knex';
@@ -16,6 +20,8 @@ import {
   retryOnDeadlock,
   type AddedRow,
   type InstallationAccess,
+  type LockedInstallation,
+  type Revisions,
   type WriteOutcome,
 } from './app-installations-repository';
 import type { AppInstallationHistoryEntry, Installation, InstallationWithHistory } from './codec';
@@ -23,6 +29,7 @@ import { ensureTransaction, transactionOf } from '../../lib/ensure-transaction';
 import {
   approvalWrite,
   changesFrom,
+  endsSessions,
   installChanges,
   recheckWrite,
   type ManifestWrite,
@@ -76,14 +83,22 @@ export interface AppInstallationPreview {
 }
 
 /**
- * The session is pinned to `installation.revision` as it was when the session started.
- * Every change to the installation increments the revision, so the session ends once it
- * changes. Only an active installation gets a token.
+ * The session is pinned to `installation.session_revision` as it was when the session started,
+ * and ends once it changes: on a suspension, an uninstall, a move, any change of scopes, or a
+ * re-check that can't confirm the app, but not on a silent change that leaves the scopes alone.
+ * Only an active installation gets a token.
  */
 export interface AppSession {
   installation: Installation;
   token: AppSessionToken | null;
+  /** The pending manifest's review while the installation is suspended, otherwise null. */
+  preview: ApprovalPreview | null;
 }
+
+/** A preview for an app the site already has, which approving it would change. */
+export type ApprovalPreview = AppInstallationPreview & {
+  installation: NonNullable<AppInstallationPreview['installation']>;
+};
 
 function notFound() {
   return new errors.NotFoundError({ message: 'App installation not found.' });
@@ -108,8 +123,8 @@ function uninstalled() {
 /**
  * The app's manifest URL doesn't serve a usable manifest for this app, or one that passes
  * the identity check. The session fails with the failure's own code, which Admin reads to
- * tell an app that's down or broken from one Ghost couldn't confirm. Nothing is written, so
- * the app opens again once the URL serves one.
+ * tell an app that's down or broken from one Ghost couldn't confirm. The installation stays
+ * active, so the app opens again once the URL serves one.
  */
 function unavailable(err: InstanceType<typeof errors.ValidationError>) {
   return new errors.ConflictError({
@@ -119,12 +134,50 @@ function unavailable(err: InstanceType<typeof errors.ValidationError>) {
   });
 }
 
+/**
+ * The pending manifest was stored under an older contract and no longer decodes, so there's
+ * nothing to show for review. The app opens again once it serves a different manifest.
+ */
+function pendingManifestUnreadable() {
+  return new errors.ConflictError({
+    message: 'Ghost can no longer read the changes this app is waiting for approval of.',
+    code: 'APP_UNAVAILABLE' satisfies AppFailureCode,
+  });
+}
+
+/**
+ * The preview of `reviewed` for approval on `current`. The approved manifest shown is the one
+ * the changes are compared against, so the review matches the list of changes.
+ */
+function approvalPreview(
+  reviewed: Omit<AppInstallationPreview, 'installation'>,
+  current: Installation,
+): ApprovalPreview {
+  return {
+    ...reviewed,
+    installation: {
+      id: current.id,
+      status: current.status,
+      revision: current.revision,
+      manifest_url: current.manifest_url,
+      manifest: current.manifest,
+      icon_data_url: current.icon_data_url,
+      changes: changesFrom(current, reviewed),
+    },
+  };
+}
+
 /** A loaded manifest that has passed the identity check. */
 interface CheckedManifest {
   loaded: LoadedManifest;
   trustedOrigins: string[];
   /** The installation it was checked against, which the preview shows, if there is one. */
   installation: Installation | null;
+}
+
+/** The app isn't the one installed: its identity didn't verify, or its URL serves another app. */
+function failsIdentity(err: InstanceType<typeof errors.ValidationError>): boolean {
+  return isUnconfirmedAppCode(err.code) || err.code === 'APP_MANIFEST_OTHER_APP';
 }
 
 /** The reviewed manifest is for a different app than the installed one. */
@@ -160,8 +213,9 @@ export class AppInstallationsService {
   private identity: IdentityChecker;
   private fetchIcon: FetchIcon;
   private sessionTokens: AppSessionTokens;
+  private logging: Pick<GhostLogger, 'error'>;
   /** Re-checks in progress, by installation ID. Sessions that start together share one. */
-  private rechecking = new Map<string, Promise<void>>();
+  private rechecking = new Map<string, Promise<Revisions>>();
 
   constructor({
     knex,
@@ -187,6 +241,7 @@ export class AppInstallationsService {
     this.loadManifest = loadManifest;
     this.identity = identity;
     this.fetchIcon = fetchIcon;
+    this.logging = logging;
     this.sessionTokens = new AppSessionTokens({
       appTokens,
       findInstallation: (id) => this.currentInstallation(id),
@@ -314,12 +369,12 @@ export class AppInstallationsService {
     ).catch((iconError: unknown) => ({ iconError }));
     const stored = await ensureTransaction(executor, async (transacting) => {
       const outcome = await this.store(current, write, { transacting });
-      if (outcome.status === 'written' && outcome.value) {
+      if (outcome.status === 'written' && outcome.value.manifestId) {
         await this.onAppInstallationUpdated(
           transacting,
           context,
           new AppChangesApproved(current, await this.read(id, { executor: transacting }), {
-            id: outcome.value,
+            id: outcome.value.manifestId,
             name: loaded.manifest.name,
           }),
         );
@@ -339,30 +394,58 @@ export class AppInstallationsService {
 
   /**
    * Starts an app session when Admin opens an app page. Re-checks the manifest, then
-   * returns the installation, which Admin decides what to show from, and for an active one an
-   * app user token for the staff user. Nothing about the session is stored.
+   * returns the installation, which Admin decides what to show from. An active one comes with
+   * an app user token for the staff user, a suspended one with the review of its pending
+   * manifest. The re-check is the only fetch, so the review always matches the suspension.
+   * Nothing about the session is stored.
    */
   async startSession(id: string, principal: Principal | null): Promise<AppSession> {
     const staff = this.sessionTokens.staffSessionFor(principal);
-    await this.recheck(id);
-    const installation = await this.read(id);
-    // A re-check that suspended the app, or an uninstall, ends its tokens
-    await this.sessionTokens.keepClientInStep(id);
-    // Uninstalled after the re-check, or during a re-check this session shared.
-    if (installation.status === 'uninstalled') {
-      throw notInstalled();
+    let checked = await this.recheck(id);
+    for (;;) {
+      const installation = await this.read(id);
+      // A re-check that suspended the app, or an uninstall, ends its tokens
+      await this.sessionTokens.keepClientInStep(id);
+      // Uninstalled after the re-check, or during a re-check this session shared.
+      if (installation.status === 'uninstalled') {
+        throw notInstalled();
+      }
+      if (installation.status !== 'active') {
+        return this.sessionWithoutToken(installation);
+      }
+      // Its sessions ended since the check, such as by a later check that failed, so the app is
+      // checked again. A change that leaves them open starts from the installation as it is now.
+      if (installation.session_revision !== checked.session_revision) {
+        checked = await this.recheck(id);
+        continue;
+      }
+      // Null when the app was suspended, or its sessions ended, while issuing
+      const token = await this.sessionTokens.issue(installation, staff, {
+        atSessionRevision: installation.session_revision,
+      });
+      if (token) {
+        return { installation, token, preview: null };
+      }
+      checked = installation;
     }
-    if (installation.status !== 'active') {
-      return { installation, token: null };
-    }
-    // Null when the app was suspended while issuing, which reconciled its client again
-    const token = await this.sessionTokens.issue(installation, staff);
-    return token ? { installation, token } : { installation: await this.read(id), token: null };
   }
 
-  /** A fresh app user token for a session started at `revision`; see `AppSessionTokens.renew`. */
-  createToken(id: string, revision: number, principal: Principal | null): Promise<AppSessionToken> {
-    return this.sessionTokens.renew(id, revision, principal);
+  private async sessionWithoutToken(installation: Installation): Promise<AppSession> {
+    const preview =
+      installation.status === 'suspended' ? await this.pendingPreviewOf(installation) : null;
+    return { installation, token: null, preview };
+  }
+
+  /**
+   * A fresh app user token for a session started at `sessionRevision`; see
+   * `AppSessionTokens.renew`.
+   */
+  createToken(
+    id: string,
+    sessionRevision: number,
+    principal: Principal | null,
+  ): Promise<AppSessionToken> {
+    return this.sessionTokens.renew(id, sessionRevision, principal);
   }
 
   /**
@@ -490,21 +573,29 @@ export class AppInstallationsService {
 
     const pending = await this.pendingManifestOf(current);
     const write = await this.withIconCopy(approvalWrite({ current, pending, loaded }));
-    return {
-      ...reviewed,
-      icon_data_url: iconCopyKeptBy(write, current, pending),
-      // The approved manifest shown is the one the changes were computed from, so the
-      // review matches the list of changes.
-      installation: {
-        id: current.id,
-        status: current.status,
-        revision: current.revision,
-        manifest_url: current.manifest_url,
-        manifest: current.manifest,
-        icon_data_url: current.icon_data_url,
-        changes: changesFrom(current, loaded),
-      },
+    const iconDataUrl = iconCopyKeptBy(write, current, pending);
+    return approvalPreview({ ...reviewed, icon_data_url: iconDataUrl }, current);
+  }
+
+  /**
+   * The review of a suspended installation's pending manifest, with its changes from the
+   * approved manifest as an approval would find them.
+   */
+  private async pendingPreviewOf(suspended: Installation): Promise<ApprovalPreview> {
+    const pendingId = suspended.pending_manifest_id;
+    // Manifest rows never change, so this is the pending manifest as the installation was read.
+    const pending = pendingId ? await this.repository.findPendingManifest(pendingId) : undefined;
+    if (!pending) {
+      throw pendingManifestUnreadable();
+    }
+    const reviewed = {
+      manifest_url: pending.manifest_url,
+      manifest: pending.manifest,
+      digest: pending.digest,
+      icon_data_url: pending.icon_data_url,
+      trusted_origins: this.identity.trustedOriginsOf(pending.manifest_url),
     };
+    return approvalPreview(reviewed, suspended);
   }
 
   /**
@@ -577,51 +668,64 @@ export class AppInstallationsService {
   }
 
   /**
-   * Applies a write planned from `current`, unless the installation changed since. Returns
-   * the newly approved or pending manifest's ID, or null for `nothing`. Throws the error of an
+   * Applies a write planned from `current`, unless the installation changed since, or with
+   * `sessions`, its sessions ended since. Returns the newly approved or pending manifest's ID,
+   * or null for `nothing`, with the revisions the write left. Throws the error of an
    * icon fetch that failed, but only once the installation is known to be unchanged.
    */
   private store(
     current: Installation,
     write: ManifestWrite<AddedRow> | { iconError: unknown },
-    { transacting }: { transacting: Knex.Transaction },
-  ): Promise<WriteOutcome<string | null>> {
+    { transacting, sessions = false }: { transacting: Knex.Transaction; sessions?: boolean },
+  ): Promise<WriteOutcome<{ manifestId: string | null; revisions: Revisions }>> {
     return this.repository.whileUnchanged(
       current,
-      async (locked) => {
-        // Thrown under the lock, so an uninstall or change during the icon fetch wins.
-        if ('iconError' in write) {
-          throw write.iconError;
-        }
-        switch (write.kind) {
-          case 'nothing':
-            return null;
-          case 'approve_existing':
-            await locked.activate(write.manifestId);
-            return write.manifestId;
-          case 'add_approved': {
-            const added = await locked.addManifest(write.row);
-            await locked.activate(added);
-            return added;
-          }
-          case 'add_pending': {
-            const added = await locked.addManifest(write.row);
-            await locked.suspend(added);
-            return added;
-          }
-          default: {
-            const _exhaustive: never = write;
-            throw new errors.InternalServerError({
-              message: `Unhandled manifest write: ${JSON.stringify(_exhaustive)}`,
-            });
-          }
-        }
-      },
-      { transacting },
+      async (locked) => ({
+        manifestId: await this.writeManifest(current, write, locked),
+        revisions: await locked.revisions(),
+      }),
+      { transacting, sessions },
     );
   }
 
-  private recheck(id: string): Promise<void> {
+  private async writeManifest(
+    current: Installation,
+    write: ManifestWrite<AddedRow> | { iconError: unknown },
+    locked: LockedInstallation,
+  ): Promise<string | null> {
+    // Thrown under the lock, so an uninstall or change during the icon fetch wins.
+    if ('iconError' in write) {
+      throw write.iconError;
+    }
+    switch (write.kind) {
+      case 'nothing':
+        return null;
+      case 'approve_existing':
+        // The approved manifest again, or the pending one of a suspended installation
+        await locked.activate(write.manifestId, {
+          endsSessions: current.status !== 'active' || write.manifestId !== current.manifest_id,
+        });
+        return write.manifestId;
+      case 'add_approved': {
+        const added = await locked.addManifest(write.row);
+        await locked.activate(added, { endsSessions: endsSessions(current, write.row.loaded) });
+        return added;
+      }
+      case 'add_pending': {
+        const added = await locked.addManifest(write.row);
+        await locked.suspend(added);
+        return added;
+      }
+      default: {
+        const _exhaustive: never = write;
+        throw new errors.InternalServerError({
+          message: `Unhandled manifest write: ${JSON.stringify(_exhaustive)}`,
+        });
+      }
+    }
+  }
+
+  private recheck(id: string): Promise<Revisions> {
     const inFlight = this.rechecking.get(id);
     if (inFlight) {
       return inFlight;
@@ -639,17 +743,25 @@ export class AppInstallationsService {
    *
    * If the manifest can't be loaded, fails the identity check, or is for a different app,
    * the app is broken or its URL now serves someone else. The session then fails instead of
-   * running the approved manifest, with the failure's own code. So does an icon that can't
-   * be loaded when a new row needs storing, even for a silent change; a re-check that stores
-   * nothing doesn't fetch it. The challenge goes out with the manifest fetch, so a session
-   * start waits for one round trip to the app, not two.
+   * running the approved manifest, with the failure's own code. So does an icon that can't be
+   * loaded when a new row needs storing, even for a silent change; a re-check that stores
+   * nothing doesn't fetch it. When Ghost can't confirm the app is the one installed, or the
+   * manifest is for a different app, the re-check also ends the sessions already open; any
+   * other failure leaves them running. The challenge goes out with the manifest fetch, so a
+   * session start waits for one round trip to the app, not two.
    *
    * Everything is looked up by installation ID, never app ID, so a re-check that started
    * before an uninstall can't bring that installation back or change a newer installation
    * of the same app. If the installation changed while the manifest was loading, the
-   * re-check does nothing, because the loaded manifest may be older than that change.
+   * re-check stores nothing, because the loaded manifest may be older than that change. A
+   * failed identity check still holds while the installation keeps the URL and identity that
+   * were checked.
+   *
+   * Returns the revisions the check holds for: the ones it left the installation at, or the
+   * ones it started from when the installation changed meanwhile. A session start compares
+   * them with the installation it issues for.
    */
-  private async recheckOnce(id: string): Promise<void> {
+  private async recheckOnce(id: string): Promise<Revisions> {
     const before = await this.currentInstallation(id);
     if (!before) {
       throw notInstalled();
@@ -679,14 +791,55 @@ export class AppInstallationsService {
       if (!(err instanceof errors.ValidationError)) {
         throw err;
       }
-      return this.unavailableUnlessChanged(before, err);
+      if (failsIdentity(err)) {
+        await this.endSessionsWhileChecked(before, err);
+      }
+      await this.unavailableUnlessChanged(before, err);
+      return before;
     }
 
     const stored = await this.knex.transaction((transacting) =>
-      this.store(before, write, { transacting }),
+      this.store(before, write, { transacting, sessions: true }),
     );
     if (stored.status === 'uninstalled') {
       throw notInstalled();
+    }
+    if (stored.status === 'written') {
+      return stored.value.revisions;
+    }
+    return before;
+  }
+
+  /**
+   * Ends the open sessions of an app that failed its identity check, and fails the session with
+   * the check's code, while the installation is active with the URL and identity that were
+   * checked. A change to anything else, such as a new description, leaves the failure standing.
+   * It stays active, so the next session start checks the app again. A failure to end the
+   * sessions is logged, and the session still fails.
+   */
+  private async endSessionsWhileChecked(
+    before: Installation,
+    err: InstanceType<typeof errors.ValidationError>,
+  ): Promise<void> {
+    if (before.status !== 'active') {
+      return;
+    }
+    let ended: WriteOutcome<void>;
+    try {
+      ended = await retryOnDeadlock(() =>
+        this.knex.transaction((transacting) =>
+          this.repository.whileChecked(before, (locked) => locked.endSessions(), {
+            transacting,
+          }),
+        ),
+      );
+    } catch (failure) {
+      this.logging.error(failure);
+      throw unavailable(err);
+    }
+    if (ended.status === 'written') {
+      await this.sessionTokens.keepClientInStep(before.id);
+      throw unavailable(err);
     }
   }
 

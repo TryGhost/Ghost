@@ -440,6 +440,54 @@ describe('signing', () => {
     ]);
   });
 
+  it('refuses a field or surface type Ghost would leave out, at any level', async () => {
+    const result = await signAppManifest(
+      {
+        ...SOURCE,
+        author: { ...SOURCE.author, avatar: '/me.png' },
+        surfaces: [
+          { type: 'post_sidebar', url: '/sidebar' },
+          { type: 'admin_page', url: '/', title: 'Hello' },
+        ],
+        min_ghost_verison: '7.4',
+        constructor: 'Object',
+      },
+      { manifestUrl: MANIFEST_URL, ...keys },
+    );
+    expect(!result.success && result.code).toBe('APP_MANIFEST_INVALID');
+    expect(!result.success && result.errors.map((error) => error.path)).toEqual([
+      'author.avatar',
+      'surfaces[0]',
+      'surfaces[1].title',
+      'min_ghost_verison',
+      'constructor',
+    ]);
+  });
+
+  it('signs optional_scopes, which Ghost reads once it has optional scopes, by the rules for scopes', async () => {
+    const signed = await signAppManifest(
+      { ...SOURCE, optional_scopes: ['post:edit'], min_ghost_version: '7.0' },
+      { manifestUrl: MANIFEST_URL, ...keys },
+    );
+    expect(signed.success && signed.warnings).toEqual([]);
+
+    const refused = await signAppManifest(
+      { ...SOURCE, optional_scopes: ['post:edit', 'post:publish', 'post:edit', 'post:*'] },
+      { manifestUrl: MANIFEST_URL, ...keys },
+    );
+    expect(!refused.success && refused.errors).toEqual([
+      {
+        path: 'optional_scopes[1]',
+        message: 'Expected a permission key Ghost knows, such as post:read',
+      },
+      {
+        path: 'optional_scopes[3]',
+        message: 'Expected a full permission key: wildcards are not allowed',
+      },
+      { path: 'optional_scopes[2]', message: 'Expected post:edit only once' },
+    ]);
+  });
+
   it('refuses a ghost-app.json that sets a field the tooling adds', async () => {
     const result = await signAppManifest(
       { ...SOURCE, manifest_url: MANIFEST_URL, development: false },

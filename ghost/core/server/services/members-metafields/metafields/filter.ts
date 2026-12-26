@@ -20,6 +20,7 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import { IdentityTextSchema, type Key, type Namespace } from '@tryghost/metafield-types/identity';
+import { filterError } from '../../../lib/filters';
 import type { MetafieldResource } from './resource';
 import { ROOT_PATH, pathOf, pathsHolding, valueColumnFor } from './storage';
 
@@ -80,7 +81,8 @@ interface Target {
 function targetOf(raw: unknown): Target {
   const identity = typeof raw === 'string' ? z.safeDecode(IdentityTextSchema, raw) : null;
   if (!identity?.success) {
-    throw new errors.BadRequestError({
+    throw filterError(errors.BadRequestError, {
+      code: 'FILTER_METAFIELD_INVALID',
       message: `A metafield filter names a field as namespace.key, for example (${IDENTITY_ATTRIBUTE}:'custom.company'+${VALUE_ATTRIBUTE}:'Ghost').`,
     });
   }
@@ -172,28 +174,32 @@ export function createMetafieldsFilterTransformer() {
 
       if (attribute === IDENTITY_ATTRIBUTE) {
         if (negatedString(clauseValue) !== null) {
-          throw new errors.BadRequestError({
+          throw filterError(errors.BadRequestError, {
+            code: 'FILTER_METAFIELD_INVALID',
             message: `A negated "${IDENTITY_ATTRIBUTE}" stands alone; it cannot be grouped with a value.`,
           });
         }
         target = targetOf(clauseValue);
       } else if (attribute === VALUE_ATTRIBUTE) {
         if (hasValue) {
-          throw new errors.BadRequestError({
+          throw filterError(errors.BadRequestError, {
+            code: 'FILTER_METAFIELD_INVALID',
             message: `A metafield filter takes one "${VALUE_ATTRIBUTE}" clause.`,
           });
         }
         hasValue = true;
         value = clauseValue;
       } else {
-        throw new errors.BadRequestError({
+        throw filterError(errors.BadRequestError, {
+          code: 'FILTER_METAFIELD_INVALID',
           message: `Unsupported metafield filter clause "${attribute}".`,
         });
       }
     }
 
     if (!target) {
-      throw new errors.BadRequestError({
+      throw filterError(errors.BadRequestError, {
+        code: 'FILTER_METAFIELD_INVALID',
         message: `A metafield filter needs a "${IDENTITY_ATTRIBUTE}" clause.`,
       });
     }
@@ -208,7 +214,15 @@ export function createMetafieldsFilterTransformer() {
     return buildElemMatch(targetOf(value), undefined, false);
   }
 
+  // Anything other than an object, such as a string, number or null, is a leaf value and passes
+  // through unchanged.
   function transform(node: unknown): unknown {
+    return typeof node === 'object' && node !== null ? transformObject(node) : node;
+  }
+
+  // An array is transformed element by element, a plain object has its metafield clauses
+  // translated, and any other object is a leaf value that passes through by reference.
+  function transformObject(node: object): object {
     if (Array.isArray(node)) {
       return node.map(transform);
     }
@@ -225,7 +239,8 @@ export function createMetafieldsFilterTransformer() {
       if (key === IDENTITY_ATTRIBUTE) {
         Object.assign(out, fromIdentityClause(value));
       } else if (key.startsWith(PREFIX)) {
-        throw new errors.BadRequestError({
+        throw filterError(errors.BadRequestError, {
+          code: 'FILTER_METAFIELD_INVALID',
           message: `A "${key}" filter must be grouped with its "${IDENTITY_ATTRIBUTE}" clause, for example (${IDENTITY_ATTRIBUTE}:'custom.a_field'+${VALUE_ATTRIBUTE}:'a value').`,
         });
       } else {
@@ -235,7 +250,7 @@ export function createMetafieldsFilterTransformer() {
     return out;
   }
 
-  return (query: object): object => transform(query) as object;
+  return transformObject;
 }
 
 /**

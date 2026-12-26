@@ -28,9 +28,9 @@ export const fileUploadHandler = async (files: File[] | FileList | null, nodeKey
     const src = result?.[0].url;
 
     const dataset = {
-        fileName: fileName,
-        fileSize: fileSize,
-        src: src
+        fileName,
+        fileSize,
+        src
     };
     await editor.update(() => {
         const node = $getNodeByKey(nodeKey);

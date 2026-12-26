@@ -1,4 +1,4 @@
-const _ = require('lodash');
+const cloneDeep = require('lodash/cloneDeep');
 const themeList = require('./list');
 const bridge = require('../../../bridge');
 const packageJSON = require('../../lib/package-json');
@@ -31,11 +31,11 @@ module.exports = function toJSON(name, themeErrors) {
     themeResult = packageJSON.filter(toFilter, settingsCache.get('active_theme'));
 
     if (themeErrors && themeErrors.warnings.length) {
-      themeResult[0].warnings = _.cloneDeep(themeErrors.warnings);
+      themeResult[0].warnings = cloneDeep(themeErrors.warnings);
     }
 
     if (themeErrors && themeErrors.errors.length) {
-      themeResult[0].errors = _.cloneDeep(themeErrors.errors);
+      themeResult[0].errors = cloneDeep(themeErrors.errors);
     }
   }
 

@@ -1,3 +1,4 @@
+import AnalyticsOptionSheet from '@/shared/analytics/analytics-option-sheet';
 import React, { useEffect } from 'react';
 import { PageHeader } from '@tryghost/shade/patterns';
 import { LucideIcon } from '@tryghost/shade/utils';
@@ -13,6 +14,7 @@ import {
 
 interface DateRangeSelectProps {
   range: number;
+  compact?: boolean;
   onRangeChange: (value: number) => void;
   excludeRanges?: (keyof typeof STATS_RANGES)[];
 }
@@ -20,6 +22,7 @@ interface DateRangeSelectProps {
 const DateRangeSelect: React.FC<DateRangeSelectProps> = ({
   range,
   onRangeChange,
+  compact = false,
   excludeRanges = [],
 }) => {
   const excludeValues = excludeRanges.map((key) => STATS_RANGES[key].value);
@@ -38,6 +41,27 @@ const DateRangeSelect: React.FC<DateRangeSelectProps> = ({
       onRangeChange(fallbackRange);
     }
   }, [range, excludeValues, filteredOptions, onRangeChange]);
+
+  if (compact) {
+    const current = filteredOptions.find((option) => option.value === range)?.name;
+    return (
+      <AnalyticsOptionSheet
+        options={filteredOptions.map(({ value, name }) => ({ value, label: name }))}
+        title="Period"
+        trigger={
+          <PageHeader.Action
+            label={`Date range, ${current ?? 'Select a period'}`}
+            tooltip={false}
+            iconOnly
+          >
+            <LucideIcon.Calendar />
+          </PageHeader.Action>
+        }
+        value={range}
+        onValueChange={onRangeChange}
+      />
+    );
+  }
 
   return (
     <Select

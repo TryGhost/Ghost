@@ -17,8 +17,14 @@ describe('LinkTrackingServiceWrapper', function () {
 
   function stubLinkRedirection() {
     sinon.stub(linkRedirection, 'service').get(() => ({}));
-    sinon.stub(linkRedirection.extras, 'linkRedirectRepository').returns({});
   }
+
+  it('fails with the link redirection readiness error before link redirection is initialised', async function () {
+    const wrapper = new linkTracking.LinkTrackingServiceWrapper();
+
+    await assert.rejects(wrapper.init(), /Link redirection used before init/);
+    assert.equal(wrapper.service, undefined);
+  });
 
   it('waits for the same initialization when called concurrently', async function () {
     stubLinkRedirection();

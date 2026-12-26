@@ -12,6 +12,7 @@ import {
   settingsResponse,
   tier,
 } from '@test-utils/acceptance';
+import { sidebarScreen } from '@/layout/sidebar.screen';
 import { membersScreen } from './members.screen';
 import { CUSTOM_NAMESPACE, KeySchema } from '@tryghost/metafield-types/identity';
 
@@ -43,7 +44,7 @@ describe('Members list', () => {
 
     // The URL's `label:VIP` is re-serialized into the multiselect list
     // form on the API request.
-    await expect(membersApi).toHaveSentFilter('label:[VIP]');
+    await expect(membersApi).toHaveSentFilter("label:['VIP']");
   });
 
   it('shows no results state when search matches nothing', async () => {
@@ -83,7 +84,7 @@ describe('Members list', () => {
 
     await membersScreen.addSearchableFilter('Membership tier', silver.slug, silver.name);
 
-    await expect(membersApi).toHaveSentFilter(`tier_id:[${silver.id}]`);
+    await expect(membersApi).toHaveSentFilter(`tier_id:['${silver.id}']`);
     await expect(membersScreen.memberRows()).toHaveCount(1);
     await expect.element(membersScreen.link('Silver Member')).toBeVisible();
   });
@@ -452,7 +453,7 @@ describe('Members list', () => {
         ? [member({ name: 'Vip One', labels: [vip] })]
         : [member({ name: 'Vip One', labels: [vip] }), member({ name: 'Plain' })],
     );
-    await renderAdminApp(`/members?filter=${encodeURIComponent(viewFilter)}`, {
+    await renderAdminApp('/members/segments/vips', {
       boot: {
         browseSettings: {
           response: settingsResponse({
@@ -474,10 +475,10 @@ describe('Members list', () => {
     // The list's own "Members" link, not the heading: the sidebar has one by that href.
     const membersLink = () =>
       document.querySelector<HTMLAnchorElement>('a[href="#/members"]') ?? undefined;
-    await expect.element(membersScreen.link('VIPs')).toBeVisible();
+    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
 
     const onTheView = () =>
-      currentRoute().includes('filter=') &&
+      currentRoute() === '/members/segments/vips' &&
       document.querySelectorAll('[data-slot="filter-item"]').length === 1 &&
       membersScreen.memberRows().elements().length === 1;
 
@@ -487,7 +488,7 @@ describe('Members list', () => {
     for (const gap of [5, 10, 20, 30]) {
       membersLink()!.click();
       await wait(gap);
-      const viewLink = membersScreen.link('VIPs').element();
+      const viewLink = sidebarScreen.navLink('VIPs').element();
       if (!(viewLink instanceof HTMLElement)) {
         throw new Error('The saved view link is not a clickable element');
       }

@@ -70,6 +70,8 @@ export class BillingAppConnection {
 
   private iframe: HTMLIFrameElement | null = null;
   private loadListenerAttachedTo: HTMLIFrameElement | null = null;
+  // Set while the first load waits for a background tab to show
+  private tabShownListener: (() => void) | null = null;
   private visible = false;
   private loaded = false;
   private failed = false;
@@ -120,13 +122,22 @@ export class BillingAppConnection {
     }
   }
 
-  /** Starts loading the billing app into `iframe`; the returned cleanup stops the monitor. */
+  /**
+   * Starts loading the billing app into `iframe`, or, in a background tab,
+   * once the tab first shows: a tab nobody looks at needs no subscription
+   * state, and each load boots the billing app. The returned cleanup stops the
+   * wait and the monitor.
+   */
   attach(iframe: HTMLIFrameElement): () => void {
     this.iframe = iframe;
-    this.setIframeSrc({ source: 'preload', reloadReason: 'set_src' });
-    this.startLoadMonitor('preload');
+    if (document.visibilityState === 'visible') {
+      this.startLoad();
+    } else {
+      this.startLoadWhenTabShows();
+    }
 
     return () => {
+      this.stopWaitingForTab();
       this.clearLoadMonitor();
       this.attempts = 0;
       this.iframe = null;
@@ -468,8 +479,33 @@ export class BillingAppConnection {
     }
   }
 
+  private startLoad(): void {
+    this.setIframeSrc({ source: 'preload', reloadReason: 'set_src' });
+    this.startLoadMonitor('preload');
+  }
+
+  private startLoadWhenTabShows(): void {
+    const listener = () => {
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
+      this.stopWaitingForTab();
+      this.startLoad();
+    };
+    document.addEventListener('visibilitychange', listener);
+    this.tabShownListener = listener;
+  }
+
+  private stopWaitingForTab(): void {
+    if (this.tabShownListener) {
+      document.removeEventListener('visibilitychange', this.tabShownListener);
+      this.tabShownListener = null;
+    }
+  }
+
   private ensureReadyForVisibleUse(): void {
-    if (this.loaded) {
+    // A load still waiting for the tab starts with the screen's state when it shows
+    if (this.loaded || this.tabShownListener) {
       return;
     }
 

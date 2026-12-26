@@ -27,6 +27,17 @@ export function readNegatedString(value: unknown): string | null {
   return typeof value.$ne === 'string' ? value.$ne : null;
 }
 
+/**
+ * A parsed value read as text: a string, or a number or boolean the parser made of a value
+ * written without quotes, such as the `2024` in `label:[2024]`, which names the label `2024`.
+ * Null for anything else, a null included.
+ */
+export function readText(value: unknown): string | null {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : null;
+}
+
 export function extractFieldName(node: AstNode): string | undefined {
   const keys = Object.keys(node);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import type {
   AppInstallation,
   AppInstallationPreview,
@@ -54,7 +54,22 @@ const existing = (
   changes,
 });
 
-/** An Admin API error, as Ghost serialises it. */
+/** Where the site's installation was approved from, before this install link moved it. */
+const PREVIOUS_URL = 'https://old.example.com/ghost-app.json';
+
+/** The site's installation of the app as approved at `PREVIOUS_URL`, moving to this install link. */
+const moving = (
+  changes: NonNullable<AppInstallationPreview['installation']>['changes'],
+  status: AppInstallation['status'] = 'active',
+) => ({
+  ...existing(
+    [{ kind: 'field', path: 'manifest_url', requires_approval: true }, ...changes],
+    status,
+  ),
+  manifest_url: PREVIOUS_URL,
+  manifest: manifest({ manifest_url: PREVIOUS_URL }),
+});
+
 /**
  * An error as Ghost answers a preview, install or approval with. Its error handler replaces
  * the server's `message` with a generic one, and puts it at the start of `context`.
@@ -112,32 +127,32 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
     const dialog = appsScreen.installDialog();
-    await expect.element(dialog).toHaveTextContent('Podcast');
-    await expect.element(dialog).toHaveTextContent('Publish episodes and embed players.');
+    await expect.element(dialog).toMatchTextContent('Podcast');
+    await expect.element(dialog).toMatchTextContent('Publish episodes and embed players.');
     // Who made it, which nothing checks, so it's marked as unverified.
-    await expect.element(dialog).toHaveTextContent('By Example Audio');
+    await expect.element(dialog).toMatchTextContent('By Example Audio');
     await expect
       .element(appsScreen.unverifiedDeveloperBadge())
-      .toHaveTextContent('Unverified developer');
+      .toMatchTextContent('Unverified developer');
     await expect
       .element(dialog.getByRole('link', { name: 'Example Audio', exact: true }))
       .toHaveAttribute('href', 'https://example.com/');
     await expect.element(appsScreen.developmentBadge()).not.toBeInTheDocument();
     await expect
       .element(appsScreen.accessIndicator())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Make sure you trust Example Audio. Ghost does not review apps such as Podcast. Only install apps from developers you trust.',
       );
     // One line per resource the app declares, in Ghost's words.
     await expect(appsScreen.accessItems()).toHaveCount(2);
     await expect
       .element(appsScreen.accessItems().first())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Posts and pagesList, search and read every post and page, drafts included.Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
       );
     await expect
       .element(appsScreen.accessItems().nth(1))
-      .toHaveTextContent('TagsList and search tags.');
+      .toMatchTextContent('TagsList and search tags.');
     // Where the app's data goes closes the box, but isn't one of the permissions.
     await expect(
       appsScreen.accessIndicator().getByRole('listitem').filter({ hasText: 'Data accessed by' }),
@@ -146,10 +161,10 @@ describe('Installing an app', () => {
     await expect(appsScreen.capabilities()).toHaveCount(1);
     await expect
       .element(appsScreen.capabilities().first())
-      .toHaveTextContent('A dedicated page in Admin');
+      .toMatchTextContent('A dedicated page in Admin');
     await expect
       .element(appsScreen.accessIndicator().getByTestId('app-data-accessed-by'))
-      .toHaveTextContent(/Data accessed by\s*podcast\.example\.com/);
+      .toMatchTextContent(/Data accessed by\s*podcast\.example\.com/);
     expect(previewApi.requests.map(({ body }) => body)).toEqual([
       { app_installation_previews: [{ manifest_url: MANIFEST_URL }] },
     ]);
@@ -168,7 +183,37 @@ describe('Installing an app', () => {
     await appsScreen.sidebarLink().click();
     await expect.poll(currentRoute).toBe('/apps');
     await expect(appsScreen.rows()).toHaveCount(1);
-    await expect.element(appsScreen.row('Podcast')).toHaveTextContent('Example Audio');
+    await expect.element(appsScreen.row('Podcast')).toMatchTextContent('Example Audio');
+  });
+
+  it('keeps the review open until Ghost has answered the install', async () => {
+    const installations = fakeInstallations();
+    fakePreview(previewResponse(preview()));
+    let finishInstall!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      finishInstall = resolve;
+    });
+    const installApi = fakeAdminEndpoint('POST', '/apps/installations/', async () => {
+      await answered;
+      installations.set([installation()]);
+      return { app_installations: [installation()] };
+    });
+    await fakeAppPage(installation());
+
+    await renderAdminApp(INSTALL_ROUTE, { labs });
+    await appsScreen.installButton().click();
+    await expect.poll(() => installApi.requests.length).toBe(1);
+
+    await expect.element(appsScreen.cancelButton()).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    // Nothing shows that closing was ignored, so give a close time to leave the install link.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
+    await expect.element(appsScreen.installDialog()).toBeVisible();
+    finishInstall();
+
+    await expect.poll(currentRoute).toBe('/apps/installation-1');
   });
 
   it('says when an app asks for no access', async () => {
@@ -181,23 +226,26 @@ describe('Installing an app', () => {
     // Whatever it asks for, Ghost hasn't reviewed it.
     await expect
       .element(appsScreen.accessIndicator())
-      .toHaveTextContent('Only install apps from developers you trust.');
+      .toMatchTextContent('Only install apps from developers you trust.');
     await expect(appsScreen.accessItems()).toHaveCount(0);
   });
 
-  it('marks what changed in access in the list when approving an installed app’s changes', async () => {
-    fakeInstallations([installation()]);
+  it('marks what changed in access in the list when approving an installed app’s move', async () => {
+    fakeInstallations([installation({ manifest_url: PREVIOUS_URL })]);
     fakePreview(
       previewResponse(
         preview({
           manifest: manifest({ scopes: SCOPES }),
           digest: 'digest-2',
           installation: {
-            ...existing([
+            ...moving([
               { kind: 'scope', scope: 'post:edit', change: 'added' },
               { kind: 'scope', scope: 'product:browse', change: 'removed' },
             ]),
-            manifest: manifest({ scopes: ['post:browse', 'tag:browse', 'product:browse'] }),
+            manifest: manifest({
+              manifest_url: PREVIOUS_URL,
+              scopes: ['post:browse', 'tag:browse', 'product:browse'],
+            }),
           },
         }),
       ),
@@ -209,12 +257,13 @@ describe('Installing an app', () => {
     await expect(appsScreen.newAccess()).toHaveCount(1);
     await expect
       .element(appsScreen.newAccess())
-      .toHaveTextContent('Edit, publish and email posts and pages');
+      .toMatchTextContent('Edit, publish and email posts and pages');
     await expect
       .element(appsScreen.removedAccess())
-      .toHaveTextContent('No longer requiresTiersList your tiers and their prices.');
+      .toMatchTextContent('No longer requiresTiersList your tiers and their prices.');
     // Access isn't repeated among the field-by-field changes.
-    await expect(appsScreen.changes()).toHaveCount(0);
+    await expect(appsScreen.changes()).toHaveCount(1);
+    await expect.element(appsScreen.changes()).toMatchTextContent('Install link');
   });
 
   it('shows the app’s own icon from the copy Ghost would store, never from the app', async () => {
@@ -261,7 +310,7 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.dataAccessedBy())
-      .toHaveTextContent(/Data accessed by\s*my-app\.localhost:5173/);
+      .toMatchTextContent(/Data accessed by\s*my-app\.localhost:5173/);
     await expect.element(appsScreen.developmentBadge()).not.toBeInTheDocument();
   });
 
@@ -281,8 +330,8 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Podcasts');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Podcasts');
 
     await appsScreen.installButton().click();
 
@@ -295,8 +344,8 @@ describe('Installing an app', () => {
     ).toEqual(['digest-1', 'digest-2']);
   });
 
-  it('reviews what changed for an app the site already has, and approves it in place', async () => {
-    fakeInstallations([installation()]);
+  it('reviews what changed for an app the site has elsewhere, and approves it in place', async () => {
+    fakeInstallations([installation({ manifest_url: PREVIOUS_URL })]);
     const renamed = manifest({
       name: 'Podcasts',
       description: 'New words.',
@@ -307,7 +356,7 @@ describe('Installing an app', () => {
         preview({
           manifest: renamed,
           digest: 'digest-2',
-          installation: existing([
+          installation: moving([
             { kind: 'field', path: 'description', requires_approval: false },
             { kind: 'field', path: 'name', requires_approval: true },
             { kind: 'field', path: 'author.name', requires_approval: true },
@@ -328,20 +377,23 @@ describe('Installing an app', () => {
       .toBeVisible();
     await expect
       .element(appsScreen.accessIndicator())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Make sure you trust Podcast Network. Ghost does not review apps such as Podcasts. Only approve changes from developers you trust.',
       );
     // Every changed field is shown, including the description that needs no approval on its own.
-    await expect(appsScreen.changes()).toHaveCount(3);
+    await expect(appsScreen.changes()).toHaveCount(4);
     await expect
       .element(appsScreen.changes().nth(0))
-      .toHaveTextContent('NameWas: PodcastNow: Podcasts');
+      .toMatchTextContent('NameWas: PodcastNow: Podcasts');
     await expect
       .element(appsScreen.changes().nth(1))
-      .toHaveTextContent('DescriptionWas: Publish episodes and embed players.Now: New words.');
+      .toMatchTextContent('DescriptionWas: Publish episodes and embed players.Now: New words.');
     await expect
       .element(appsScreen.changes().nth(2))
-      .toHaveTextContent('DeveloperWas: Example AudioNow: Podcast Network');
+      .toMatchTextContent('DeveloperWas: Example AudioNow: Podcast Network');
+    await expect
+      .element(appsScreen.changes().nth(3))
+      .toMatchTextContent(`Install linkWas: ${PREVIOUS_URL}Now: ${MANIFEST_URL}`);
 
     await appsScreen.approveChangesButton().click();
 
@@ -383,10 +435,10 @@ describe('Installing an app', () => {
     await expect(appsScreen.changes()).toHaveCount(2);
     await expect
       .element(appsScreen.changes().first())
-      .toHaveTextContent(`Install linkWas: ${MANIFEST_URL}Now: ${elsewhere}`);
+      .toMatchTextContent(`Install linkWas: ${MANIFEST_URL}Now: ${elsewhere}`);
     await expect
       .element(appsScreen.changes().nth(1))
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Page in AdminWas: https://podcast.example.com/adminNow: https://audio.example.org/admin',
       );
 
@@ -411,10 +463,10 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Can’t install this app');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Can’t install this app');
     await expect
       .element(appsScreen.installDialog())
-      .toHaveTextContent('doesn’t come from the same developer');
+      .toMatchTextContent('doesn’t come from the same developer');
     await expect.element(appsScreen.approveChangesButton()).not.toBeInTheDocument();
     await expect.element(appsScreen.installButton()).not.toBeInTheDocument();
     await expect.element(appsScreen.tryAgainButton()).not.toBeInTheDocument();
@@ -436,10 +488,10 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Can’t install this app');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Can’t install this app');
     await expect
       .element(appsScreen.unconfirmed())
-      .toHaveTextContent('The signature was not made with backend_key');
+      .toMatchTextContent('The signature was not made with backend_key');
     // The server's own sentence starts what it says, so the dialog doesn't say it again.
     expect(
       appsScreen
@@ -467,10 +519,71 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('didn’t answer as expected');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('didn’t answer as expected');
     await appsScreen.tryAgainButton().click();
 
     await expect.element(appsScreen.installButton()).toBeVisible();
+  });
+
+  it('says which Ghost an app needs, rather than sending the publisher to its developer', async () => {
+    fakeInstallations();
+    fakePreview(
+      apiError(422, {
+        type: 'ValidationError',
+        code: 'APP_GHOST_TOO_OLD',
+        message: 'This app needs Ghost 7.4 or later.',
+        context: 'This site runs Ghost 7.3.',
+      }),
+    );
+
+    await renderAdminApp(INSTALL_ROUTE, { labs });
+
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Can’t install this app yet');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent(
+        'This app needs Ghost 7.4 or later. This site runs Ghost 7.3. You can’t install it until Ghost is updated.',
+      );
+    await expect.element(appsScreen.problems()).not.toBeInTheDocument();
+    await expect.element(appsScreen.tryAgainButton()).not.toBeInTheDocument();
+  });
+
+  it('says which Ghost the changes need when approving them needs a later one', async () => {
+    fakeInstallations([installation({ manifest_url: PREVIOUS_URL })]);
+    fakePreview(
+      previewResponse(
+        preview({
+          manifest: manifest({ name: 'Podcasts' }),
+          digest: 'digest-2',
+          installation: moving([{ kind: 'field', path: 'name', requires_approval: true }]),
+        }),
+      ),
+    );
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () =>
+      apiError(422, {
+        type: 'ValidationError',
+        code: 'APP_GHOST_TOO_OLD',
+        message: 'This app needs Ghost 7.4 or later.',
+        context: 'This site runs Ghost 7.3.',
+      }),
+    );
+
+    await renderAdminApp(INSTALL_ROUTE, { labs });
+    await appsScreen.approveChangesButton().click();
+
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Can’t approve the changes yet');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent(
+        'This app needs Ghost 7.4 or later. This site runs Ghost 7.3. You can’t approve the changes until Ghost is updated.',
+      );
+    await expect.element(appsScreen.tryAgainButton()).not.toBeInTheDocument();
   });
 
   it('lists an unsigned app’s problem for its developer', async () => {
@@ -489,26 +602,40 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.problems())
-      .toHaveTextContent('The app’s details aren’t signed');
-    await expect.element(appsScreen.problems()).toHaveTextContent('flattened JWS');
+      .toMatchTextContent('The app’s details aren’t signed');
+    await expect.element(appsScreen.problems()).toMatchTextContent('flattened JWS');
   });
 
-  it('says when the app is already installed and nothing changed', async () => {
-    fakeInstallations([installation()]);
-    fakePreview(previewResponse(preview({ installation: existing([]) })));
+  // The app's page starts a session, which reviews what waits for approval.
+  it('says an app installed from this link is installed, and opens its page, whatever has changed', async () => {
+    const suspended = installation({ status: 'suspended' });
+    fakeInstallations([suspended]);
+    fakePreview(
+      previewResponse(
+        preview({
+          manifest: manifest({ name: 'Podcasts' }),
+          digest: 'digest-2',
+          installation: existing(
+            [{ kind: 'field', path: 'name', requires_approval: true }],
+            'suspended',
+          ),
+        }),
+      ),
+    );
+    await fakeAppPage(suspended);
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect
-      .element(appsScreen.installDialog())
-      .toHaveTextContent('Podcast is already installed');
-    await appsScreen.doneButton().click();
+    const dialog = appsScreen.installDialog();
+    await expect.element(dialog).toMatchTextContent('Podcast is already installed');
+    await expect.element(appsScreen.approveChangesButton()).not.toBeInTheDocument();
+    await appsScreen.openButton().click();
 
-    await expect.poll(currentRoute).toBe('/apps');
-    await expect(appsScreen.installDialog()).toHaveCount(0);
+    await expect.poll(currentRoute).toBe('/apps/installation-1');
+    await expect.element(appsScreen.appPage()).toBeVisible();
   });
 
-  it('checks again when someone else installed the app in the meantime', async () => {
+  it('checks again when someone else installed the app in the meantime, and offers to open it', async () => {
     fakeInstallations();
     let previews = 0;
     fakePreview(() => {
@@ -529,19 +656,24 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
-    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Podcast is already installed');
+    await expect.element(appsScreen.openButton()).toBeVisible();
+    // Nothing is left to review, so nothing says to review it again.
+    await expect.element(appsScreen.notice()).not.toBeInTheDocument();
+    await expect.element(appsScreen.approveChangesButton()).not.toBeInTheDocument();
     expect(previews).toBe(2);
   });
 
   it('reviews where the installation stands when someone else changed it in the meantime', async () => {
-    fakeInstallations([installation()]);
+    fakeInstallations([installation({ manifest_url: PREVIOUS_URL })]);
     const previewApi = fakePreview(
       previewResponse(
         preview({
           manifest: manifest({ name: 'Podcasts' }),
           digest: 'digest-2',
-          installation: existing([{ kind: 'field', path: 'name', requires_approval: true }]),
+          installation: moving([{ kind: 'field', path: 'name', requires_approval: true }]),
         }),
       ),
     );
@@ -570,16 +702,16 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.approveChangesButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     await expect
       .element(appsScreen.changes().filter({ hasText: 'Install link' }))
-      .toHaveTextContent(`Was: https://new.example.com/ghost-app.jsonNow: ${MANIFEST_URL}`);
+      .toMatchTextContent(`Was: https://new.example.com/ghost-app.jsonNow: ${MANIFEST_URL}`);
     expect(previewApi.requests).toHaveLength(1);
     expect(approveApi.requests).toHaveLength(1);
   });
 
   it('checks again when the installation changed and Ghost sent no review', async () => {
-    fakeInstallations([installation()]);
+    fakeInstallations([installation({ manifest_url: PREVIOUS_URL })]);
     let previews = 0;
     fakePreview(() => {
       previews += 1;
@@ -587,7 +719,7 @@ describe('Installing an app', () => {
         preview({
           manifest: manifest({ name: 'Podcasts' }),
           digest: 'digest-2',
-          installation: existing([{ kind: 'field', path: 'name', requires_approval: true }]),
+          installation: moving([{ kind: 'field', path: 'name', requires_approval: true }]),
         }),
       );
     });
@@ -598,7 +730,7 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.approveChangesButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     expect(previews).toBe(2);
   });
 
@@ -607,13 +739,7 @@ describe('Installing an app', () => {
     let previews = 0;
     fakePreview(() => {
       previews += 1;
-      return previewResponse(
-        previews === 1
-          ? preview({
-              installation: existing([{ kind: 'field', path: 'name', requires_approval: true }]),
-            })
-          : preview(),
-      );
+      return previewResponse(previews === 1 ? preview({ installation: moving([]) }) : preview());
     });
     fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () =>
       apiError(409, { type: 'ConflictError', code: 'APP_INSTALLATION_UNINSTALLED' }),
@@ -622,18 +748,18 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.approveChangesButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     await expect.element(appsScreen.installButton()).toBeVisible();
   });
 
   it('says it couldn’t approve the changes when the app is no longer valid', async () => {
-    fakeInstallations([installation()]);
+    fakeInstallations([installation({ manifest_url: PREVIOUS_URL })]);
     fakePreview(
       previewResponse(
         preview({
           manifest: manifest({ name: 'Podcasts' }),
           digest: 'digest-2',
-          installation: existing([{ kind: 'field', path: 'name', requires_approval: true }]),
+          installation: moving([{ kind: 'field', path: 'name', requires_approval: true }]),
         }),
       ),
     );
@@ -652,9 +778,9 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.installDialog())
-      .toHaveTextContent('Couldn’t approve the changes');
-    await expect.element(appsScreen.installDialog()).not.toHaveTextContent('install');
-    await expect.element(appsScreen.problems()).toHaveTextContent('Expected an https URL');
+      .toMatchTextContent('Couldn’t approve the changes');
+    await expect.element(appsScreen.installDialog()).not.toMatchTextContent('install');
+    await expect.element(appsScreen.problems()).toMatchTextContent('Expected an https URL');
   });
 
   it('keeps the notice on the review when trying again after confirming fails', async () => {
@@ -683,17 +809,49 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     await appsScreen.installButton().click();
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
 
     await appsScreen.tryAgainButton().click();
 
     // While it installs again, the review is back with its notice.
     await expect.poll(() => attempts).toBe(3);
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     finishRetry();
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
+  });
+
+  it('reviews another app from its own link after an install failed, rather than offering the retry', async () => {
+    fakeInstallations();
+    const otherUrl = 'https://notes.example.com/ghost-app.json';
+    const other = manifest({ id: 'com.example.notes', name: 'Notes' });
+    fakePreview(({ body }) => {
+      const [asked] = (body as { app_installation_previews: { manifest_url: string }[] })
+        .app_installation_previews;
+      const reviewed =
+        asked.manifest_url === otherUrl
+          ? preview({ manifest_url: otherUrl, manifest: other })
+          : preview();
+      return previewResponse(reviewed);
+    });
+    fakeAdminEndpoint('POST', '/apps/installations/', () =>
+      apiError(500, { type: 'InternalServerError', code: 'UNEXPECTED_ERROR' }),
+    );
+
+    await renderAdminApp(INSTALL_ROUTE, { labs });
+    await appsScreen.installButton().click();
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
+    window.location.hash = `#/apps/install?manifest=${encodeURIComponent(otherUrl)}`;
+
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Notes');
+    await expect.element(appsScreen.installButton()).toBeVisible();
   });
 
   it('retries the install, not the check, when installing fails', async () => {
@@ -718,13 +876,15 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
     await appsScreen.tryAgainButton().click();
 
     // While it installs again, the review stays on screen as it did the first time.
     await expect.poll(() => installApi.requests.length).toBe(2);
     await expect.element(appsScreen.installButton()).toBeDisabled();
-    await expect.element(appsScreen.installDialog()).not.toHaveTextContent('Loading app details');
+    await expect.element(appsScreen.installDialog()).not.toMatchTextContent('Loading app details');
     finishRetry();
 
     await expect.poll(currentRoute).toBe('/apps/installation-1');
@@ -738,9 +898,11 @@ describe('Installing an app', () => {
 
     await renderAdminApp('/apps/install', { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t load app details');
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('doesn’t say which app');
-    await expect.element(appsScreen.installDialog()).not.toHaveTextContent('developer');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t load app details');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('doesn’t say which app');
+    await expect.element(appsScreen.installDialog()).not.toMatchTextContent('developer');
     await expect(appsScreen.problems()).toHaveCount(0);
     expect(previewApi.requests).toHaveLength(0);
   });
@@ -759,10 +921,12 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t load app details');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t load app details');
     await expect
       .element(appsScreen.problems())
-      .toHaveTextContent('Expected a lowercase reverse-domain ID');
+      .toMatchTextContent('Expected a lowercase reverse-domain ID');
     await appsScreen.okButton().click();
 
     await expect.poll(currentRoute).toBe('/apps');
@@ -786,9 +950,13 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t load app details');
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('didn’t answer as expected');
-    await expect.element(appsScreen.unreachable()).toHaveTextContent('answered with HTTP 503');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t load app details');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('didn’t answer as expected');
+    await expect.element(appsScreen.unreachable()).toMatchTextContent('answered with HTTP 503');
     await appsScreen.tryAgainButton().click();
 
     await expect.element(appsScreen.installButton()).toBeVisible();
@@ -803,7 +971,7 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.notAllowedDialog())
-      .toHaveTextContent('Only the site owner and administrators can install apps');
+      .toMatchTextContent('Only the site owner and administrators can install apps');
     await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
     await appsScreen.okButton().click();
 

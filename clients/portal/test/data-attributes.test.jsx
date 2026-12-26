@@ -818,6 +818,7 @@ const setup = async ({
   checkoutPlan = null,
 }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,

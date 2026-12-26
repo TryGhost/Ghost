@@ -10,6 +10,7 @@ const config = require('../../../../../core/shared/config');
 const updateCheck = require('../../../../../core/server/services/update-check');
 const UpdateCheckJob =
   require('../../../../../core/server/services/update-check/jobs/update-check-job').default;
+const UpdateCheckService = require('../../../../../core/server/services/update-check/update-check-service');
 
 describe('update-check scheduling', function () {
   let jobsService: { scheduleRecurring: sinon.SinonStub; dispatch: sinon.SinonStub };
@@ -49,7 +50,7 @@ describe('update-check scheduling', function () {
   });
 
   it('also dispatches a one-off boot run when updateCheck:forceUpdate is set', async function () {
-    sinon.stub(config, 'get').withArgs('updateCheck:forceUpdate').returns(true);
+    sinon.stub(config, 'get').callThrough().withArgs('updateCheck:forceUpdate').returns(true);
 
     await updateCheck.scheduleJobs(jobsService);
 
@@ -61,5 +62,33 @@ describe('update-check scheduling', function () {
       loggingInfo.calledWith('[Background Job] update-check boot run queued'),
       'the boot dispatch is logged',
     );
+  });
+
+  it('schedules nothing when updateCheck:enabled is false, even with forceUpdate', async function () {
+    const get = sinon.stub(config, 'get').callThrough();
+    get.withArgs('updateCheck:enabled').returns(false);
+    get.withArgs('updateCheck:forceUpdate').returns(true);
+
+    await updateCheck.scheduleJobs(jobsService);
+
+    assert.ok(jobsService.scheduleRecurring.notCalled, 'no recurring job is scheduled');
+    assert.ok(jobsService.dispatch.notCalled, 'no boot run is dispatched');
+    assert.ok(
+      loggingInfo.calledWith(
+        '[Background Job] update-check disabled (updateCheck:enabled is false)',
+      ),
+      'the skip is logged',
+    );
+  });
+
+  it('does not run a check when updateCheck:enabled is false, even with forceUpdate', async function () {
+    sinon.stub(config, 'get').callThrough().withArgs('updateCheck:enabled').returns(false);
+    const check = sinon.stub(UpdateCheckService.prototype, 'check').resolves();
+
+    // A job scheduled before the setting changed (or replayed after a restart)
+    // must still be a no-op.
+    await updateCheck({ forceUpdate: true, rethrowErrors: true });
+
+    assert.ok(check.notCalled);
   });
 });

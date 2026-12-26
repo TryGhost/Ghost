@@ -21,6 +21,9 @@ const UNUSABLE_MANIFEST_CODES = [
   'APP_MANIFEST_OTHER_APP',
 ] as const;
 
+/** The app needs a later Ghost than the site runs. */
+const GHOST_TOO_OLD_CODES = ['APP_GHOST_TOO_OLD'] as const;
+
 /**
  * The publisher confirmed a review that's out of date. A changed manifest or installation
  * carries the current review in the error's details when Ghost has one.
@@ -38,7 +41,7 @@ export const APP_SESSION_CODES = [
   'APP_AUTH_ENGINE_UNSUPPORTED',
   /** Only a verified staff session of an Administrator or the Owner gets app tokens. */
   'APP_STAFF_SESSION_REQUIRED',
-  /** A renewal found the installation suspended, or changed since the session started. */
+  /** A renewal found the installation suspended, or its sessions ended since this one started. */
   'APP_SESSION_ENDED',
   /** The apps flag was turned on since Ghost started; apps open after a restart. */
   'APP_TOKENS_UNAVAILABLE',
@@ -52,6 +55,7 @@ export const APP_FAILURE_CODES = [
   ...UNREACHABLE_APP_CODES,
   ...UNCONFIRMED_APP_CODES,
   ...UNUSABLE_MANIFEST_CODES,
+  ...GHOST_TOO_OLD_CODES,
   ...OUTDATED_REVIEW_CODES,
   ...APP_SESSION_CODES,
   /** Also once uninstalled. */

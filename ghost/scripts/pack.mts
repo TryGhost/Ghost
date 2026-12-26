@@ -322,6 +322,15 @@ const requiredFiles = [
   'pnpm-lock.yaml',
   'package.json',
   'index.js',
+  // tsc's output: index.js boots Ghost through it, and the prune drops its source.
+  'bootstrap/index.js',
+  // tsc's output: bootstrap builds Ghost's limits from it, and the prune drops its source.
+  'shared/limits/index.js',
+  // tsc's output: bootstrap builds Ghost's mail policy from it, and the prune drops its source.
+  'shared/mail/index.js',
+  // tsc's output: bootstrap starts Better Auth from it, only under its engine, so a legacy
+  // smoke test would not notice it missing.
+  'shared/better-auth/index.js',
   // tsc's output: the prune drops MigratorConfig.mts, and Ghost-CLI migrates with this.
   'MigratorConfig.mjs',
   'scripts/prune.mts',

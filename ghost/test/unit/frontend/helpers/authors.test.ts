@@ -27,7 +27,7 @@ describe('{{authors}} helper', function () {
       testUtils.DataGenerator.forKnex.createUser({ name: 'Thomas' }),
     ];
 
-    const rendered = authorsHelper.call({ authors: authors }, { hash: { autolink: 'false' } });
+    const rendered = authorsHelper.call({ authors }, { hash: { autolink: 'false' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'Michael, Thomas');
@@ -39,7 +39,7 @@ describe('{{authors}} helper', function () {
       testUtils.DataGenerator.forKnex.createUser({ name: 'AB=CD`EF' }),
     ];
 
-    const rendered = authorsHelper.call({ authors: authors }, { hash: { autolink: 'false' } });
+    const rendered = authorsHelper.call({ authors }, { hash: { autolink: 'false' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'John O&#x27;Nolan, AB&#x3D;CD&#x60;EF');
@@ -52,7 +52,7 @@ describe('{{authors}} helper', function () {
     ];
 
     const rendered = authorsHelper.call(
-      { authors: authors },
+      { authors },
       { hash: { separator: '|', autolink: 'false' } },
     );
     assertExists(rendered);
@@ -67,7 +67,7 @@ describe('{{authors}} helper', function () {
     ];
 
     const rendered = authorsHelper.call(
-      { authors: authors },
+      { authors },
       { hash: { prefix: 'on ', autolink: 'false' } },
     );
     assertExists(rendered);
@@ -82,7 +82,7 @@ describe('{{authors}} helper', function () {
     ];
 
     const rendered = authorsHelper.call(
-      { authors: authors },
+      { authors },
       { hash: { suffix: ' forever', autolink: 'false' } },
     );
     assertExists(rendered);
@@ -97,7 +97,7 @@ describe('{{authors}} helper', function () {
     ];
 
     const rendered = authorsHelper.call(
-      { authors: authors },
+      { authors },
       { hash: { suffix: ' forever', prefix: 'on ', autolink: 'false' } },
     );
     assertExists(rendered);
@@ -112,7 +112,7 @@ describe('{{authors}} helper', function () {
     ];
 
     const rendered = authorsHelper.call(
-      { authors: authors },
+      { authors },
       { hash: { suffix: ' &bull;', prefix: '&hellip; ', autolink: 'false' } },
     );
     assertExists(rendered);
@@ -143,7 +143,7 @@ describe('{{authors}} helper', function () {
       .withArgs(sinon.match({ id: authors[1].id }))
       .returns('author url 2');
 
-    const rendered = authorsHelper.call({ authors: authors });
+    const rendered = authorsHelper.call({ authors });
     assertExists(rendered);
 
     assert.equal(
@@ -162,7 +162,7 @@ describe('{{authors}} helper', function () {
       .withArgs(sinon.match({ id: authors[0].id }))
       .returns('author url 1');
 
-    const rendered = authorsHelper.call({ authors: authors }, { hash: { limit: '1' } });
+    const rendered = authorsHelper.call({ authors }, { hash: { limit: '1' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="author url 1">foo</a>');
@@ -178,7 +178,7 @@ describe('{{authors}} helper', function () {
       .withArgs(sinon.match({ id: authors[1].id }))
       .returns('author url 2');
 
-    const rendered = authorsHelper.call({ authors: authors }, { hash: { from: '2' } });
+    const rendered = authorsHelper.call({ authors }, { hash: { from: '2' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="author url 2">bar</a>');
@@ -194,7 +194,7 @@ describe('{{authors}} helper', function () {
       .withArgs(sinon.match({ id: authors[0].id }))
       .returns('author url');
 
-    const rendered = authorsHelper.call({ authors: authors }, { hash: { to: '1' } });
+    const rendered = authorsHelper.call({ authors }, { hash: { to: '1' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="author url">foo</a>');
@@ -214,7 +214,7 @@ describe('{{authors}} helper', function () {
       .withArgs(sinon.match({ id: authors[2].id }))
       .returns('author url 3');
 
-    const rendered = authorsHelper.call({ authors: authors }, { hash: { from: '2', to: '3' } });
+    const rendered = authorsHelper.call({ authors }, { hash: { from: '2', to: '3' } });
     assertExists(rendered);
 
     assert.equal(
@@ -234,7 +234,7 @@ describe('{{authors}} helper', function () {
       .withArgs(sinon.match({ id: authors[1].id }))
       .returns('author url x');
 
-    const rendered = authorsHelper.call({ authors: authors }, { hash: { from: '2', limit: '1' } });
+    const rendered = authorsHelper.call({ authors }, { hash: { from: '2', limit: '1' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="author url x">bar</a>');
@@ -257,10 +257,7 @@ describe('{{authors}} helper', function () {
       .withArgs(sinon.match({ id: authors[2].id }))
       .returns('author url c');
 
-    const rendered = authorsHelper.call(
-      { authors: authors },
-      { hash: { from: '1', to: '3', limit: '2' } },
-    );
+    const rendered = authorsHelper.call({ authors }, { hash: { from: '1', to: '3', limit: '2' } });
     assertExists(rendered);
 
     assert.equal(

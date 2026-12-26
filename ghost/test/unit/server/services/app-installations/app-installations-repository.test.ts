@@ -43,6 +43,7 @@ const installation: Installation = {
   manifest_id: 'approved',
   pending_manifest_id: null,
   revision: 3,
+  session_revision: 3,
   manifest_url: 'https://podcast.example.com/ghost-app.json',
   manifest,
   icon_data_url: null,
@@ -51,8 +52,20 @@ const installation: Installation = {
 };
 
 /** A transaction in which locking the installation finds `locked`. */
-function lockingFinds(locked: { status: string; revision: number } | undefined) {
+/** A transaction whose locked installation row is `locked`, approving the manifest `approved`. */
+function lockingFinds(
+  locked: Record<string, unknown> | undefined,
+  approved?: Record<string, unknown>,
+) {
   const trx = (table: string) => {
+    if (table === 'app_installation_manifests') {
+      return {
+        where: (where: Record<string, unknown>) => {
+          assert.deepEqual(where, { id: 'approved' });
+          return { first: async () => approved };
+        },
+      };
+    }
     assert.equal(table, 'app_installations');
     return {
       where: (where: Record<string, unknown>) => {
@@ -186,7 +199,11 @@ describe('retryOnDeadlock', function () {
 
 describe('AppInstallationsRepository whileUnchanged', function () {
   it('writes while the installation is at the revision it was read at', async function () {
-    const { repository, transacting } = lockingFinds({ status: 'active', revision: 3 });
+    const { repository, transacting } = lockingFinds({
+      status: 'active',
+      revision: 3,
+      session_revision: 3,
+    });
 
     assert.deepEqual(
       await repository.whileUnchanged(installation, async () => 'written', { transacting }),
@@ -195,7 +212,11 @@ describe('AppInstallationsRepository whileUnchanged', function () {
   });
 
   it('tells a write whose result reads like a refusal apart from a refusal', async function () {
-    const { repository, transacting } = lockingFinds({ status: 'active', revision: 3 });
+    const { repository, transacting } = lockingFinds({
+      status: 'active',
+      revision: 3,
+      session_revision: 3,
+    });
 
     assert.deepEqual(
       await repository.whileUnchanged(installation, async () => 'changed', { transacting }),
@@ -206,13 +227,76 @@ describe('AppInstallationsRepository whileUnchanged', function () {
   it('refuses to write once the installation has been uninstalled or changed', async function () {
     for (const [locked, refused] of [
       [undefined, 'uninstalled'],
-      [{ status: 'uninstalled', revision: 4 }, 'uninstalled'],
-      [{ status: 'suspended', revision: 4 }, 'changed'],
+      [{ status: 'uninstalled', revision: 4, session_revision: 4 }, 'uninstalled'],
+      [{ status: 'suspended', revision: 4, session_revision: 4 }, 'changed'],
     ] as const) {
       const { repository, transacting } = lockingFinds(locked);
       let wrote = false;
 
       const result = await repository.whileUnchanged(
+        installation,
+        async () => {
+          wrote = true;
+        },
+        { transacting },
+      );
+
+      assert.deepEqual(result, { status: refused });
+      assert.equal(wrote, false);
+    }
+  });
+
+  it('refuses to write once sessions have ended, when asked to', async function () {
+    const ended = { status: 'active', revision: 3, session_revision: 4 };
+
+    const { repository, transacting } = lockingFinds(ended);
+    assert.deepEqual(
+      await repository.whileUnchanged(installation, async () => 'written', {
+        transacting,
+        sessions: true,
+      }),
+      { status: 'changed' },
+    );
+    const again = lockingFinds(ended);
+    assert.deepEqual(
+      await again.repository.whileUnchanged(installation, async () => 'written', {
+        transacting: again.transacting,
+      }),
+      { status: 'written', value: 'written' },
+    );
+  });
+});
+
+describe('AppInstallationsRepository whileChecked', function () {
+  const checked = {
+    status: 'active',
+    manifest_id: 'approved',
+    identity_key_thumbprint: installation.identity_key_thumbprint,
+  };
+  const atUrl = { manifest_url: installation.manifest_url };
+
+  it('writes while the installation keeps the URL and identity that were checked, however often it changed', async function () {
+    const { repository, transacting } = lockingFinds(checked, atUrl);
+
+    assert.deepEqual(
+      await repository.whileChecked(installation, async () => 'written', { transacting }),
+      { status: 'written', value: 'written' },
+    );
+  });
+
+  it('refuses to write once the installation is uninstalled, inactive, moved or pinned to another identity', async function () {
+    const moved = { manifest_url: 'https://audio.example.org/ghost-app.json' };
+    for (const [locked, approved, refused] of [
+      [undefined, atUrl, 'uninstalled'],
+      [{ ...checked, status: 'uninstalled' }, atUrl, 'uninstalled'],
+      [{ ...checked, status: 'suspended' }, atUrl, 'changed'],
+      [checked, moved, 'changed'],
+      [{ ...checked, identity_key_thumbprint: 'another-thumbprint' }, atUrl, 'changed'],
+    ] as const) {
+      const { repository, transacting } = lockingFinds(locked, approved);
+      let wrote = false;
+
+      const result = await repository.whileChecked(
         installation,
         async () => {
           wrote = true;

@@ -7,7 +7,6 @@ import vergeAvatar from '@assets/images/onboarding/avatar-verge.png';
 import { Avatar, AvatarFallback, AvatarImage, Button, Separator } from '@tryghost/shade/components';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
 import { useNavigateWithBasePath } from '@src/hooks/use-navigate-with-base-path';
-import { useShade } from '@tryghost/shade/app';
 
 const Reply: React.FC<{
   avatarNo: number;
@@ -46,18 +45,12 @@ const Reaction: React.FC<{
   timestamp: string;
   children?: ReactNode;
 }> = ({ type, names, timestamp, children }) => {
-  const { admin7Design } = useShade();
-
   return (
     <div>
       <div className="flex w-full items-start gap-3">
         <div
           className={`flex size-9 max-h-9 min-h-9 max-w-9 min-w-9 items-center justify-center rounded-full text-white ${
-            admin7Design
-              ? type === 'like'
-                ? 'bg-pink-500'
-                : 'bg-blue-500'
-              : `bg-gradient-to-t ${type === 'like' ? 'from-pink-400 to-pink-600' : 'from-blue-400 to-blue-600'}`
+            type === 'like' ? 'bg-pink-500' : 'bg-blue-500'
           }`}
         >
           {type === 'like' ? <LucideIcon.Heart size={20} /> : <LucideIcon.Repeat size={20} />}
@@ -82,7 +75,6 @@ const Reaction: React.FC<{
 };
 
 const Step2: React.FC = () => {
-  const { admin7Design } = useShade();
   const navigate = useNavigateWithBasePath();
 
   return (
@@ -116,9 +108,7 @@ const Step2: React.FC = () => {
         <Button
           className={cn(
             'min-w-60 hover:opacity-90 dark:text-white',
-            admin7Design
-              ? 'bg-purple-600 hover:bg-purple-600'
-              : 'bg-gradient-to-r from-purple-500 to-[#6A1AD6]',
+            'bg-purple-600 hover:bg-purple-600',
           )}
           size="lg"
           onClick={() => navigate('/welcome/3')}
@@ -132,7 +122,7 @@ const Step2: React.FC = () => {
             <div
               className={cn(
                 'animate-onboarding-followers absolute -top-4 -right-8 flex h-8 items-center gap-1.5 rounded-full px-3 font-semibold text-white opacity-0',
-                admin7Design ? 'bg-black' : 'bg-gradient-to-t from-black to-gray-900',
+                'bg-black',
               )}
             >
               <LucideIcon.TrendingUp size={18} />

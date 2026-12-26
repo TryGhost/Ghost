@@ -1,11 +1,13 @@
 import AutomationsHelpCards from './components/automations-help-cards';
 import AutomationsList, { type AutomationsToShow } from './components/automations-list';
+import EmailVerificationBanner from './components/email-verification-banner';
 import React from 'react';
 import { useNavigate } from '@tryghost/admin-x-framework';
 import { Badge, Select, SelectContent, SelectItem, SelectValue } from '@tryghost/shade/components';
 import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage } from '@tryghost/shade/page-templates';
 import { PageHeader } from '@tryghost/shade/patterns';
+import { LucideIcon } from '@tryghost/shade/utils';
 import { canManageAutomations } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useVisibleAutomations } from './hooks/use-visible-automations';
@@ -48,50 +50,54 @@ const Automations: React.FC = () => {
       <Container className="relative flex h-full flex-col" size="page">
         <ListPage data-testid="automations-page">
           <ListPage.Header>
-            <PageHeader blurredBackground={false} sticky={false}>
-              <PageHeader.Left>
-                <PageHeader.Title>
-                  <span className="inline-flex items-baseline gap-2">
-                    Automations
-                    <Badge variant="secondary">Beta</Badge>
-                  </span>
-                </PageHeader.Title>
-              </PageHeader.Left>
-              <PageHeader.Actions>
-                <PageHeader.ActionGroup>
-                  {hasArchivedAutomations && (
-                    <Select
-                      value={automationsToShow}
-                      onValueChange={(value: AutomationsToShow) => setAutomationsToShow(value)}
-                    >
-                      <PageHeader.SelectTrigger
-                        label="Automations to show"
-                        tooltip={false}
-                        variant="default"
-                        showChevron
+            <div className="flex flex-col gap-4 sidebar:gap-6">
+              <PageHeader blurredBackground={false} sticky={false}>
+                <PageHeader.Left>
+                  <PageHeader.Title>
+                    <span className="inline-flex items-baseline gap-2">
+                      Automations
+                      <Badge variant="secondary">Beta</Badge>
+                    </span>
+                  </PageHeader.Title>
+                </PageHeader.Left>
+                <PageHeader.Actions>
+                  <PageHeader.ActionGroup>
+                    {hasArchivedAutomations && (
+                      <Select
+                        value={automationsToShow}
+                        onValueChange={(value: AutomationsToShow) => setAutomationsToShow(value)}
                       >
-                        <SelectValue />
-                      </PageHeader.SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="non-archived">Active automations</SelectItem>
-                        <SelectItem value="archived">Archived automations</SelectItem>
-                        <SelectItem value="all">All automations</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                  <PageHeader.ActionGroup.Primary>
-                    <PageHeader.Action
-                      disabled={!canCreateNewAutomations}
-                      label="New automation"
-                      type="button"
-                      onClick={() => navigate('/automations/new')}
-                    >
-                      New automation
-                    </PageHeader.Action>
-                  </PageHeader.ActionGroup.Primary>
-                </PageHeader.ActionGroup>
-              </PageHeader.Actions>
-            </PageHeader>
+                        <PageHeader.SelectTrigger
+                          label="Automations to show"
+                          tooltip={false}
+                          variant="default"
+                          showChevron
+                        >
+                          <SelectValue />
+                        </PageHeader.SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="non-archived">Active automations</SelectItem>
+                          <SelectItem value="archived">Archived automations</SelectItem>
+                          <SelectItem value="all">All automations</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                    <PageHeader.ActionGroup.Primary>
+                      <PageHeader.Action
+                        disabled={!canCreateNewAutomations}
+                        label="New automation"
+                        type="button"
+                        onClick={() => navigate('/automations/new')}
+                      >
+                        <LucideIcon.Plus />
+                        <span className="hidden sm:inline">New automation</span>
+                      </PageHeader.Action>
+                    </PageHeader.ActionGroup.Primary>
+                  </PageHeader.ActionGroup>
+                </PageHeader.Actions>
+              </PageHeader>
+              <EmailVerificationBanner />
+            </div>
           </ListPage.Header>
           <ListPage.Body>
             <AutomationsList

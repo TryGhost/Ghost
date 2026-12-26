@@ -57,8 +57,8 @@ describe('{{#collection}} helper', function () {
         const resultPromise = collection.call({}, 'featured', {
           hash: {},
           data: locals,
-          fn: fn,
-          inverse: inverse,
+          fn,
+          inverse,
         });
         // 2 > threshold (1), < stub's 5 — fires only the helper's timer.
         await clock.tickAsync(2);
@@ -85,8 +85,8 @@ describe('{{#collection}} helper', function () {
         const resultPromise = collection.call({}, 'featured', {
           hash: {},
           data: locals,
-          fn: fn,
-          inverse: inverse,
+          fn,
+          inverse,
         });
         await clock.tickAsync(2);
         await resultPromise;

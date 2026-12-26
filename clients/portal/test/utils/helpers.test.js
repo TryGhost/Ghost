@@ -7,7 +7,6 @@ import {
   getCurrencySymbol,
   getFreeProduct,
   getMemberName,
-  hasCustomFieldsEnabled,
   getMemberSubscription,
   getPriceFromSubscription,
   getPriceIdFromPageQuery,
@@ -676,8 +675,10 @@ describe('Helpers - ', () => {
       vi.restoreAllMocks();
     });
 
+    // Node 25+ ships its own sessionStorage, which doesn't share jsdom's
+    // Storage.prototype, so spy on the prototype the code actually reads.
     test('returns valid history ', () => {
-      vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(
+      const getItem = vi.spyOn(Object.getPrototypeOf(sessionStorage), 'getItem').mockReturnValue(
         JSON.stringify([
           {
             path: '/',
@@ -686,23 +687,27 @@ describe('Helpers - ', () => {
         ]),
       );
       const urlHistory = getUrlHistory();
-      expect(sessionStorage.getItem).toHaveBeenCalled();
+      expect(getItem).toHaveBeenCalled();
       expect(urlHistory).toHaveLength(1);
     });
 
     test('ignores invalid history ', () => {
-      vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('invalid');
+      const getItem = vi
+        .spyOn(Object.getPrototypeOf(sessionStorage), 'getItem')
+        .mockReturnValue('invalid');
       const urlHistory = getUrlHistory();
-      expect(sessionStorage.getItem).toHaveBeenCalled();
+      expect(getItem).toHaveBeenCalled();
       expect(urlHistory).toBeUndefined();
     });
 
     test("doesn't throw if sessionStorage is disabled", () => {
-      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-        throw new Error('SessionStorage disabled');
-      });
+      const getItem = vi
+        .spyOn(Object.getPrototypeOf(sessionStorage), 'getItem')
+        .mockImplementation(() => {
+          throw new Error('SessionStorage disabled');
+        });
       const urlHistory = getUrlHistory();
-      expect(sessionStorage.getItem).toHaveBeenCalled();
+      expect(getItem).toHaveBeenCalled();
       expect(urlHistory).toBeUndefined();
     });
   });
@@ -1082,14 +1087,6 @@ describe('Helpers - ', () => {
     test('returns true when editor default email recipients is set to filter', () => {
       const site = { editor_default_email_recipients: 'filter' };
       expect(hasNewsletterSendingEnabled({ site })).toBe(true);
-    });
-  });
-
-  describe('hasCustomFieldsEnabled -', () => {
-    test('reads the labs flag', () => {
-      expect(hasCustomFieldsEnabled({ site: { labs: { membersCustomFields: true } } })).toBe(true);
-      expect(hasCustomFieldsEnabled({ site: { labs: {} } })).toBe(false);
-      expect(hasCustomFieldsEnabled({ site: {} })).toBe(false);
     });
   });
 });

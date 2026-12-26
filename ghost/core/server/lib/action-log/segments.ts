@@ -1,5 +1,5 @@
 import type { OnSegmentUpdated, SegmentChange } from '../../services/segments/changes';
-import type { Segment } from '../../services/segments/models';
+import type { SegmentData } from '../../services/segments/models';
 import type { ActionLog, ActionRow } from './action-log';
 
 type SegmentAction = Extract<ActionRow, { resourceType: 'segment' }>;
@@ -33,7 +33,7 @@ function actionsFor(change: SegmentChange): SegmentAction[] {
 }
 
 /** What changing one property of a segment logs: its actions, or nothing by decision. */
-type EditOf = ((previous: Segment, next: Segment) => SegmentAction[]) | typeof NOT_LOGGED;
+type EditOf = ((previous: SegmentData, next: SegmentData) => SegmentAction[]) | typeof NOT_LOGGED;
 
 const NOT_LOGGED = 'not logged';
 
@@ -45,7 +45,7 @@ const NOT_LOGGED = 'not logged';
  * History shows consecutive actions on one segment with the same event and action name as one
  * entry, so a change of filter has an action name of its own, which keeps it apart from a rename.
  */
-const EDITS: { [Property in keyof Segment]: EditOf } = {
+const EDITS: { [Property in keyof SegmentData]: EditOf } = {
   name: (previous, next) =>
     previous.name === next.name
       ? []
@@ -63,13 +63,13 @@ const EDITS: { [Property in keyof Segment]: EditOf } = {
 };
 
 /** The actions for one edit of a segment: one for each property the edit changed. */
-function editActions(previous: Segment, next: Segment): SegmentAction[] {
+function editActions(previous: SegmentData, next: SegmentData): SegmentAction[] {
   return Object.values(EDITS).flatMap((edit) => (edit === NOT_LOGGED ? [] : edit(previous, next)));
 }
 
 function segmentAction(
   event: SegmentAction['event'],
-  segment: Segment,
+  segment: SegmentData,
   extra: Pick<SegmentAction, 'actionName' | 'context'> = {},
 ): SegmentAction {
   return {

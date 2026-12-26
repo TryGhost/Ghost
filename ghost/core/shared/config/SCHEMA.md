@@ -15,7 +15,9 @@ existing `config.get('that:key')` in the same moment its schema lands.
 `config.set()` and `config.reset()` exist for tests only. Each rebuilds the whole
 tree from the loaded sources plus every override recorded so far, so config is
 never briefly half-written — which matters, because validation is atomic and
-nconf's own reset-then-reapply rebuild was not.
+nconf's own reset-then-reapply rebuild was not. Both throw unless the config
+was built for `development` or a `test*` env: the tree being frozen does not
+stop `set()`, which builds a new tree rather than writing into the old one.
 
 ## Where a schema belongs
 

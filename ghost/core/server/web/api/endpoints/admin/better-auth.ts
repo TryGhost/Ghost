@@ -1,7 +1,7 @@
 import { text, type NextFunction, type Request, type Response, type Router } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import errors from '@tryghost/errors';
-import type { GhostAuth } from '../../../../auth/better-auth';
+import type { GhostAuth } from '../../../../../../shared/better-auth';
 import { setClientIPHeader } from '../../../../auth/better-auth/client-ip';
 
 const express = require('../../../../../shared/express');

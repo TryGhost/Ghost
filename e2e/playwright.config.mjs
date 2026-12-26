@@ -1,6 +1,8 @@
-import dotenv from 'dotenv';
+import { existsSync } from 'node:fs';
 import { testWorkerCount } from '@internal/cfg-test-workers';
-dotenv.config({ quiet: true });
+if (existsSync('.env')) {
+  process.loadEnvFile();
+}
 
 /*
  * 1/3 of the number of CPU cores seems to strike a good balance. Each worker

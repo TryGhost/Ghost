@@ -248,7 +248,7 @@ test('requires a new service directory to be initialized without any registratio
   assert.match(result.diagnostics[0]?.message ?? '', /Boot never initializes brand-new\./);
   assert.match(
     result.diagnostics[0]?.message ?? '',
-    /require\('\.\/server\/services\/brand-new'\)\.default; await example\.init\(\);/,
+    /require\('\.\/server\/services\/brand-new'\)\.default; await example\.init\(site\);/,
   );
 });
 

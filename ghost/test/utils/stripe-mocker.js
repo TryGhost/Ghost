@@ -89,6 +89,89 @@ function customerSessionRefusal(body, customer) {
 }
 
 /**
+ * Makes `change` to a subscription as Stripe does: its metadata is merged into the subscription's
+ * as strings, with a key sent empty removed, and each other field replaces the subscription's.
+ *
+ * @param {object} subscription
+ * @param {object} change
+ */
+function applySubscriptionChange(subscription, { metadata, ...fields }) {
+  Object.assign(subscription, fields);
+  if (metadata) {
+    const merged = { ...subscription.metadata, ...metadata };
+    for (const [key, value] of Object.entries(merged)) {
+      if (value === '' || value === null) {
+        delete merged[key];
+      } else {
+        merged[key] = String(value);
+      }
+    }
+    subscription.metadata = merged;
+  }
+}
+
+/**
+ * Each metadata hash in a request as Stripe decodes it, with the parameter Stripe names it by,
+ * such as `metadata` or `subscription_data[metadata]`.
+ *
+ * @param {object} params
+ * @param {string} [path]
+ * @returns {Generator<[string, object]>}
+ */
+function* metadataIn(params, path = '') {
+  for (const [key, value] of Object.entries(params)) {
+    if (value && typeof value === 'object') {
+      const param = path ? `${path}[${key}]` : key;
+      if (key === 'metadata') {
+        yield [param, value];
+      } else {
+        yield* metadataIn(value, param);
+      }
+    }
+  }
+}
+
+/**
+ * Why Stripe refuses a request for the metadata it sets on an object, or null when every metadata
+ * hash in it is within Stripe's limits: at most 50 keys, each key at most 40 characters and each
+ * value at most 500, counted in Unicode code points. Stripe checks the number of keys first, then
+ * each key and its value in order, and refuses on the first that's over its limit. Messages are
+ * Stripe's own, as measured against test mode at Ghost's pinned API version.
+ *
+ * @param {object} params The request as Stripe decodes it.
+ * @returns {{param: string, message: string} | null}
+ */
+function metadataRefusal(params) {
+  for (const [param, metadata] of metadataIn(params)) {
+    const entries = Object.entries(metadata);
+    if (entries.length > 50) {
+      return {
+        param,
+        message: `Metadata can have up to 50 keys, but you've set ${entries.length}.`,
+      };
+    }
+    for (const [key, value] of entries) {
+      const keyLength = [...key].length;
+      if (keyLength > 40) {
+        return {
+          param,
+          message: `Metadata keys can have up to 40 characters, but you passed in a key that is ${keyLength} characters. Invalid key: ${key}`,
+        };
+      }
+      const characters = typeof value === 'string' ? [...value] : [];
+      if (characters.length > 500) {
+        const shortened = `${characters.slice(0, 4).join('')}...${characters.slice(-4).join('')}`;
+        return {
+          param,
+          message: `Metadata values can have up to 500 characters, but you passed in a value that is ${characters.length} characters. Invalid value: ${shortened}`,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * The Stripe Mocker mimics an in memory version of the Stripe API. We can use it to quickly create new subscriptions and get a close to real world test environment with working webhooks etc.
  *
  * If you create a new subscription, it will by default send the checkout.session.completed webhook.
@@ -106,6 +189,23 @@ function partsOf(uri) {
     uri.match(/^\/?v1\/(checkout\/sessions|\w+)(?:\/(\w+))?(?:\/(\w+))?/) || [];
   return { resource, id, action };
 }
+
+/**
+ * How Stripe refuses the `coupon` parameter on a subscription in flexible billing mode, which
+ * subscriptions created at Stripe API version 2025-09-30 or later default to. Measured in test mode
+ * at Ghost's pinned API version, where the `discounts` parameter works for subscriptions in either
+ * billing mode.
+ */
+const FLEXIBLE_BILLING_COUPON_REFUSAL = [
+  400,
+  {
+    error: {
+      type: 'invalid_request_error',
+      message:
+        'With `billing_mode.type=flexible` set on a subscription, the following parameters are not supported: coupon.',
+    },
+  },
+];
 
 /** Stripe's answer for an object it doesn't hold. */
 function resourceMissing(param, id) {
@@ -142,6 +242,14 @@ class StripeMocker {
   failCheckoutExpiry = false;
   /** Makes Stripe refuse checkout sessions sent with a design. */
   refuseCheckoutDesign = false;
+  /**
+   * Makes the payment for a change of a subscription's price need the customer to authenticate it
+   * with their bank (3D Secure), leaving the latest invoice's payment intent `requires_action`. A
+   * change sent with `payment_behavior=pending_if_incomplete` waits on the payment: the
+   * subscription keeps its price and holds the change as its `pending_update` until
+   * `completePendingUpdate`. Any other change is made unpaid and the subscription goes past due.
+   */
+  priceChangesRequireAuthentication = false;
   /**
    * Makes Stripe refuse any checkout session sent with `param`, answering with `error` in Stripe's
    * API shape, and accept the session once `param` is left out. Stripe's answer names a parameter
@@ -227,6 +335,7 @@ class StripeMocker {
     this.checkoutBranding = StripeMocker.defaultCheckoutBranding();
     this.failCheckoutExpiry = false;
     this.refuseCheckoutDesign = false;
+    this.priceChangesRequireAuthentication = false;
     this.checkoutParamRefusal = null;
     this.checkoutSessionError = null;
 
@@ -243,6 +352,36 @@ class StripeMocker {
    */
   #generateRandomId() {
     return crypto.randomBytes(8).toString('hex');
+  }
+
+  /**
+   * The discount Stripe gives a subscription of `customer` when `coupon` is applied to the
+   * subscription, starting now. As measured, only a repeating coupon's discount has an end: the
+   * coupon's months later, on the same day of the month, or on the last day of a shorter month.
+   */
+  #discountOf(coupon, customer, subscription) {
+    const start = Math.floor(Date.now() / 1000);
+    let end = null;
+    if (coupon.duration === 'repeating') {
+      const date = new Date(start * 1000);
+      const day = date.getUTCDate();
+      date.setUTCDate(1);
+      date.setUTCMonth(date.getUTCMonth() + coupon.duration_in_months);
+      const lastDay = new Date(
+        Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+      ).getUTCDate();
+      date.setUTCDate(Math.min(day, lastDay));
+      end = Math.floor(date.getTime() / 1000);
+    }
+    return {
+      id: `di_${this.#generateRandomId()}`,
+      object: 'discount',
+      coupon,
+      customer,
+      subscription,
+      start,
+      end,
+    };
   }
 
   /**
@@ -492,6 +631,46 @@ class StripeMocker {
       };
     }
 
+    // Stripe makes a product active unless it's told otherwise.
+    if (resource === 'products' && !id) {
+      decoded = { object: 'product', active: true, ...decoded };
+    }
+
+    // Stripe sends every field of a coupon, with those the coupon doesn't use as null.
+    if (resource === 'coupons' && !id) {
+      decoded = {
+        object: 'coupon',
+        amount_off: null,
+        percent_off: null,
+        currency: null,
+        duration_in_months: null,
+        name: null,
+        valid: true,
+        ...decoded,
+      };
+    }
+
+    if (resource === 'subscriptions' && ('coupon' in decoded || 'discounts' in decoded)) {
+      const held = id ? arr.find((subscription) => subscription.id === id) : undefined;
+      if ('coupon' in decoded && held?.billing_mode?.type === 'flexible') {
+        return FLEXIBLE_BILLING_COUPON_REFUSAL;
+      }
+      // `coupon` and `discounts` each name the coupon to discount the subscription by, which
+      // Stripe keeps as the subscription's `discount`, or are sent empty to remove the discount.
+      const couponId = 'coupon' in decoded ? decoded.coupon : decoded.discounts?.[0]?.coupon;
+      delete decoded.coupon;
+      delete decoded.discounts;
+      if (couponId) {
+        const coupon = this.coupons.find((one) => one.id === couponId);
+        if (!coupon) {
+          return resourceMissing('coupon', couponId);
+        }
+        decoded.discount = this.#discountOf(coupon, held?.customer ?? decoded.customer, id);
+      } else {
+        decoded.discount = null;
+      }
+    }
+
     if (resource === 'subscriptions') {
       // Convert price to price object
       if (Array.isArray(decoded.items)) {
@@ -538,6 +717,13 @@ class StripeMocker {
         decoded.canceled_at = decoded.cancel_at_period_end ? Math.floor(Date.now() / 1000) : null;
       }
 
+      // As Stripe does, an update that ends a subscription's trial `now` ends it at the time of
+      // that update, and the subscription becomes active.
+      if (id && decoded.trial_end === 'now') {
+        decoded.trial_end = Math.floor(Date.now() / 1000);
+        decoded.status = 'active';
+      }
+
       if (typeof decoded.customer === 'string') {
         // Add customer to customer list
         const customer = this.#getData(this.customers, decoded.customer)[1];
@@ -570,8 +756,70 @@ class StripeMocker {
     if (!subscription) {
       return [404];
     }
+
+    if (resource === 'subscriptions') {
+      // How Stripe makes the update and what it expands in its answer, rather than fields of the
+      // subscription.
+      const { payment_behavior: paymentBehavior, ...change } = decoded;
+      delete change.expand;
+      if (this.priceChangesRequireAuthentication && change.items) {
+        const latestInvoice = {
+          id: `in_${this.#generateRandomId()}`,
+          object: 'invoice',
+          status: 'open',
+          payment_intent: {
+            id: `pi_${this.#generateRandomId()}`,
+            object: 'payment_intent',
+            status: 'requires_action',
+            client_secret: `pi_${this.#generateRandomId()}_secret_${this.#generateRandomId()}`,
+          },
+        };
+        if (paymentBehavior === 'pending_if_incomplete') {
+          Object.assign(subscription, {
+            pending_update: { expires_at: Math.floor(Date.now() / 1000) + 23 * 60 * 60, change },
+            latest_invoice: latestInvoice,
+          });
+        } else {
+          applySubscriptionChange(subscription, change);
+          Object.assign(subscription, {
+            status: 'past_due',
+            latest_invoice: latestInvoice,
+          });
+        }
+        return [200, subscription];
+      }
+      applySubscriptionChange(subscription, change);
+      return [200, subscription];
+    }
+
     Object.assign(subscription, decoded);
     return [200, subscription];
+  }
+
+  /**
+   * Pays the invoice a subscription's pending update waits on, as the customer does by
+   * authenticating the payment, which makes the update and sends `customer.subscription.updated`.
+   */
+  async completePendingUpdate(id) {
+    const subscription = this.subscriptions.find((held) => held.id === id);
+    if (!subscription?.pending_update) {
+      throw new Error(`Subscription ${id} has no pending update`);
+    }
+    const { change } = subscription.pending_update;
+    applySubscriptionChange(subscription, change);
+    Object.assign(subscription, {
+      pending_update: null,
+      latest_invoice: {
+        ...subscription.latest_invoice,
+        status: 'paid',
+        payment_intent: { ...subscription.latest_invoice.payment_intent, status: 'succeeded' },
+      },
+    });
+    await this.sendWebhook({
+      type: 'customer.subscription.updated',
+      data: { object: subscription },
+    });
+    await DomainEvents.allSettled();
   }
 
   /**
@@ -678,8 +926,14 @@ class StripeMocker {
 
   /** What Stripe answers a POST with, creating or updating the objects it holds. */
   #post({ resource, id, action }, body) {
+    const params = require('qs').parse(body);
+    const metadataRefused = metadataRefusal(params);
+    if (metadataRefused) {
+      return [400, { error: { type: 'invalid_request_error', ...metadataRefused } }];
+    }
+
     if (resource === 'payment_methods' && action === 'attach') {
-      return this.#attach(id, require('qs').parse(body).customer);
+      return this.#attach(id, params.customer);
     }
 
     const collections = {
@@ -807,7 +1061,12 @@ class StripeMocker {
     // Stripe sends every event at the webhook's API version. An event that names none is sent at
     // Ghost's, so only an event that names another version reaches Ghost as a mismatch.
     const { API_VERSION } = require('../../core/server/services/stripe/stripe-api');
-    const payload = JSON.stringify({ api_version: API_VERSION, ...event });
+    const payload = JSON.stringify({
+      id: `evt_${this.#generateRandomId()}`,
+      created: Math.floor(Date.now() / 1000),
+      api_version: API_VERSION,
+      ...event,
+    });
     const req = {
       body: payload,
       headers: {

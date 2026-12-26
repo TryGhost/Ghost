@@ -289,7 +289,7 @@ describe('Post settings code injection', () => {
     });
 
     await editorScreen.settingsSubviewRow(settingsCodeInjectionRow).click();
-    await expect.element(headEditor()).toHaveTextContent('<script>onClose();</script>');
+    await expect.element(headEditor()).toMatchTextContent('<script>onClose();</script>');
   });
 
   it('refuses to save header code longer than the field holds', async () => {
@@ -314,7 +314,7 @@ describe('Post settings code injection', () => {
 
     await userEvent.keyboard('{Meta>}s{/Meta}');
 
-    await expect.element(editorScreen.saveError()).toHaveTextContent(CODE_INJECTION_HEAD_TOO_LONG);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(CODE_INJECTION_HEAD_TOO_LONG);
     expect(saveApi.requests).toHaveLength(0);
 
     // Publish is refused too, and opens the closed panel on the pane, in the header code.

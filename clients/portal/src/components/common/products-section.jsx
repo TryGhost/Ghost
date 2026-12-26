@@ -21,7 +21,7 @@ import {
   getActiveInterval,
 } from '../../utils/helpers';
 import AppContext from '../../app-context';
-import calculateDiscount from '../../utils/discount';
+import { calculateDiscount } from '../../utils/discount';
 import Interpolate from '@doist/react-interpolate';
 import { t } from '../../utils/i18n';
 

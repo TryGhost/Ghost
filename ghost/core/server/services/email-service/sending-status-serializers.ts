@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { snakeKeys } from '../../lib/case-keys';
+import { snakeKeys } from '#support/objects';
 import { EmailSendingStatus } from './sending-status';
 
 const SendingPhaseResource = z.enum(['preparing', 'submitting']);

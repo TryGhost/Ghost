@@ -1,6 +1,6 @@
 const models = require('../../models');
 const {
-  rejectNewslettersContentApiRestrictedFieldsTransformer,
+  withoutNewslettersContentApiRestrictedFields,
   rejectNewslettersContentApiRestrictedOrderFields,
 } = require('./utils/api-filter-utils');
 
@@ -13,12 +13,12 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['filter', 'fields', 'limit', 'order', 'page'],
+    filterTransforms: withoutNewslettersContentApiRestrictedFields,
     permissions: true,
     query(frame) {
       const options = {
         ...frame.options,
         order: rejectNewslettersContentApiRestrictedOrderFields(frame.options.order),
-        mongoTransformer: rejectNewslettersContentApiRestrictedFieldsTransformer,
       };
       return models.Newsletter.findPage(options);
     },

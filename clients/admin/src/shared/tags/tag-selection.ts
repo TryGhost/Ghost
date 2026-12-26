@@ -75,10 +75,33 @@ export function removeTag<T extends TagLike>(
   return tags.filter((tag) => tagKey(tag) !== key);
 }
 
-/** Punctuation is ignored so a `#internal` tag files under its letters, not above A. */
-export function sortTagsByName<T extends TagLike>(tags: ReadonlyArray<T>): T[] {
-  return [...tags].sort((a, b) =>
-    tagName(a).localeCompare(tagName(b), undefined, { ignorePunctuation: true }),
+/**
+ * Orders tags for a search: a name equal to the term first, then the `leading`
+ * tags whose names start with it, then the rest, each by name. A tag listed twice
+ * keeps one row. Only `leading` tags move up, so loading more of the rest never
+ * lifts a row above the ones already listed.
+ * Punctuation is ignored so a `#internal` tag files under its letters, not above A.
+ */
+export function rankTags<T extends TagLike>(
+  leading: ReadonlyArray<T>,
+  rest: ReadonlyArray<T>,
+  term: string,
+): T[] {
+  const typed = term.toLowerCase();
+  const lifted = new Set(leading.map(tagKey));
+  const rank = (tag: T) => {
+    const name = tagName(tag).toLowerCase();
+    if (typed === '' || name === typed) {
+      return 0;
+    }
+    return lifted.has(tagKey(tag)) && name.startsWith(typed) ? 1 : 2;
+  };
+  const unique = [...new Map([...leading, ...rest].map((tag) => [tagKey(tag), tag])).values()];
+
+  return unique.sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      tagName(a).localeCompare(tagName(b), undefined, { ignorePunctuation: true }),
   );
 }
 

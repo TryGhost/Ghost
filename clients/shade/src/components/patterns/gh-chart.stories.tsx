@@ -9,7 +9,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Ghost-specific area charts for analytics dashboards. Built on Recharts with custom tooltips, trend indicators, and optimized date formatting for time-series data visualization.',
+          'Ghost-specific area charts with an even tint under the line for analytics dashboards. Built on Recharts with custom tooltips, trend indicators, and optimized date formatting for time-series data visualization.',
       },
     },
   },

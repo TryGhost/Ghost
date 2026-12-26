@@ -23,6 +23,7 @@ import {
   reloadFrame,
   renderAdminApp,
   settingsResponse,
+  settleTransitions,
   siteResponse,
   staffRole,
 } from '@test-utils/acceptance';
@@ -46,6 +47,7 @@ import {
   installation,
   labs,
   manifest,
+  pendingPreview,
   readPath,
 } from './apps.test-utils';
 
@@ -72,28 +74,8 @@ const installedOn = (createdAt: string) => entry('h1', 'installed', createdAt);
 const fakeDetails = (read: AppInstallation) =>
   fakeAdminEndpoint('GET', readPath(read.id), () => ({ app_installations: [read] }));
 
-const fakeReview = () =>
-  fakeAdminEndpoint('POST', '/apps/installations/preview/', {
-    app_installation_previews: [
-      {
-        manifest_url: MANIFEST_URL,
-        manifest: manifest({ name: 'Podcasts' }),
-        digest: 'digest-2',
-        trusted_origins: [],
-        installation: {
-          id: 'installation-1',
-          status: 'suspended',
-          revision: 0,
-          manifest_url: MANIFEST_URL,
-          manifest: manifest(),
-          changes: [{ kind: 'field', path: 'name', requires_approval: true }],
-        },
-      },
-    ],
-  });
-
-const apiError = (status: number, message: string, code?: string) =>
-  new Response(JSON.stringify({ errors: [{ message, ...(code ? { code } : {}) }] }), {
+const apiError = (status: number, message: string, code?: string, details?: unknown) =>
+  new Response(JSON.stringify({ errors: [{ message, ...(code ? { code } : {}), details }] }), {
     status,
     headers: { 'content-type': 'application/json' },
   });
@@ -179,6 +161,54 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.sidebarLink()).not.toBeInTheDocument();
   });
 
+  it('leads from the empty state to Browse until something is installed', async () => {
+    await renderAdminApp('/apps', { labs });
+
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect(appsScreen.browseAppsLink()).toHaveCount(1);
+
+    await appsScreen.browseAppsLink().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+    // Browse lists no apps until it's settled how they get there.
+    await expect.element(appsScreen.browseEmptyState()).toBeVisible();
+
+    await appsScreen.browseBreadcrumb().click();
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+  });
+
+  it('links from the installed apps to Browse, whose breadcrumb leads back', async () => {
+    fakeInstallations([installation()]);
+
+    await renderAdminApp('/apps', { labs });
+    await expect(appsScreen.rows()).toHaveCount(1);
+
+    await appsScreen.browseAppsLink().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+    await expect.element(appsScreen.browsePage()).toBeVisible();
+
+    await appsScreen.browseBreadcrumb().click();
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect(appsScreen.rows()).toHaveCount(1);
+  });
+
+  it('hides Browse without the apps flag', async () => {
+    await renderAdminApp('/apps/browse');
+
+    await expect.element(page.getByText('Page not found')).toBeVisible();
+    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
+  });
+
+  it('sends staff who can’t manage apps away from Browse', async () => {
+    const me = currentUserResponse();
+    me.users[0].roles = [staffRole({ name: 'Editor' })];
+
+    await renderAdminApp('/apps/browse', { labs, boot: { browseMe: { response: me } } });
+
+    await expect.poll(currentRoute).toBe('/site');
+    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
+  });
+
   it('opens an app from the list, in a sandboxed frame from the app’s own URL', async () => {
     fakeInstallations([installation()]);
     const { sessionsApi, readApi } = await fakeAppPage(installation());
@@ -186,7 +216,7 @@ describe('Managing apps', () => {
     await renderAdminApp('/apps', { labs });
     // The review and the details page mark the developer as unverified; every app is for now,
     // so the list doesn't repeat it.
-    await expect.element(appsScreen.row('Podcast')).toHaveTextContent('Example Audio');
+    await expect.element(appsScreen.row('Podcast')).toMatchTextContent('Example Audio');
     await expect.element(appsScreen.unverifiedDeveloperBadge()).not.toBeInTheDocument();
     await appsScreen.row('Podcast').getByText('Publish episodes and embed players.').click();
 
@@ -265,15 +295,20 @@ describe('Managing apps', () => {
     await appsScreen.detailsMenuItem().click();
 
     await expect.poll(currentRoute).toBe(DETAILS_ROUTE);
-    await expect.element(appsScreen.details()).toHaveTextContent('Podcast');
+    await expect.element(appsScreen.details()).toMatchTextContent('Podcast');
     await appsScreen.openLink().click();
 
     await expect.poll(currentRoute).toBe(APP_ROUTE);
     await expect.element(appsScreen.frame()).toBeVisible();
   });
 
-  it('starts the app with the site, the staff user, the theme and its own route', async () => {
-    await fakeAppPage(installation({ revision: 3 }));
+  it('starts the app with the site, the staff user, the theme, its approved scopes and its own route', async () => {
+    await fakeAppPage(
+      installation({
+        revision: 3,
+        manifest: { ...installation().manifest, scopes: ['post:browse', 'tag:browse'] },
+      }),
+    );
 
     await renderAdminApp(`${APP_ROUTE}/episodes/12?tab=notes`, { labs });
     await expect.element(appsScreen.frame()).toBeVisible();
@@ -294,6 +329,8 @@ describe('Managing apps', () => {
       user: { id: me.id, role: 'Owner' },
       theme: { mode: 'light', accent_color: setting('accent_color') },
       session: { revision: 3 },
+      // What the approved manifest lists, which Ghost holds the app's calls to.
+      scopes: ['post:browse', 'tag:browse'],
       path: '/episodes/12?tab=notes',
     });
   });
@@ -321,7 +358,7 @@ describe('Managing apps', () => {
 
       await expect
         .element(appsScreen.notResponding())
-        .toHaveTextContent('Podcast isn’t responding');
+        .toMatchTextContent('Podcast isn’t responding');
       await expect.element(appsScreen.frame()).not.toBeInTheDocument();
 
       // The retry gets the usual time, so a slow runner can't fail it.
@@ -345,7 +382,7 @@ describe('Managing apps', () => {
 
       await expect
         .element(appsScreen.notResponding())
-        .toHaveTextContent('Podcast isn’t responding');
+        .toMatchTextContent('Podcast isn’t responding');
       await expect.element(appsScreen.frame()).not.toBeInTheDocument();
     });
   });
@@ -376,7 +413,7 @@ describe('Managing apps', () => {
 
     await renderAdminApp(APP_ROUTE, { labs });
 
-    await expect.element(appsScreen.notFramed()).toHaveTextContent('Podcast can’t open here');
+    await expect.element(appsScreen.notFramed()).toMatchTextContent('Podcast can’t open here');
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
   });
 
@@ -422,11 +459,11 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
   });
 
-  it('opens the review over a suspended app, and loads the app once approved', async () => {
+  it('opens the review from the session over a suspended app, and loads the app once approved', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     fakeInstallations([suspended]);
     const { sessionsApi, set } = await fakeAppPage(suspended);
-    fakeReview();
+    const previewApi = fakeAdminEndpoint('POST', '/apps/installations/preview/', {});
     const approved = installation({ manifest: manifest({ name: 'Podcasts' }), revision: 2 });
     const approveApi = fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
       set(approved);
@@ -435,131 +472,229 @@ describe('Managing apps', () => {
 
     await renderAdminApp(APP_ROUTE, { labs });
 
-    await expect.element(appsScreen.needsApproval()).toHaveTextContent('Podcast needs approval');
+    await expect.element(appsScreen.needsApproval()).toMatchTextContent('Podcast needs approval');
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
     // The review opens straight away, in place of the app, and the URL stays on the app's route.
     await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+    await expect.element(appsScreen.changes()).toMatchTextContent('NameWas: PodcastNow: Podcasts');
     expect(currentRoute()).toBe(APP_ROUTE);
 
-    // Closing it leaves the page explaining why, with a button to reopen the review.
-    await appsScreen.cancelButton().click();
-    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
-    await appsScreen.reviewChangesButton().click();
     await appsScreen.approveChangesButton().click();
 
     await expect.element(page.getByText('Changes to Podcasts approved')).toBeVisible();
     await expect.element(appsScreen.frame()).toBeVisible();
     expect(currentRoute()).toBe(APP_ROUTE);
-    expect(approveApi.requests).toHaveLength(1);
+    expect(approveApi.requests.map(({ body }) => body)).toEqual([
+      { app_installations: [{ manifest_url: MANIFEST_URL, digest: 'digest-2', revision: 1 }] },
+    ]);
     // Approving starts a new session, pinned to the approved revision.
     expect(sessionsApi.requests).toHaveLength(2);
     expect((await appState()).context?.session).toEqual({ revision: 2 });
+    // The session's review is the one shown, so Ghost isn't asked for another.
+    expect(previewApi.requests).toHaveLength(0);
   });
 
-  it('loads a suspended app once the review finds its changes already approved', async () => {
+  it('leaves the page explaining why when the review is closed, and reviews again in a new session', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
     const { sessionsApi } = await fakeAppPage(suspended);
-    // Approved in another tab in the meantime, so the review has nothing left to approve.
-    const approved = installation({ revision: 2 });
-    fakeAdminEndpoint('POST', '/apps/installations/preview/', {
-      app_installation_previews: [
-        {
-          manifest_url: MANIFEST_URL,
-          manifest: manifest(),
-          digest: 'digest-2',
-          trusted_origins: [],
-          installation: {
-            id: 'installation-1',
-            status: 'active',
-            revision: 2,
-            manifest_url: MANIFEST_URL,
-            manifest: manifest(),
-            changes: [],
-          },
-        },
-      ],
+
+    await renderAdminApp(APP_ROUTE, { labs });
+    await appsScreen.cancelButton().click();
+
+    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
+    await expect.element(appsScreen.needsApproval()).toMatchTextContent('Podcast needs approval');
+
+    await appsScreen.reviewChangesButton().click();
+
+    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+    expect(sessionsApi.requests).toHaveLength(2);
+  });
+
+  it('loads a suspended app when its changes were withdrawn after the review was closed', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { sessionsApi, set } = await fakeAppPage(suspended);
+
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.approveChangesButton()).toBeVisible();
+    await appsScreen.cancelButton().click();
+    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
+
+    // The developer reverts the manifest, so the next session's re-check resumes the app.
+    set(installation({ revision: 2 }));
+    await appsScreen.reviewChangesButton().click();
+
+    await expect.element(appsScreen.frame()).toBeVisible();
+    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
+    expect(currentRoute()).toBe(APP_ROUTE);
+    expect(sessionsApi.requests).toHaveLength(2);
+  });
+
+  it('starts a new session when Ghost finds the review outdated, and loads the app it resumed', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { sessionsApi, set } = await fakeAppPage(suspended);
+    const resumed = installation({ revision: 2 });
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      set(resumed);
+      return apiError(409, 'The app changed.', 'APP_MANIFEST_CHANGED');
     });
 
     await renderAdminApp(APP_ROUTE, { labs });
-    await expect.element(appsScreen.needsApproval()).toBeVisible();
-    sessionsApi.set(approved);
-
-    await expect
-      .element(appsScreen.installDialog())
-      .toHaveTextContent('Podcast is already installed');
-    await appsScreen.doneButton().click();
+    await appsScreen.approveChangesButton().click();
 
     await expect.element(appsScreen.frame()).toBeVisible();
-    expect(currentRoute()).toBe(APP_ROUTE);
+    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
     expect(sessionsApi.requests).toHaveLength(2);
     expect((await appState()).context?.session).toEqual({ revision: 2 });
   });
 
-  it('opens the new installation when the review reinstalls an app uninstalled in the meantime', async () => {
+  it('starts a new session when Ghost finds the review outdated, and reviews the newer changes', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
-    const { sessionsApi } = await fakeAppPage(suspended);
-    // Uninstalled in another tab in the meantime, so the review offers a fresh install.
-    fakeAdminEndpoint('POST', '/apps/installations/preview/', {
-      app_installation_previews: [
-        {
-          manifest_url: MANIFEST_URL,
-          manifest: manifest(),
-          digest: 'digest-2',
-          trusted_origins: [],
-        },
-      ],
+    const { sessionsApi, set } = await fakeAppPage(suspended);
+    const newer = installation({ status: 'suspended', revision: 2 });
+    const approveApi = fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      set({
+        installation: newer,
+        preview: pendingPreview(newer, {
+          manifest: manifest({ name: 'Podcast Studio' }),
+          digest: 'digest-3',
+        }),
+      });
+      // A review Ghost sends with the refusal isn't shown: the new session's is.
+      const sent = pendingPreview(newer, { manifest: manifest({ name: 'Podcasts FM' }) });
+      return apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED', sent);
     });
-    const reinstalled = installation({ id: 'installation-2' });
-    fakeAdminEndpoint('POST', '/apps/installations/', { app_installations: [reinstalled] });
-    const reinstalledSessionsApi = fakeSessionStart('installation-2', reinstalled);
 
     await renderAdminApp(APP_ROUTE, { labs });
-    await expect.element(appsScreen.needsApproval()).toBeVisible();
-    await appsScreen.installButton().click();
+    await appsScreen.approveChangesButton().click();
 
-    await expect.poll(currentRoute).toBe('/apps/installation-2');
-    await expect.element(appsScreen.frame()).toBeVisible();
-    expect(sessionsApi.requests).toHaveLength(1);
-    expect(reinstalledSessionsApi.requests).toHaveLength(1);
+    await expect
+      .element(appsScreen.changes())
+      .toMatchTextContent('NameWas: PodcastNow: Podcast Studio');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
+    expect(sessionsApi.requests).toHaveLength(2);
+
+    await appsScreen.approveChangesButton().click();
+
+    await expect.poll(() => approveApi.requests.length).toBe(2);
+    expect(approveApi.requests[1].body).toEqual({
+      app_installations: [{ manifest_url: MANIFEST_URL, digest: 'digest-3', revision: 2 }],
+    });
   });
 
-  it('opens the active installation when the review finds the app reinstalled in the meantime', async () => {
+  it('stops saying the app changed once the publisher reopens the review', async () => {
     const suspended = installation({ status: 'suspended', revision: 1 });
-    const { sessionsApi } = await fakeAppPage(suspended);
-    // Uninstalled and installed again in another tab: the review finds the new installation.
-    fakeAdminEndpoint('POST', '/apps/installations/preview/', {
-      app_installation_previews: [
-        {
-          manifest_url: MANIFEST_URL,
-          manifest: manifest(),
-          digest: 'digest-2',
-          trusted_origins: [],
-          installation: {
-            id: 'installation-2',
-            status: 'active',
-            revision: 0,
-            manifest_url: MANIFEST_URL,
-            manifest: manifest(),
-            changes: [],
-          },
-        },
-      ],
+    const { set } = await fakeAppPage(suspended);
+    const newer = installation({ status: 'suspended', revision: 2 });
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      set({
+        installation: newer,
+        preview: pendingPreview(newer, { manifest: manifest({ name: 'Podcast Studio' }) }),
+      });
+      return apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED');
     });
-    const reinstalledSessionsApi = fakeSessionStart(
-      'installation-2',
-      installation({ id: 'installation-2' }),
-    );
 
     await renderAdminApp(APP_ROUTE, { labs });
+    await appsScreen.approveChangesButton().click();
+    await expect.element(appsScreen.notice()).toBeVisible();
+    await appsScreen.cancelButton().click();
+    await appsScreen.reviewChangesButton().click();
+
+    await expect
+      .element(appsScreen.changes())
+      .toMatchTextContent('NameWas: PodcastNow: Podcast Studio');
+    await expect.element(appsScreen.notice()).not.toBeInTheDocument();
+  });
+
+  it('says the app isn’t installed when it was uninstalled while its review was open', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { sessionsApi } = await fakeAppPage(suspended);
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      sessionsApi.set(apiError(404, 'This app is not installed.', 'APP_NOT_INSTALLED'));
+      return apiError(409, 'This app has been uninstalled.', 'APP_INSTALLATION_UNINSTALLED');
+    });
+
+    await renderAdminApp(APP_ROUTE, { labs });
+    await appsScreen.approveChangesButton().click();
+
+    await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
+    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
+  });
+
+  it('still says the app changed when the session after an outdated review had to be tried again', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { sessionsApi, set } = await fakeAppPage(suspended);
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      sessionsApi.set(
+        apiError(409, 'Could not load the app’s manifest.', 'APP_MANIFEST_UNREACHABLE'),
+      );
+      return apiError(409, 'The installation changed.', 'APP_INSTALLATION_CHANGED');
+    });
+
+    await renderAdminApp(APP_ROUTE, { labs });
+    await appsScreen.approveChangesButton().click();
+    await expect.element(appsScreen.unavailable()).toBeVisible();
+    const newer = installation({ status: 'suspended', revision: 2 });
+    set({
+      installation: newer,
+      preview: pendingPreview(newer, { manifest: manifest({ name: 'Podcast Studio' }) }),
+    });
+    await page.getByRole('button', { name: 'Try again' }).click();
+
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
+  });
+
+  it('keeps the review open until Ghost has answered its approval', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { set } = await fakeAppPage(suspended);
+    const approved = installation({ manifest: manifest({ name: 'Podcasts' }), revision: 2 });
+    let finishApproval!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      finishApproval = resolve;
+    });
+    const approveApi = fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', async () => {
+      await answered;
+      set(approved);
+      return { app_installations: [approved] };
+    });
+
+    await renderAdminApp(APP_ROUTE, { labs });
+    await appsScreen.approveChangesButton().click();
+    await expect.poll(() => approveApi.requests.length).toBe(1);
+
+    await expect.element(appsScreen.cancelButton()).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(appsScreen.installDialog()).toBeVisible();
+    finishApproval();
+
+    await expect.element(appsScreen.frame()).toBeVisible();
+  });
+
+  it('says it couldn’t approve the changes when approving fails, and tries again', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    const { sessionsApi, set } = await fakeAppPage(suspended);
+    const approved = installation({ manifest: manifest({ name: 'Podcasts' }), revision: 2 });
+    let attempts = 0;
+    const approveApi = fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return apiError(500, 'Something went wrong.');
+      }
+      set(approved);
+      return { app_installations: [approved] };
+    });
+
+    await renderAdminApp(APP_ROUTE, { labs });
+    await appsScreen.approveChangesButton().click();
+
     await expect
       .element(appsScreen.installDialog())
-      .toHaveTextContent('Podcast is already installed');
-    await appsScreen.doneButton().click();
+      .toMatchTextContent('Couldn’t approve the changes');
+    await appsScreen.tryAgainButton().click();
 
-    await expect.poll(currentRoute).toBe('/apps/installation-2');
     await expect.element(appsScreen.frame()).toBeVisible();
-    expect(sessionsApi.requests).toHaveLength(1);
-    expect(reinstalledSessionsApi.requests).toHaveLength(1);
+    expect(approveApi.requests).toHaveLength(2);
+    expect(approveApi.requests[1].body).toEqual(approveApi.requests[0].body);
+    expect(sessionsApi.requests).toHaveLength(2);
   });
 
   it('says the app isn’t installed when it was uninstalled or never installed', async () => {
@@ -582,9 +717,9 @@ describe('Managing apps', () => {
 
     await expect
       .element(appsScreen.unavailable())
-      .toHaveTextContent('Podcast isn’t available right now');
-    await expect.element(appsScreen.unavailable()).toHaveTextContent('podcast.example.com');
-    await expect.element(appsScreen.unavailable()).toHaveTextContent('APP_MANIFEST_UNREACHABLE');
+      .toMatchTextContent('Podcast isn’t available right now');
+    await expect.element(appsScreen.unavailable()).toMatchTextContent('podcast.example.com');
+    await expect.element(appsScreen.unavailable()).toMatchTextContent('APP_MANIFEST_UNREACHABLE');
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
 
     sessionsApi.set(installation());
@@ -592,6 +727,41 @@ describe('Managing apps', () => {
 
     await expect.element(appsScreen.frame()).toBeVisible();
     expect(sessionsApi.requests).toHaveLength(2);
+  });
+
+  it('says an app needs a newer Ghost when it does, naming both versions', async () => {
+    fakeInstallations([installation()]);
+    const { sessionsApi } = await fakeAppPage(installation());
+    sessionsApi.set(
+      new Response(
+        JSON.stringify({
+          errors: [
+            {
+              type: 'ConflictError',
+              code: 'APP_GHOST_TOO_OLD',
+              message: 'This app needs Ghost 7.4 or later.',
+              context: 'This site runs Ghost 7.3.',
+            },
+          ],
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    await renderAdminApp(APP_ROUTE, { labs });
+
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('Podcast needs a newer version of Ghost');
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('This app needs Ghost 7.4 or later. This site runs Ghost 7.3.');
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('It can’t open until Ghost is updated.');
+    await expect.element(page.getByText('Contact support')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: 'Back to Apps' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   it('says apps need the new auth engine on a site that doesn’t run it, with no Try again', async () => {
@@ -605,7 +775,7 @@ describe('Managing apps', () => {
 
     await expect
       .element(page.getByTestId('app-needs-new-auth-engine'))
-      .toHaveTextContent('Apps need Ghost’s new auth engine');
+      .toMatchTextContent('Apps need Ghost’s new auth engine');
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
@@ -621,7 +791,7 @@ describe('Managing apps', () => {
 
     await expect
       .element(page.getByTestId('apps-need-restart'))
-      .toHaveTextContent('they open once Ghost restarts');
+      .toMatchTextContent('they open once Ghost restarts');
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
 
     sessionsApi.set(installation());
@@ -648,7 +818,7 @@ describe('Managing apps', () => {
 
     await expect
       .element(page.getByTestId('apps-turned-off'))
-      .toHaveTextContent('Apps are turned off on this site');
+      .toMatchTextContent('Apps are turned off on this site');
     await expect.element(appsScreen.notInstalled()).not.toBeInTheDocument();
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
@@ -703,7 +873,7 @@ describe('Managing apps', () => {
 
     await expect
       .element(page.getByTestId('apps-access-denied'))
-      .toHaveTextContent('You don’t have access to apps');
+      .toMatchTextContent('You don’t have access to apps');
     await expect.element(page.getByText('Couldn’t load this app')).not.toBeInTheDocument();
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
   });
@@ -720,9 +890,9 @@ describe('Managing apps', () => {
 
     await expect
       .element(appsScreen.unavailable())
-      .toHaveTextContent('Ghost couldn’t confirm this is Podcast');
-    await expect.element(appsScreen.unavailable()).toHaveTextContent('Contact its developer');
-    await expect.element(appsScreen.unavailable()).toHaveTextContent('APP_IDENTITY_MISMATCH');
+      .toMatchTextContent('Ghost couldn’t confirm this is Podcast');
+    await expect.element(appsScreen.unavailable()).toMatchTextContent('Contact its developer');
+    await expect.element(appsScreen.unavailable()).toMatchTextContent('APP_IDENTITY_MISMATCH');
     await expect.element(appsScreen.frame()).not.toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument();
     // The developer's link may be on the very origin Ghost couldn't confirm.
@@ -746,10 +916,10 @@ describe('Managing apps', () => {
 
     await renderAdminApp('/apps', { labs });
 
-    await expect.element(appsScreen.row('Podcast')).toHaveTextContent('Development');
+    await expect.element(appsScreen.row('Podcast')).toMatchTextContent('Development');
     await appsScreen.rowActions('Podcast').click();
     await appsScreen.detailsMenuItem().click();
-    await expect.element(appsScreen.details()).toHaveTextContent('Development');
+    await expect.element(appsScreen.details()).toMatchTextContent('Development');
   });
 
   it('doesn’t mark an app that isn’t a development build', async () => {
@@ -758,7 +928,7 @@ describe('Managing apps', () => {
     await renderAdminApp('/apps', { labs });
 
     await expect.element(appsScreen.row('Podcast')).toBeVisible();
-    await expect.element(appsScreen.row('Podcast')).not.toHaveTextContent('Development');
+    await expect.element(appsScreen.row('Podcast')).not.toMatchTextContent('Development');
   });
 
   describe('app page footer', () => {
@@ -778,8 +948,8 @@ describe('Managing apps', () => {
       await renderAdminApp(APP_ROUTE, { labs });
 
       await expect.element(appsScreen.frame()).toBeVisible();
-      await expect.element(appsScreen.footer()).toHaveTextContent('Podcast by Example Audio');
-      await expect.element(appsScreen.footer()).not.toHaveTextContent('Contact support');
+      await expect.element(appsScreen.footer()).toMatchTextContent('Podcast by Example Audio');
+      await expect.element(appsScreen.footer()).not.toMatchTextContent('Contact support');
       const developer = appsScreen.footer().getByRole('link', { name: 'Example Audio' });
       await expect.element(developer).toHaveAttribute('href', 'https://example.com/');
       await expect.element(developer).toHaveAttribute('target', '_blank');
@@ -794,7 +964,7 @@ describe('Managing apps', () => {
       await renderAdminApp(APP_ROUTE, { labs });
 
       await expect.element(appsScreen.frame()).toBeVisible();
-      await expect.element(appsScreen.footerDevelopmentBadge()).toHaveTextContent('Development');
+      await expect.element(appsScreen.footerDevelopmentBadge()).toMatchTextContent('Development');
       await expect.element(appsScreen.footer()).toHaveAttribute('data-development');
       const frame = appsScreen.frame().element().getBoundingClientRect();
       const footer = appsScreen.footer().element().getBoundingClientRect();
@@ -1066,12 +1236,11 @@ describe('Managing apps', () => {
     it('keeps the footer when the app needs approval', async () => {
       const suspended = installation({ status: 'suspended' });
       await fakeAppPage(suspended);
-      fakeReview();
 
       await renderAdminApp(APP_ROUTE, { labs });
 
       await expect.element(appsScreen.needsApproval()).toBeInTheDocument();
-      await expect.element(appsScreen.footer()).toHaveTextContent('Podcast by Example Audio');
+      await expect.element(appsScreen.footer()).toMatchTextContent('Podcast by Example Audio');
       // Content taller than the page scrolls above the footer, which stays in view.
       await page.viewport(1280, 360);
       try {
@@ -1165,17 +1334,38 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(2);
   });
 
-  it('ends the session when the installation’s revision increases, and starts a new one', async () => {
+  it('keeps the session when the installation changes without ending its sessions, and shows the change around the app', async () => {
+    const { sessionsApi, set } = await fakeAppPage(installation());
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.frame()).toBeVisible();
+    const frame = appsScreen.frame().element();
+
+    set(
+      installation({
+        revision: 1,
+        session_revision: 0,
+        manifest: manifest({ name: 'Podcast Studio' }),
+      }),
+    );
+    window.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(appsScreen.footer()).toHaveTextContent('Podcast Studio by Example Audio');
+
+    expect(sessionsApi.requests).toHaveLength(1);
+    expect(appsScreen.frame().element()).toBe(frame);
+    expect(frame.getAttribute('title')).toBe('Podcast Studio');
+  });
+
+  it('ends the session when the installation’s session revision increases, and starts a new one', async () => {
     const { sessionsApi, readApi, set } = await fakeAppPage(installation());
     await renderAdminApp(APP_ROUTE, { labs });
     await expect.element(appsScreen.frame()).toBeVisible();
     expect((await appState()).context?.session).toEqual({ revision: 0 });
     expect(readApi.requests).toHaveLength(0);
 
-    // Changed while the publisher was away from the tab. The tab reads it again when they return.
+    // Moved while the publisher was away from the tab. The tab reads it again when they return.
     set(installation({ revision: 1, manifest: manifest({ description: 'Episodes.' }) }));
     // Changed again before the next session starts, so the read the previous session left in the
-    // cache shows a lower revision than the new session's.
+    // cache shows a lower session revision than the new session's.
     sessionsApi.set(installation({ revision: 2 }));
     window.dispatchEvent(new Event('visibilitychange'));
 
@@ -1188,10 +1378,10 @@ describe('Managing apps', () => {
     expect(readApi.requests).toHaveLength(1);
   });
 
-  it('doesn’t end the session when a read shows a lower revision', async () => {
+  it('doesn’t end the session or show the installation when a read is older than the session', async () => {
     // This happens when a read is sent before the session starts and its response arrives after.
     const { sessionsApi, readApi } = await fakeAppPage(installation({ revision: 1 }));
-    sessionsApi.set(installation({ revision: 2 }));
+    sessionsApi.set(installation({ revision: 2, manifest: manifest({ name: 'Podcast Studio' }) }));
     const { queryClient } = await renderAdminApp(APP_ROUTE, { labs });
     await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -1202,6 +1392,8 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(1);
     expect((await appState()).context?.session).toEqual({ revision: 2 });
     await expect.element(appsScreen.frame()).toBeVisible();
+    await expect.element(appsScreen.footer()).toHaveTextContent('Podcast Studio by Example Audio');
+    expect(appsScreen.frame().element().getAttribute('title')).toBe('Podcast Studio');
   });
 
   it('restarts the app in place when its page reloads itself', async () => {
@@ -1363,6 +1555,29 @@ describe('Managing apps', () => {
         await expect.poll(currentRoute).toBe('/apps');
       });
     }
+
+    it('stays where the publisher went while a multi-page app’s new page is still connecting', async () => {
+      fakeInstallations([installation()]);
+      await fakeAppPage(installation(), { flags: { multiPage: true, connectDelayMs: 1000 } });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      /** Whether the frame holds a document at `address` that hasn't connected yet. */
+      const loadingAt = async (address: string) => {
+        const { path } = await appState();
+        return path === undefined && (await frameAddress()) === address;
+      };
+      answer(await callAppFrame(APP_ORIGIN, 'followLink', '/episodes'));
+      await expect.poll(() => loadingAt('/episodes')).toBe(true);
+      expect(currentRoute()).toBe(`${APP_ROUTE}/episodes`);
+
+      // Not Back, which in Chromium moves the frame along with Admin's history entry by itself.
+      await appsScreen.sidebarApp('Podcast').click();
+      expect(await loadingAt('/episodes')).toBe(true);
+
+      await expect.poll(currentRoute).toBe(APP_ROUTE);
+      await expect.poll(startedFrameAddress).toBe('/admin');
+      expect(currentRoute()).toBe(APP_ROUTE);
+    });
 
     it('moves the app when Admin moves itself, and back undoes it', async () => {
       fakeInstallations([installation()]);
@@ -1548,7 +1763,8 @@ describe('Managing apps', () => {
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
-      await callAppFrame(APP_ORIGIN, 'open', { apps: true });
+      // The list is already loaded, so Admin can remove the frame before the call returns to it
+      void callAppFrame(APP_ORIGIN, 'open', { apps: true }).catch(() => {});
 
       await expect.poll(currentRoute).toBe('/apps');
       await expect(appsScreen.rows()).toHaveCount(1);
@@ -1728,10 +1944,12 @@ describe('Managing apps', () => {
         await userEvent.hover(appsScreen.frame(), {
           position: { x: 300, y: 300 },
         });
-        await userEvent.hover(sidebarScreen.shellNav(), {
-          position: { x: circle.width / 2, y: circle.height + 120 },
+        // The reveal area is below the collapsed nav, not inside its element.
+        await userEvent.hover(page.elementLocator(document.documentElement), {
+          position: { x: circle.left + circle.width / 2, y: circle.bottom + 120 },
         });
         await expect.poll(sidebarScreen.floatingState).toBe('open');
+        await settleTransitions();
         const panel = document
           .querySelector('[data-slot=floating-sidebar]')!
           .getBoundingClientRect();
@@ -2032,10 +2250,19 @@ describe('Managing apps', () => {
         }),
       });
 
+    /**
+     * Ghost confirming the staff session still works. A refused call can ask before the session's
+     * end aborts it, depending on whether the browser reads the response first, as WebKit does.
+     */
+    const staffSessionWorks = () => fakeAdminEndpoint('GET', '/users/me/', currentUserResponse());
+
+    // What Admin adds to a post request that names no include, for an app without post:read_stats
+    const DEFAULT_INCLUDE = 'include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter';
+
     it('sends an app’s request with Admin’s headers and the app’s own, and returns the response', async () => {
       await fakeAppPage(postsApp());
       // The app named no include, so Admin names the ones it may have.
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?limit=5&include=authors', {
+      const postsApi = fakeAdminEndpoint('GET', `/posts/?limit=5&${DEFAULT_INCLUDE}`, {
         posts: [{ id: 'post-1', title: 'Episode 1' }],
       });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -2063,7 +2290,7 @@ describe('Managing apps', () => {
       const renewApi = fakeAdminEndpoint('POST', `/apps/installations/${postsApp().id}/tokens/`, {
         app_tokens: [{ ...SESSION_TOKEN, access_token: 'ghost_app_renewed' }],
       });
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?include=authors', ({ headers }) =>
+      const postsApi = fakeAdminEndpoint('GET', `/posts/?${DEFAULT_INCLUDE}`, ({ headers }) =>
         headers.authorization === 'Bearer ghost_app_renewed'
           ? { posts: [] }
           : apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
@@ -2078,7 +2305,7 @@ describe('Managing apps', () => {
       expect(postsApi.requests).toHaveLength(2);
       expect(renewApi.requests).toHaveLength(1);
       expect(renewApi.requests[0].body).toEqual({
-        app_tokens: [{ revision: postsApp().revision }],
+        app_tokens: [{ session_revision: postsApp().session_revision }],
       });
       expect(appsScreen.frame().element()).toBe(frame);
       expect(sessionsApi.requests).toHaveLength(1);
@@ -2093,9 +2320,10 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        `/posts/?${DEFAULT_INCLUDE}`,
         apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2115,9 +2343,10 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        `/posts/?${DEFAULT_INCLUDE}`,
         apiError(401, 'Apps are not enabled on this site.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       sessionsApi.set(appsTurnedOff());
@@ -2145,9 +2374,10 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        `/posts/?${DEFAULT_INCLUDE}`,
         apiError(401, 'The staff user behind the app token is not active.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       sessionsApi.set(staffSessionRequired);
@@ -2162,7 +2392,7 @@ describe('Managing apps', () => {
       // SDK.
       await fakeAppPage(postsApp(), { kind: 'raw' });
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?include=authors', { posts: [] });
+      const postsApi = fakeAdminEndpoint('GET', `/posts/?${DEFAULT_INCLUDE}`, { posts: [] });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2215,7 +2445,7 @@ describe('Managing apps', () => {
 
     it('sends a write with cards in its content as it is', async () => {
       await fakeAppPage(postsApp());
-      const postsApi = fakeAdminEndpoint('POST', '/posts/?include=authors', ({ body }) => body, {
+      const postsApi = fakeAdminEndpoint('POST', `/posts/?${DEFAULT_INCLUDE}`, ({ body }) => body, {
         status: 201,
       });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -2247,7 +2477,7 @@ describe('Managing apps', () => {
       const path = '/posts/';
       fakeAdminEndpoint(
         'GET',
-        `${path}?include=authors`,
+        `${path}?${DEFAULT_INCLUDE}`,
         { errors: [{ type: 'UnauthorizedError', message: 'Invalid token' }] },
         { status: 401 },
       );
@@ -2263,39 +2493,59 @@ describe('Managing apps', () => {
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 
-    it('refuses what the allowlist doesn’t allow without sending it', async () => {
+    // Ghost's server decides what an app may call, so the bridge sends the request and the app
+    // gets the server's answer.
+    it('sends a request for any Admin API path, and gives the app the server’s refusal', async () => {
       await fakeAppPage(postsApp());
-      // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const tokenApi = fakeAdminEndpoint('GET', /^\/users\/.*\/token\//i, { apiKey: {} });
-      const postsApi = fakeAdminEndpoint('POST', '/posts/?include=authors', ({ body }) => body, {
-        status: 201,
+      const refused = (code: string, message: string) => ({
+        errors: [{ type: 'NoPermissionError', code, message }],
+      });
+      const notAllowed = refused('APP_NOT_ALLOWED', 'Apps are not allowed to access this endpoint');
+      const scopeRequired = refused(
+        'APP_SCOPE_REQUIRED',
+        'This app was not approved for the product:browse scope',
+      );
+      const tokenApi = fakeAdminEndpoint('GET', /^\/users\/.*\/token\//i, notAllowed, {
+        status: 403,
+      });
+      const tiersApi = fakeAdminEndpoint('GET', '/tiers/', scopeRequired, { status: 403 });
+      const bulkDelete = fakeAdminEndpoint('DELETE', '/posts/?filter=tag:news', notAllowed, {
+        status: 403,
+      });
+      const bulkEdit = fakeAdminEndpoint('PUT', '/posts/bulk/?filter=tag:news', notAllowed, {
+        status: 403,
       });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
-      for (const path of [
-        '/users/6500000000000000000000c3/token/',
-        '/USERS/6500000000000000000000c3/Token',
-        '/apps/installations/',
-        '/members/',
+      for (const [request, body] of [
+        [{ path: '/users/6500000000000000000000c3/token/' }, notAllowed],
         // Not among the scopes the installation was approved for.
-        '/tiers/',
-        // Core's rewrite for its old versioned addresses would send both of these to /db/.
-        '/v4/db/?x=ghost/api/v4/admin/',
-        '/dbv4//?x=ghost/api/v4/admin/',
-      ]) {
-        expect(refusal(await callAppFrame(APP_ORIGIN, 'fetch', { path })), path).toMatch(
-          /^blocked: /,
-        );
+        [{ path: '/tiers/' }, scopeRequired],
+        [{ path: '/posts/?filter=tag:news', method: 'DELETE' }, notAllowed],
+        [{ path: '/posts/bulk/?filter=tag:news', method: 'PUT', body: '{}' }, notAllowed],
+      ] as const) {
+        const response = answer(await callAppFrame(APP_ORIGIN, 'fetch', request));
+        expect(response.status, request.path).toBe(403);
+        expect(JSON.parse(response.body), request.path).toEqual(body);
       }
-      expect(
-        refusal(
-          await callAppFrame(APP_ORIGIN, 'fetch', {
-            path: '/posts/?filter=tag:news',
-            method: 'DELETE',
-          }),
-        ),
-      ).toBe("blocked: Apps can't use DELETE /posts/");
+      expect(tokenApi.requests).toHaveLength(1);
+      expect(tiersApi.requests).toHaveLength(1);
+      expect(bulkDelete.requests).toHaveLength(1);
+      expect(bulkEdit.requests).toHaveLength(1);
+      expect(tiersApi.requests[0].headers.authorization).toMatch(/^Bearer ghost_app_/);
+      // A refusal of the app doesn't end its session
+      await expect.element(appsScreen.frame()).toBeVisible();
+    });
+
+    it('refuses a request a server-gap check refuses, without sending it', async () => {
+      await fakeAppPage(postsApp());
+      // Faked so that a request that got through is recorded, rather than failing as unhandled.
+      const postsApi = fakeAdminEndpoint('POST', `/posts/?${DEFAULT_INCLUDE}`, ({ body }) => body, {
+        status: 201,
+      });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
 
       for (const [post, refused] of [
         [{ codeinjection_head: '<script></script>' }, 'codeinjection_head'],
@@ -2320,26 +2570,6 @@ describe('Managing apps', () => {
           }),
         ),
       ).toBe("blocked: Apps can't use the source parameter on POST /posts/");
-      // Ghost's query parser reads both of these as `newsletter`, and an app could publish with
-      // email through either.
-      for (const path of [
-        '/posts/6500000000000000000000a1/?[newsletter]=weekly',
-        '/posts/6500000000000000000000a1/?%5Bnewsletter%5D=weekly',
-      ]) {
-        expect(
-          refusal(
-            await callAppFrame(APP_ORIGIN, 'fetch', {
-              path,
-              method: 'PUT',
-              body: JSON.stringify({ posts: [{ status: 'published' }] }),
-            }),
-          ),
-          path,
-        ).toBe(
-          "blocked: Apps can't use the [newsletter] parameter on PUT /posts/6500000000000000000000a1/",
-        );
-      }
-      expect(tokenApi.requests).toHaveLength(0);
       expect(postsApi.requests).toHaveLength(0);
     });
 
@@ -2348,7 +2578,7 @@ describe('Managing apps', () => {
       // As Ghost responds to a path without its trailing `/`.
       const postsApi = fakeAdminEndpoint(
         'GET',
-        '/posts?include=authors',
+        `/posts?${DEFAULT_INCLUDE}`,
         () => new Response(null, { status: 301, headers: { location: '/ghost/api/admin/posts/' } }),
       );
       await renderAdminApp(APP_ROUTE, { labs });
@@ -2436,24 +2666,24 @@ describe('Managing apps', () => {
     const details = appsScreen.details();
     await expect
       .element(details)
-      .toHaveTextContent(/Made by\s*Example Audio\s*Unverified developer/);
+      .toMatchTextContent(/Made by\s*Example Audio\s*Unverified developer/);
     await expect.element(appsScreen.unverifiedDeveloperBadge()).toBeVisible();
     await expect
       .element(details)
-      .toHaveTextContent(
+      .toMatchTextContent(
         /Surface\s*A dedicated page in Admin\s*Data accessed by\s*podcast\.example\.net/,
       );
-    await expect.element(details).toHaveTextContent('by Jamie Larson');
+    await expect.element(details).toMatchTextContent('by Jamie Larson');
     // The sections sit one level under the app's name
     await expect.element(page.getByRole('heading', { name: 'History', level: 2 })).toBeVisible();
     await expect(appsScreen.historyEntries()).toHaveCount(3);
     await expect
       .element(appsScreen.historyEntries().nth(0))
-      .toHaveTextContent('Moved to podcast.example.net by Jamie Larson');
-    await expect.element(appsScreen.historyEntries().nth(1)).toHaveTextContent('Updated');
+      .toMatchTextContent('Moved to podcast.example.net by Jamie Larson');
+    await expect.element(appsScreen.historyEntries().nth(1)).toMatchTextContent('Updated');
     await expect
       .element(appsScreen.historyEntries().nth(2))
-      .toHaveTextContent('Installed by Jamie Larson');
+      .toMatchTextContent('Installed by Jamie Larson');
     expect(new URL(readApi.requests[0].url).searchParams.get('include')).toBe('history');
   });
 
@@ -2492,18 +2722,18 @@ describe('Managing apps', () => {
     await expect(appsScreen.historyEntries()).toHaveCount(4);
     await expect
       .element(appsScreen.historyEntries().nth(0))
-      .not.toHaveTextContent('Permissions approved');
+      .not.toMatchTextContent('Permissions approved');
     await appsScreen.openHistoryEntry(0);
     await expect
       .element(appsScreen.historyEntries().nth(0))
-      .toHaveTextContent(
+      .toMatchTextContent(
         /Permissions approved\s*Posts and pages\s*Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them\.\s*No longer requires\s*Tiers/,
       );
     // The approved suspension leaves its changes to the approval, so they show once.
     await expect
       .element(appsScreen.historyEntries().nth(1))
-      .toHaveTextContent(/^Updated, needs approval/);
-    await expect.element(appsScreen.historyEntries().nth(1)).not.toHaveTextContent('Requested');
+      .toMatchTextContent(/^Updated, needs approval/);
+    await expect.element(appsScreen.historyEntries().nth(1)).not.toMatchTextContent('Requested');
     // It has nothing to open, so it's a plain row.
     await expect
       .element(appsScreen.historyEntries().nth(1).getByRole('button'))
@@ -2513,14 +2743,14 @@ describe('Managing apps', () => {
     await appsScreen.openHistoryEntry(2);
     await expect
       .element(appsScreen.historyEntries().nth(2))
-      .toHaveTextContent(/^Updated, needs approval.*Requested\s*Tags\s*Edit tags\./);
+      .toMatchTextContent(/^Updated, needs approval.*Requested\s*Tags\s*Edit tags\./);
     await expect
       .element(appsScreen.historyEntries().nth(0))
-      .not.toHaveTextContent('Permissions approved');
+      .not.toMatchTextContent('Permissions approved');
     await appsScreen.openHistoryEntry(3);
     await expect
       .element(appsScreen.historyEntries().nth(3))
-      .toHaveTextContent(
+      .toMatchTextContent(
         /Permissions approved\s*Posts and pages\s*List, search and read every post and page, drafts included\.$/,
       );
   });
@@ -2538,12 +2768,12 @@ describe('Managing apps', () => {
 
     await renderAdminApp(DETAILS_ROUTE, { labs: { ...labs, admin7Design: true } });
 
-    await expect.element(appsScreen.detailsTitle()).toHaveTextContent('Podcast');
-    await expect.element(appsScreen.details()).toHaveTextContent('Development');
+    await expect.element(appsScreen.detailsTitle()).toMatchTextContent('Podcast');
+    await expect.element(appsScreen.details()).toMatchTextContent('Development');
     await expect
       .element(appsScreen.details())
-      .toHaveTextContent('Publish episodes and embed players.');
-    await expect.element(appsScreen.details()).toHaveTextContent(/Made by\s*Example Audio/);
+      .toMatchTextContent('Publish episodes and embed players.');
+    await expect.element(appsScreen.details()).toMatchTextContent(/Made by\s*Example Audio/);
     await expect.element(page.getByRole('heading', { name: 'Permissions' })).toBeVisible();
     await expect.element(appsScreen.openLink()).toBeVisible();
   });
@@ -2572,7 +2802,7 @@ describe('Managing apps', () => {
 
       await expect
         .element(appsScreen.needsApproval())
-        .toHaveTextContent('Podcast has been updated, and the changes need your approval.');
+        .toMatchTextContent('Podcast has been updated, and the changes need your approval.');
       await expect.element(page.getByRole('heading', { name: 'Podcast', level: 1 })).toBeVisible();
       await expect
         .element(page.getByText('Needs approval', { exact: true }))
@@ -2598,7 +2828,7 @@ describe('Managing apps', () => {
     // be holding it before it can answer.
     await expect.poll(() => respond).toBeDefined();
     respond?.(Response.json({ app_installations: [installation()] }));
-    await expect.element(appsScreen.details()).toHaveTextContent('Permissions');
+    await expect.element(appsScreen.details()).toMatchTextContent('Permissions');
     await expect.element(page.getByTestId('app-details-loading')).not.toBeInTheDocument();
   });
 
@@ -2663,7 +2893,7 @@ describe('Managing apps', () => {
     await appsScreen.rowActions('Podcast').click();
     await appsScreen.detailsMenuItem().click();
 
-    await expect.element(appsScreen.details()).toHaveTextContent('Example Audio');
+    await expect.element(appsScreen.details()).toMatchTextContent('Example Audio');
     expect(imageSources(appsScreen.details().element())).toEqual([ICON_DATA_URL]);
   });
 
@@ -2751,18 +2981,18 @@ describe('Managing apps', () => {
     await appsScreen.menuItem('Uninstall').click();
 
     const dialog = appsScreen.uninstallDialog();
-    await expect.element(dialog).toHaveTextContent('Uninstall Podcast?');
+    await expect.element(dialog).toMatchTextContent('Uninstall Podcast?');
     // A copy already open elsewhere closes on its own, not straight away
     await expect
       .element(dialog)
-      .toHaveTextContent(
+      .toMatchTextContent(
         'The app loses its access to your site straight away, and no one can open it. If someone has it open right now, it will close on its own within the hour.',
       );
     // Once it closes nothing of it runs, so the dialog doesn't say its other requests still work
-    await expect.element(dialog).not.toHaveTextContent('anywhere other than Ghost');
+    await expect.element(dialog).not.toMatchTextContent('anywhere other than Ghost');
     await expect
       .element(appsScreen.integrationKeyNote())
-      .toHaveTextContent('Settings › Integrations');
+      .toMatchTextContent('Settings › Integrations');
     await dialog.getByRole('button', { name: 'Uninstall' }).click();
 
     await expect.element(page.getByText('Podcast uninstalled')).toBeVisible();
@@ -2856,46 +3086,40 @@ describe('Managing apps', () => {
     });
     fakeInstallations([suspended]);
     fakeDetails(suspended);
-    fakeReview();
+    await fakeAppPage(suspended);
 
     await renderAdminApp('/apps', { labs });
     // The row's Review changes button marks it; there's no badge by the name.
     await expect
       .element(appsScreen.row('Podcast').getByRole('link', { name: 'Review changes' }))
       .toBeVisible();
-    await expect.element(appsScreen.row('Podcast')).not.toHaveTextContent('Needs approval');
+    await expect.element(appsScreen.row('Podcast')).not.toMatchTextContent('Needs approval');
     await appsScreen.rowActions('Podcast').click();
     await appsScreen.detailsMenuItem().click();
 
     await expect
       .element(appsScreen.needsApproval())
-      .toHaveTextContent('Podcast has been updated, and the changes need your approval.');
+      .toMatchTextContent('Podcast has been updated, and the changes need your approval.');
     await expect
       .element(appsScreen.historyEntries().first())
-      .toHaveTextContent('Updated, needs approval');
+      .toMatchTextContent('Updated, needs approval');
     await expect.element(appsScreen.openLink()).not.toBeInTheDocument();
     await appsScreen.reviewChangesLink().click();
 
-    await expect
-      .poll(currentRoute)
-      .toBe(`/apps/install?manifest=${encodeURIComponent(MANIFEST_URL)}`);
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
     await expect.element(appsScreen.approveChangesButton()).toBeVisible();
   });
 
   it('can review changes from the list too', async () => {
-    fakeInstallations([installation({ status: 'suspended' })]);
-    const reviewApi = fakeReview();
+    const suspended = installation({ status: 'suspended' });
+    fakeInstallations([suspended]);
+    await fakeAppPage(suspended);
 
     await renderAdminApp('/apps', { labs });
     await appsScreen.row('Podcast').getByRole('link', { name: 'Review changes' }).click();
 
-    await expect
-      .poll(currentRoute)
-      .toBe(`/apps/install?manifest=${encodeURIComponent(MANIFEST_URL)}`);
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
     await expect.element(appsScreen.approveChangesButton()).toBeVisible();
-    expect(reviewApi.requests[0].body).toEqual({
-      app_installation_previews: [{ manifest_url: MANIFEST_URL }],
-    });
   });
 
   it('styles a row as hovered by where the pointer is once its menu closes', async () => {
@@ -2918,6 +3142,20 @@ describe('Managing apps', () => {
     await expect.element(actions).toHaveClass('bg-background');
   });
 
+  it('opens an app the list still shows as waiting, once its changes were withdrawn', async () => {
+    fakeInstallations([installation({ status: 'suspended', revision: 1 })]);
+    // Starting a session re-checks the manifest, which finds the changes gone and resumes the app.
+    // No review is faked: a request for one would fail the test.
+    await fakeAppPage(installation({ revision: 2 }));
+
+    await renderAdminApp('/apps', { labs });
+    await appsScreen.row('Podcast').getByRole('link', { name: 'Review changes' }).click();
+
+    await expect.element(appsScreen.frame()).toBeVisible();
+    await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
+    expect(currentRoute()).toBe(APP_ROUTE);
+  });
+
   it('shows an uninstalled app’s record without offering to uninstall it again', async () => {
     fakeDetails(
       installation({
@@ -2931,13 +3169,13 @@ describe('Managing apps', () => {
 
     await renderAdminApp(DETAILS_ROUTE, { labs });
 
-    await expect.element(appsScreen.details()).toHaveTextContent('Uninstalled');
+    await expect.element(appsScreen.details()).toMatchTextContent('Uninstalled');
     await expect
       .element(appsScreen.historyEntries().first())
-      .toHaveTextContent('Uninstalled by Jamie Larson');
+      .toMatchTextContent('Uninstalled by Jamie Larson');
     await expect
       .element(page.getByTestId('app-fact').filter({ hasText: 'Uninstalled' }))
-      .toHaveTextContent('by Jamie Larson');
+      .toMatchTextContent('by Jamie Larson');
     await expect.element(appsScreen.detailsActions()).not.toBeInTheDocument();
     await expect.element(appsScreen.openLink()).not.toBeInTheDocument();
   });

@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import adapterManager from '../../services/adapter-manager';
+import { getAdapterManager } from '../../../legacy-registry/adapter-manager';
 import createSessionService from './session-service';
 import type { Req } from './session-service';
 import { sessionFromToken } from './session-from-token';
@@ -12,6 +12,7 @@ import * as errors from '@tryghost/errors';
 import moment from 'moment';
 import url from 'node:url';
 
+const adapterManager = getAdapterManager();
 const settingsCache = require('../../../shared/settings-cache');
 const { GhostMailer } = require('../../lib/mail');
 const { t } = require('../../../shared/i18n');
@@ -83,6 +84,11 @@ const sessionService = createSessionService({
         code: 'STAFF_VERIFICATION_ATTEMPTS_RATE_LIMITED',
       });
     }
+  },
+  // An atomic delete, unlike the store's, which treats a missing row as deleted
+  async consumeSession(sessionId: string) {
+    const { knex } = require('../../data/db');
+    return (await knex('sessions').where({ session_id: sessionId }).del()) > 0;
   },
   getOriginOfRequest,
   getSession: expressSession.getSession,

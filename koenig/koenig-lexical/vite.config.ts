@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import mdx from '@mdx-js/rollup';
 import pkg from './package.json';
 import react from '@vitejs/plugin-react';
@@ -7,6 +6,13 @@ import {defineConfig, esmExternalRequirePlugin, loadEnv} from 'vite';
 import {resolve, dirname} from 'path';
 import {fileURLToPath} from 'url';
 import {createRequire} from 'node:module';
+import {existsSync} from 'node:fs';
+
+// Load .env into process.env for settings such as TIMEOUT below, which
+// loadEnv only returns when they start with VITE_.
+if (existsSync('.env')) {
+    process.loadEnvFile();
+}
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);

@@ -16,7 +16,7 @@ describe('PostLinkRepository class', function () {
           unsuccessfulData: [],
         }),
       },
-      linkRedirectRepository: {},
+      linkRedirectService: {},
     });
   });
 

@@ -435,7 +435,7 @@ describe('Comments Service: CommentsServiceEmails', function () {
 
   // The notification templates show the comment's creation date as a calendar
   // day in the site's timezone. Pinned here so a later move of this formatting
-  // to the shared clock is checked against the current output.
+  // to #support/time is checked against the current output.
   describe('notification dates', function () {
     it('notifyPostAuthors renders the comment date as a calendar day in the site timezone', async function () {
       const auckland = buildHarness({ timezone: 'Pacific/Auckland' });

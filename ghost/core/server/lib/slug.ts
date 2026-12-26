@@ -60,17 +60,11 @@ const SEPARATOR_WORDS: Record<Separator, string> = { _: 'underscores', '-': 'hyp
  * that says what `noun`, the name the caller gives the slug, such as "Slug", can contain.
  */
 export function slugSchema<S extends Separator>(separator: S, noun: string) {
-  return z.string().transform((value, context): Slug<S> => {
-    if (isSlug(value, separator)) {
-      return value;
-    }
-    context.issues.push({
-      code: 'custom',
-      input: value,
-      message: `${noun} can only contain lowercase letters and digits, in words joined by single ${SEPARATOR_WORDS[separator]}`,
-    });
-    return z.NEVER;
-  });
+  return z.string().pipe(
+    z.custom<Slug<S>>((value) => typeof value === 'string' && isSlug(value, separator), {
+      error: `${noun} can only contain lowercase letters and digits, in words joined by single ${SEPARATOR_WORDS[separator]}`,
+    }),
+  );
 }
 
 /**

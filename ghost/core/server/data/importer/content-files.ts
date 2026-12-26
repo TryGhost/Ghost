@@ -3,7 +3,7 @@ import urlUtils from '../../../shared/url-utils';
 
 // Keep adapter loading on the existing CommonJS path so the configured adapter
 // and its base class share the same module instance during the legacy /db/ import.
-const adapterManager = require('../../services/adapter-manager').default;
+const adapterManager = require('../../../legacy-registry/adapter-manager').getAdapterManager();
 const ImageHandler = require('./handlers/image');
 const ImporterContentFileHandler = require('./handlers/importer-content-file-handler');
 const ContentFileImporter = require('./importers/content-file-importer');

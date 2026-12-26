@@ -36,6 +36,10 @@ _Avoid_: Bounced, rejected
 The sending phase a failed newsletter email was in when sending stopped.
 _Avoid_: Failure step
 
+**Recipient filter**:
+The members filter a newsletter email is for, as its post gave it when the email was created. It can name segments by slug. It is run only while the audience is being prepared: the candidates are the members it selects then who subscribe to the newsletter and can be emailed.
+_Avoid_: Email segment, audience
+
 **Candidate recipient**:
 A member selected for a newsletter email's audience before preparation exclusions. Selection does not mean the member has been prepared or submitted.
 _Avoid_: Subscriber count, delivered recipient
@@ -53,7 +57,7 @@ A newsletter email whose candidate audience, prepared recipients, and exclusions
 _Avoid_: Delivered email, reconciled delivery
 
 **Frozen preparation**:
-The verified recipient membership retained for subsequent attempts to submit the same newsletter email.
+The verified recipient membership retained for subsequent attempts to submit the same newsletter email. It is stored together with a notice to the email's post that the audience is prepared, in one transaction, because from then on the recipient filter isn't run again and whatever it named is no longer needed.
 _Avoid_: Live audience, refreshed audience
 
 **Recovered batch**:

@@ -20,7 +20,7 @@ function buildMember(status, products = []) {
     avatar_image: null,
     subscriptions: [],
     paid: status !== 'free',
-    status: status,
+    status,
     products,
   };
 }

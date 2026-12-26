@@ -31,7 +31,7 @@ function mediaFileReader(files, acceptableMimeTypes) {
                 const result = fileReader.result;
                 const nodeType = isMimeType(file, acceptableMimeTypes);
                 if (typeof result === 'string') {
-                    processed.push({type: nodeType, file: file});
+                    processed.push({type: nodeType, file});
                 }
                 handleNextFile();
             });

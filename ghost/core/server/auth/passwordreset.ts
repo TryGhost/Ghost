@@ -88,13 +88,13 @@ function generateToken(
 
       token = security.tokens.resetToken.generateHash({
         expires: moment().add(1, 'days').valueOf(),
-        email: email,
-        dbHash: dbHash,
+        email,
+        dbHash,
         passwordHash: await readPasswordHash(transaction || ghostBookshelf.knex, { id: user.id }),
       });
 
       return {
-        email: email,
+        email,
         resetToken: token,
       };
     });
@@ -160,7 +160,7 @@ function doReset(
       );
       const compareResult = security.tokens.resetToken.compare({
         token: resetToken,
-        dbHash: dbHash,
+        dbHash,
         passwordHash,
       });
 
@@ -186,8 +186,8 @@ function doReset(
 
       const updatedUser = await models.User.changePassword(
         {
-          oldPassword: oldPassword,
-          newPassword: newPassword,
+          oldPassword,
+          newPassword,
           user_id: user.id,
         },
         txOptions,
@@ -201,7 +201,7 @@ function doReset(
       if (errors.utils.isGhostError(err)) {
         return Promise.reject(err);
       }
-      return Promise.reject(new errors.UnauthorizedError({ err: err }));
+      return Promise.reject(new errors.UnauthorizedError({ err }));
     });
 }
 
@@ -213,7 +213,7 @@ async function sendResetNotification(
   const resetToken = security.url.encodeBase64(data.resetToken);
   const resetUrl = urlUtils.urlJoin(adminUrl, 'reset', resetToken, '/');
   const emailData = {
-    resetUrl: resetUrl,
+    resetUrl,
     recipientEmail: data.email,
   };
 

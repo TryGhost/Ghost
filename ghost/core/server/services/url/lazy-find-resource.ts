@@ -1,4 +1,5 @@
-const _ = require('lodash');
+const omit = require('lodash/omit');
+const pick = require('lodash/pick');
 const resourcesConfig = require('./config');
 
 import type { ResourceLookupParams, FindResource } from './lazy-url-service';
@@ -35,10 +36,10 @@ function excludeFor(type: string): string[] {
 // else off them, and callers have never seen more.
 function trimRelation(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map((item) => _.pick(item, ['id', 'slug']));
+    return value.map((item) => pick(item, ['id', 'slug']));
   }
   if (value && typeof value === 'object') {
-    return _.pick(value, ['id', 'slug']);
+    return pick(value, ['id', 'slug']);
   }
   return value;
 }
@@ -47,7 +48,7 @@ function pruneToPublicShape(
   record: Record<string, unknown>,
   type: string,
 ): Record<string, unknown> {
-  const pruned = _.omit(record, excludeFor(type));
+  const pruned = omit(record, excludeFor(type));
 
   if (type === 'pages') {
     // primary_tag/primary_author are always null on pages (they are virtual

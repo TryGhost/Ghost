@@ -5,7 +5,7 @@ import { Provider } from 'nconf';
 import type { RouteSettings } from '@tryghost/adapter-base-route-settings';
 import { bindAll as bindUrlHelpers } from '@tryghost/config-url-helpers';
 
-import { normalizeAdapterConfig } from '../../../../core/server/services/adapter-manager/config';
+import { normalizeAdapterConfig } from '../../../../bootstrap/adapters/config';
 import { bindAll as bindHelpers } from '../../../../core/shared/config/helpers';
 import type { ConfigInstance } from '../../../../core/shared/config/loader';
 
@@ -18,9 +18,10 @@ import {
   getObject,
 } from '../../../utils/s3';
 
-// config-utils is untyped JS, so it can't be imported; the adapter-manager is
-// required alongside it for its `.default` export.
-const adapterManager = require('../../../../core/server/services/adapter-manager').default;
+// config-utils is untyped JS, so it can't be imported; the adapter manager is
+// required alongside it, as Core's compatibility path requires it, so the test
+// reads the same configured instance.
+const adapterManager = require('../../../../bootstrap/adapters').provideAdapterManager();
 const configUtils = require('../../../utils/config-utils');
 
 const STATIC_PREFIX = 'content/settings';

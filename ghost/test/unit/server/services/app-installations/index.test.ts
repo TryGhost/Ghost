@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const rootPath = require.resolve('../../../../../core/server/services/app-installations');
 const endpointPaths = [
@@ -11,7 +12,6 @@ const endpointPaths = [
 const requestPath = require.resolve('../../../../../core/server/lib/request-external');
 const db = require('../../../../../core/server/data/db');
 const { IncorrectUsageError } = require('@tryghost/errors');
-const logging = require('@tryghost/logging');
 const config = require('../../../../../core/shared/config');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { AppInstallationsService } =
@@ -79,6 +79,7 @@ describe('App installations composition root', function () {
   let readKnex: sinon.SinonStub;
   let query: sinon.SinonStub;
   let request: sinon.SinonStub;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeAll(async function () {
     keys = await generateTestAppKeys();
@@ -112,6 +113,7 @@ describe('App installations composition root', function () {
     request = sandbox.stub().callsFake(servingApp());
     sandbox.replace(require.cache[requestPath]!, 'exports', request);
     root = require(rootPath).default;
+    logging = createLoggingFake();
   });
 
   afterEach(function () {
@@ -127,10 +129,10 @@ describe('App installations composition root', function () {
   it('acquires the database only at init and retains one instance without queries or requests', async function () {
     assert.throws(() => root.service, IncorrectUsageError);
     sinon.assert.notCalled(readKnex);
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     assert.ok(service instanceof AppInstallationsService);
-    await root.init();
+    await root.init({ logging });
     assert.equal(root.service, service);
     sinon.assert.calledOnce(readKnex);
     sinon.assert.notCalled(query);
@@ -140,9 +142,9 @@ describe('App installations composition root', function () {
   it('leaves the root unpublished after a dependency failure and permits a later init', async function () {
     const failure = new Error('Database is not ready');
     readKnex.onFirstCall().throws(failure);
-    await assert.rejects(root.init(), (error) => error === failure);
+    await assert.rejects(root.init({ logging }), (error) => error === failure);
     assert.throws(() => root.service, IncorrectUsageError);
-    await root.init();
+    await root.init({ logging });
     assert.ok(root.service instanceof AppInstallationsService);
     sinon.assert.calledTwice(readKnex);
   });
@@ -152,7 +154,7 @@ describe('App installations composition root', function () {
     const previews = require(endpointPaths[1]);
     const sessions = require(endpointPaths[2]);
     sinon.assert.notCalled(readKnex);
-    await root.init();
+    await root.init({ logging });
     const browse = sandbox.stub(AppInstallationsService.prototype, 'browse').resolves([]);
     const preview = sandbox.spy(AppInstallationsService.prototype, 'preview');
     const startSession = sandbox
@@ -181,11 +183,11 @@ describe('App installations composition root', function () {
 
   it('wires logging through the manifest loader and fetcher', async function () {
     const failure = new Error('Transport failed');
-    const warn = sandbox.stub(logging, 'warn');
+    const warn = logging.warn;
     request.returns({ on: () => {}, buffer: sandbox.stub().rejects(failure) });
     sandbox.stub(config, 'get').withArgs('env').returns('production');
     sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
-    await root.init();
+    await root.init({ logging });
 
     const manifestUrl = 'https://podcast.example/manifest.json';
     await assert.rejects(root.service.preview(manifestUrl), {
@@ -210,7 +212,7 @@ describe('App installations composition root', function () {
     );
     sandbox.stub(config, 'get').withArgs('env').returns('production');
     sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
-    await root.init();
+    await root.init({ logging });
 
     const preview = await root.service.preview('https://podcast.example/manifest.json');
 
@@ -224,7 +226,7 @@ describe('App installations composition root', function () {
   // MySQL rolls back the whole install when its action insert deadlocks, so the install
   // has to run again, action and all.
   it('reruns the whole install when its action insert deadlocks', async function () {
-    const error = sandbox.stub(logging, 'error');
+    const error = logging.error;
     const insert = sandbox.stub().resolves();
     const insertAction = sandbox
       .stub()
@@ -245,7 +247,7 @@ describe('App installations composition root', function () {
     Object.assign(query, { transaction });
     sandbox.stub(config, 'get').withArgs('env').returns('production');
     sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
-    await root.init();
+    await root.init({ logging });
     const manifestUrl = 'https://podcast.example/manifest.json';
     const preview = await root.service.preview(manifestUrl);
 
@@ -265,7 +267,7 @@ describe('App installations composition root', function () {
   // Staff history is where the installer lives, so an install whose action can't be kept fails.
   it('fails the installation when its action cannot be recorded', async function () {
     const failure = new Error('History write failed');
-    const error = sandbox.stub(logging, 'error');
+    const error = logging.error;
     const insert = sandbox.stub().resolves();
     const insertAction = sandbox.stub().rejects(failure);
     const trx = Object.assign(
@@ -280,7 +282,7 @@ describe('App installations composition root', function () {
     });
     sandbox.stub(config, 'get').withArgs('env').returns('production');
     sandbox.stub(urlUtils, 'urlFor').returns('https://publication.example/');
-    await root.init();
+    await root.init({ logging });
     const manifestUrl = 'https://podcast.example/manifest.json';
     const preview = await root.service.preview(manifestUrl);
 
@@ -302,7 +304,7 @@ describe('App installations composition root', function () {
     const getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('apps').returns({ trustedOrigins: ['https://app.example.net/ghost'] });
 
-    await assert.rejects(root.init(), {
+    await assert.rejects(root.init({ logging }), {
       errorType: 'InternalServerError',
       code: 'APP_CONFIG_INVALID',
     });
@@ -316,7 +318,7 @@ describe('App installations composition root', function () {
     const getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('apps').returns({ trustedOrigins: [withCredentials.href] });
 
-    await assert.rejects(root.init(), (error: { context: string }) => {
+    await assert.rejects(root.init({ logging }), (error: { context: string }) => {
       assert.match(error.context, /not "https:\/\/app\.example\.net\/"/);
       assert.doesNotMatch(error.context, /user|secret/);
       return true;
@@ -331,7 +333,7 @@ describe('App installations composition root', function () {
       trustedOrigins: [`https://${credentials}@app example.net`],
     });
 
-    await assert.rejects(root.init(), (error: { context: string }) => {
+    await assert.rejects(root.init({ logging }), (error: { context: string }) => {
       assert.match(error.context, /not "https:\/\/app example\.net"/);
       assert.doesNotMatch(error.context, /user|secret/);
       return true;
@@ -345,7 +347,7 @@ describe('App installations composition root', function () {
     const urlFor = sandbox.stub(urlUtils, 'urlFor');
     urlFor.withArgs('home', true).returns('https://publication.example/');
     urlFor.withArgs('admin', true).returns('https://publication.example/ghost/');
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
 
     await service.preview('http://localhost:8080/manifest.json');

@@ -1,8 +1,8 @@
-import busboy from 'busboy';
 import express from 'express';
 import http from 'node:http';
 import https from 'node:https';
 import { FakeServer } from '@/helpers/services/fake-server';
+import { Readable } from 'node:stream';
 import { z } from 'zod';
 
 export interface SentMessage {
@@ -270,110 +270,94 @@ export class FakeMailgunServer extends FakeServer {
 
   private handleSendMessage(req: express.Request, res: express.Response): void {
     const domain = req.params.domain;
-    const fields: Record<string, string | string[]> = {};
 
-    const bb = busboy({ headers: req.headers });
-
-    bb.on('field', (name: string, val: string) => {
-      if (name in fields) {
-        const existing = fields[name];
-        if (Array.isArray(existing)) {
-          existing.push(val);
-        } else {
-          fields[name] = [existing, val];
+    readFormFields(req).then(
+      (fields) => {
+        if (Math.random() < this._behavior.sendFailureRate) {
+          this.debug('Failing send request on purpose');
+          this.respondLater(() => res.status(500).json({ message: 'API temporarily unavailable' }));
+          return;
         }
-      } else {
-        fields[name] = val;
-      }
-    });
 
-    bb.on('close', () => {
-      if (Math.random() < this._behavior.sendFailureRate) {
-        this.debug('Failing send request on purpose');
-        this.respondLater(() => res.status(500).json({ message: 'API temporarily unavailable' }));
-        return;
-      }
+        const toField = fields.to;
+        const toArray = Array.isArray(toField)
+          ? toField
+          : typeof toField === 'string'
+            ? toField.split(',').map((e) => e.trim())
+            : [];
 
-      const toField = fields.to;
-      const toArray = Array.isArray(toField)
-        ? toField
-        : typeof toField === 'string'
-          ? toField.split(',').map((e) => e.trim())
-          : [];
-
-      let recipientVariables: Record<string, Record<string, string>> = {};
-      try {
-        const rvField = fields['recipient-variables'];
-        if (typeof rvField === 'string' && rvField) {
-          recipientVariables = JSON.parse(rvField);
+        let recipientVariables: Record<string, Record<string, string>> = {};
+        try {
+          const rvField = fields['recipient-variables'];
+          if (typeof rvField === 'string' && rvField) {
+            recipientVariables = JSON.parse(rvField);
+          }
+        } catch {
+          this.debug('Failed to parse recipient-variables');
         }
-      } catch {
-        this.debug('Failed to parse recipient-variables');
-      }
 
-      const headers: Record<string, string> = {};
-      const options: Record<string, string> = {};
-      const customVars: Record<string, string> = {};
+        const headers: Record<string, string> = {};
+        const options: Record<string, string> = {};
+        const customVars: Record<string, string> = {};
 
-      for (const [key, value] of Object.entries(fields)) {
-        const strValue = Array.isArray(value) ? value.join(', ') : value;
-        if (key.startsWith('h:')) {
-          headers[key.slice(2)] = strValue;
-        } else if (key.startsWith('o:')) {
-          options[key.slice(2)] = strValue;
-        } else if (key.startsWith('v:')) {
-          customVars[key.slice(2)] = strValue;
+        for (const [key, value] of Object.entries(fields)) {
+          const strValue = Array.isArray(value) ? value.join(', ') : value;
+          if (key.startsWith('h:')) {
+            headers[key.slice(2)] = strValue;
+          } else if (key.startsWith('o:')) {
+            options[key.slice(2)] = strValue;
+          } else if (key.startsWith('v:')) {
+            customVars[key.slice(2)] = strValue;
+          }
         }
-      }
 
-      const tagField = fields['o:tag'];
-      const tags = Array.isArray(tagField) ? tagField : tagField ? [tagField] : [];
+        const tagField = fields['o:tag'];
+        const tags = Array.isArray(tagField) ? tagField : tagField ? [tagField] : [];
 
-      // Mailgun echoes a caller-supplied Message-Id, even an unsubstituted template
-      const messageId = headers['Message-Id'] ?? `<${Date.now()}.${crypto.randomUUID()}@${domain}>`;
+        // Mailgun echoes a caller-supplied Message-Id, even an unsubstituted template
+        const messageId =
+          headers['Message-Id'] ?? `<${Date.now()}.${crypto.randomUUID()}@${domain}>`;
 
-      const message: SentMessage = {
-        id: messageId,
-        domain,
-        from: this.getStringField(fields, 'from'),
-        to: toArray,
-        subject: this.getStringField(fields, 'subject'),
-        html: this.getStringField(fields, 'html'),
-        text: this.getStringField(fields, 'text'),
-        recipientVariables,
-        headers,
-        options,
-        customVars,
-        tags,
-        timestamp: new Date(),
-      };
-
-      this._messages.push(message);
-      this.debug(
-        `Stored message ${messageId} to ${toArray.length} recipient(s) in domain ${domain}`,
-      );
-
-      this.pruneEvents();
-      this.simulateRecipients(message);
-
-      this.forwardToMailPit(message).catch((err) => {
-        this.debug('Failed to forward to MailPit:', err);
-      });
-
-      this.respondLater(() =>
-        res.status(200).json({
+        const message: SentMessage = {
           id: messageId,
-          message: 'Queued. Thank you.',
-        }),
-      );
-    });
+          domain,
+          from: this.getStringField(fields, 'from'),
+          to: toArray,
+          subject: this.getStringField(fields, 'subject'),
+          html: this.getStringField(fields, 'html'),
+          text: this.getStringField(fields, 'text'),
+          recipientVariables,
+          headers,
+          options,
+          customVars,
+          tags,
+          timestamp: new Date(),
+        };
 
-    bb.on('error', (err: Error) => {
-      this.debug('Busboy parse error:', err);
-      res.status(400).json({ message: 'Failed to parse request' });
-    });
+        this._messages.push(message);
+        this.debug(
+          `Stored message ${messageId} to ${toArray.length} recipient(s) in domain ${domain}`,
+        );
 
-    req.pipe(bb);
+        this.pruneEvents();
+        this.simulateRecipients(message);
+
+        this.forwardToMailPit(message).catch((err) => {
+          this.debug('Failed to forward to MailPit:', err);
+        });
+
+        this.respondLater(() =>
+          res.status(200).json({
+            id: messageId,
+            message: 'Queued. Thank you.',
+          }),
+        );
+      },
+      (err: unknown) => {
+        this.debug('Form parse error:', err);
+        res.status(400).json({ message: 'Failed to parse request' });
+      },
+    );
   }
 
   private simulateRecipients(message: SentMessage): void {
@@ -663,6 +647,35 @@ export class FakeMailgunServer extends FakeServer {
 
     return value || '';
   }
+}
+
+// Lets Node parse the multipart or URL-encoded body Mailgun's client sends.
+// Repeated fields, such as `to` or `o:tag`, become arrays. File parts are ignored.
+async function readFormFields(
+  req: http.IncomingMessage,
+): Promise<Record<string, string | string[]>> {
+  const form = await new Request('http://fake-mailgun.invalid/', {
+    method: 'POST',
+    headers: { 'content-type': req.headers['content-type'] ?? '' },
+    body: Readable.toWeb(req) as ReadableStream,
+    duplex: 'half',
+  } as RequestInit & { duplex: 'half' }).formData();
+
+  const fields: Record<string, string | string[]> = {};
+  for (const [name, value] of form) {
+    if (typeof value !== 'string') {
+      continue;
+    }
+    const existing = fields[name];
+    if (existing === undefined) {
+      fields[name] = value;
+    } else if (Array.isArray(existing)) {
+      existing.push(value);
+    } else {
+      fields[name] = [existing, value];
+    }
+  }
+  return fields;
 }
 
 function randomBetween(min: number, max: number): number {

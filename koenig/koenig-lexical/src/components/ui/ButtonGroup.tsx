@@ -1,9 +1,23 @@
-import PropTypes from 'prop-types';
-
 import {Tooltip} from './Tooltip';
 import {usePreviousFocus} from '../../hooks/usePreviousFocus';
+import type {SvgIcon} from '../../types/SvgIcon';
 
-export function ButtonGroup({buttons = [], selectedName, onClick, hasTooltip = true}) {
+export interface ButtonGroupButton {
+    label: string;
+    name: string;
+    Icon?: SvgIcon;
+    dataTestId?: string;
+    ariaLabel?: string;
+}
+
+export interface ButtonGroupProps {
+    buttons?: ButtonGroupButton[];
+    selectedName: string;
+    onClick: (name: string) => void;
+    hasTooltip?: boolean;
+}
+
+export function ButtonGroup({buttons = [], selectedName, onClick, hasTooltip = true}: ButtonGroupProps) {
     return (
         <div className="flex">
             <ul className="flex items-center justify-evenly rounded-lg bg-grey-100 font-sans text-md font-normal text-white dark:bg-grey-900" role="menubar">
@@ -25,7 +39,13 @@ export function ButtonGroup({buttons = [], selectedName, onClick, hasTooltip = t
     );
 }
 
-export function ButtonGroupIconButton({dataTestId, onClick, label, ariaLabel, name, selectedName, Icon, hasTooltip}) {
+interface ButtonGroupIconButtonProps extends ButtonGroupButton {
+    selectedName: string;
+    onClick: (name: string) => void;
+    hasTooltip?: boolean;
+}
+
+export function ButtonGroupIconButton({dataTestId, onClick, label, ariaLabel, name, selectedName, Icon, hasTooltip}: ButtonGroupIconButtonProps) {
     const isActive = name === selectedName;
 
     const {handleMousedown, handleClick} = usePreviousFocus(onClick, name);
@@ -43,21 +63,8 @@ export function ButtonGroupIconButton({dataTestId, onClick, label, ariaLabel, na
                 onMouseDown={handleMousedown}
             >
                 {Icon ? <Icon className="size-4 stroke-2" /> : label}
-                {(Icon && label && hasTooltip) && <Tooltip label={label} />}
+                {(Icon && hasTooltip) && <Tooltip label={label} />}
             </button>
         </li>
     );
 }
-
-ButtonGroup.propTypes = {
-    selectedName: PropTypes.oneOf(['regular', 'wide', 'full', 'split', 'center', 'left', 'small', 'medium', 'large', 'grid', 'list', 'minimal', 'immersive']).isRequired,
-    hasTooltip: PropTypes.bool,
-    onClick: PropTypes.func.isRequired,
-    buttons: PropTypes.arrayOf(PropTypes.shape({
-        label: PropTypes.string,
-        name: PropTypes.string.isRequired,
-        Icon: PropTypes.elementType,
-        dataTestId: PropTypes.string,
-        ariaLabel: PropTypes.string
-    }))
-};

@@ -143,7 +143,7 @@ const PortalModal: React.FC = () => {
         }
         confirm({
           title: 'Error verifying support address',
-          prompt: prompt,
+          prompt,
           okLabel: 'Close',
           cancelLabel: '',
           onOk: (confirmModal) => confirmModal?.remove(),

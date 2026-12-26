@@ -5,10 +5,14 @@ export function removePortalLinkFromUrl() {
   const [path] = window.location.hash.substr(1).split('?');
   const portalLinkRegex = /^\/portal\/?(?:\/(\w+(?:\/\w+)*))?\/?$/;
   const giftRedemptionLinkRegex = /^\/portal\/gift\/redeem\/([^/?#]+)\/?$/;
+  const giftManageLinkRegex = /^\/portal\/gift\/manage\/([^/?#]+)\/([^/?#]+)\/?$/;
   const shareLinkRegex = /^\/share\/?$/;
   if (
     path &&
-    (portalLinkRegex.test(path) || giftRedemptionLinkRegex.test(path) || shareLinkRegex.test(path))
+    (portalLinkRegex.test(path) ||
+      giftRedemptionLinkRegex.test(path) ||
+      giftManageLinkRegex.test(path) ||
+      shareLinkRegex.test(path))
   ) {
     window.history.pushState('', document.title, window.location.pathname + window.location.search);
   }
@@ -308,16 +312,6 @@ export function hasMultipleProducts({ site }) {
 export function getRefDomain() {
   const referrerSource = window.location.hostname.replace(/^www\./, '');
   return referrerSource;
-}
-
-/**
- * Whether the site's Ghost has custom fields switched on, so Portal may ask it for them. They
- * are released, but Portal is served to older Ghost versions too, which report the flag off.
- * This goes in the same change that deletes the flag from Ghost: with the flag gone, it would
- * read off everywhere and hide every member's fields.
- */
-export function hasCustomFieldsEnabled({ site }) {
-  return !!site?.labs?.membersCustomFields;
 }
 
 export function hasCommentsEnabled({ site }) {
@@ -1012,7 +1006,7 @@ export const transformApiTiersData = ({ tiers }) => {
     const benefits = createBenefits({ tier });
     return {
       ...tier,
-      benefits: benefits,
+      benefits,
       monthly_price: monthlyPrice,
       yearly_price: yearlyPrice,
     };

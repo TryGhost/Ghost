@@ -11,12 +11,13 @@ import {mergeRegister} from '@lexical/utils';
 import {useKoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import type {CardWidth} from '@tryghost/kg-default-nodes';
+import type {SvgIcon} from '../types/SvgIcon';
 
 interface KoenigCardWrapperProps {
     nodeKey: string;
     width?: CardWidth;
     wrapperStyle?: string;
-    IndicatorIcon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+    IndicatorIcon?: SvgIcon;
     children?: React.ReactNode;
 }
 

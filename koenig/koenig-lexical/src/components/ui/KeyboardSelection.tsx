@@ -1,14 +1,17 @@
 import React from 'react';
 
+interface KeyboardSelectionProps<T> {
+    items: T[];
+    getItem: (item: T, selected: boolean) => React.ReactNode;
+    onSelect: (item: T) => void;
+    defaultSelected?: T;
+}
+
 /**
  * Renders a list of options, which are selectable by using the up and down arrow keys.
  * You pass in the template for each option via the getItem function, which is called for each option and also passes in whether the item is selected or not.
- *
- * @param {object} options
- * @param {T[]} [options.items]
- * @param {(T, selected) => import('react').ReactElement} [options.getItem]
  */
-export function KeyboardSelection({items, getItem, onSelect, defaultSelected}) {
+export function KeyboardSelection<T>({items, getItem, onSelect, defaultSelected}: KeyboardSelectionProps<T>) {
     const defaultIndex = Math.max(0, items.findIndex(item => item === defaultSelected));
     const [selectedIndex, setSelectedIndex] = React.useState(defaultIndex);
 
@@ -24,7 +27,7 @@ export function KeyboardSelection({items, getItem, onSelect, defaultSelected}) {
         setSelectedIndex(defaultIndex);
     }, [defaultIndex]);
 
-    const handleKeydown = React.useCallback((event) => {
+    const handleKeydown = React.useCallback((event: KeyboardEvent) => {
         if (event.key === 'ArrowDown') {
             // The stop propagation is required for Safari
             event.preventDefault();

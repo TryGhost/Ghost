@@ -1,3 +1,11 @@
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import {
+  AnalyticsDataList as DataList,
+  AnalyticsDataListBar as DataListBar,
+  AnalyticsDataListRow as DataListRow,
+  AnalyticsDataListItemContent as DataListItemContent,
+  AnalyticsDataListItemValue as DataListItemValue,
+} from '@/shared/analytics/compact-data-list';
 import React, { useMemo, useState } from 'react';
 import World from '@svg-maps/world';
 import countries from 'i18n-iso-countries';
@@ -8,16 +16,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  DataList,
-  DataListBar,
-  DataListBody,
   DataListHead,
   DataListHeader,
-  DataListItemContent,
-  DataListItemValue,
   DataListItemValueAbs,
   DataListItemValuePerc,
-  DataListRow,
   EmptyIndicator,
   Flag,
   Icon,
@@ -27,6 +29,7 @@ import {
   SimplePaginationPages,
   SimplePaginationPreviousButton,
   SkeletonTable,
+  DataListBody,
 } from '@tryghost/shade/components';
 import {
   LucideIcon,
@@ -99,6 +102,7 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
   range,
   onLocationClick,
 }) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   const [tooltipData, setTooltipData] = useState<TooltipData | null>(null);
   const ITEMS_PER_PAGE = 10;
 
@@ -241,15 +245,15 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
 
   return (
     <Card className="p-0">
-      <CardHeader className="border-b">
+      <CardHeader className={cn('border-b', mobile && 'max-sm:p-4')}>
         <CardTitle>Top Locations</CardTitle>
-        <CardDescription>
+        <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
           A geographic breakdown of your readers {getPeriodText(range)}
         </CardDescription>
       </CardHeader>
       <CardContent className="p-0">
         <div className="flex flex-col lg:grid lg:grid-cols-2 lg:items-stretch">
-          <div className="svg-map-container relative mx-auto w-full max-w-[740px] px-8 py-12 [&_.svg-map]:stroke-background">
+          <div className="svg-map-container relative mx-auto w-full max-w-[740px] px-8 py-12 analytics-phone:px-4 analytics-phone:py-6 [&_.svg-map]:stroke-background">
             <SVGMap
               locationClassName={getLocationClassName}
               map={worldMap}
@@ -282,11 +286,14 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
             )}
           </div>
           <div
-            className="group/datalist flex flex-col justify-between overflow-hidden px-6"
+            className={cn(
+              'group/datalist flex flex-col justify-between overflow-hidden px-6',
+              mobile && 'max-sm:px-4',
+            )}
             data-testid="visitors-card"
           >
-            <DataList className="mb-6 grow lg:ml-4">
-              <DataListHeader className="px-0 pt-8">
+            <DataList className={cn('mb-6 grow lg:ml-4', mobile && 'max-sm:mb-4')}>
+              <DataListHeader className={cn('px-0 pt-8', mobile && 'max-sm:pt-2')}>
                 <DataListHead>Country</DataListHead>
                 <DataListHead>Visitors</DataListHead>
               </DataListHeader>
@@ -341,12 +348,18 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
                     })}
                   </DataListBody>
                   {totalPages > 1 && (
-                    <SimplePagination className="mt-5">
+                    <SimplePagination className={cn('mt-5', mobile && 'max-sm:pb-0')}>
                       <SimplePaginationPages
                         currentPage={currentPage.toString()}
                         totalPages={totalPages.toString()}
                       />
-                      <SimplePaginationNavigation>
+                      <SimplePaginationNavigation
+                        className={
+                          mobile
+                            ? 'max-sm:[&_button]:justify-end max-sm:[&_button]:pr-0 max-sm:[&_button]:shadow-none! max-sm:[&_button]:hover:bg-transparent! max-sm:[&_button]:active:bg-transparent!'
+                            : undefined
+                        }
+                      >
                         <SimplePaginationPreviousButton
                           disabled={!hasPreviousPage}
                           onClick={previousPage}

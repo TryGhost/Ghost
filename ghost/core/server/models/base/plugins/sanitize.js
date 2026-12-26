@@ -46,9 +46,9 @@ module.exports = function (Bookshelf) {
           case 'edit':
             return [...baseOptions, ...extraOptions, 'id', 'require', 'autoRefresh'];
           case 'findOne':
-            return [...baseOptions, ...extraOptions, 'columns', 'require', 'mongoTransformer'];
+            return [...baseOptions, ...extraOptions, 'columns', 'require'];
           case 'findAll':
-            return [...baseOptions, ...extraOptions, 'filter', 'columns', 'mongoTransformer'];
+            return [...baseOptions, ...extraOptions, 'filter', 'columns'];
           case 'findPage':
             return [
               ...baseOptions,
@@ -59,7 +59,6 @@ module.exports = function (Bookshelf) {
               'page',
               'limit',
               'columns',
-              'mongoTransformer',
               'skipPagination',
             ];
           default:
@@ -75,7 +74,10 @@ module.exports = function (Bookshelf) {
        * @return {Object} The filtered results of the passed in data, containing only what's allowed in the schema.
        */
       filterData: function filterData(data) {
-        const permittedAttributes = this.prototype.permittedAttributes();
+        // Only the object's own keys are taken, never inherited ones
+        const permittedAttributes = this.prototype
+          .permittedAttributes()
+          .filter((key) => Object.hasOwn(data ?? {}, key));
         const filteredData = _.pick(data, permittedAttributes);
         const sanitizedData = this.sanitizeData(filteredData);
 

@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
+import * as errors from '@tryghost/errors';
 import type { GhostLogger } from '@tryghost/logging';
 import ghostVersion from '@tryghost/version';
+import { sign } from 'jsonwebtoken';
+import type { SigningKeyProvider } from '../signing-keys/signing-key-service';
 
 type SettingsCache = {
   get(key: string): unknown;
@@ -63,6 +67,8 @@ export type ExplorePingServiceDeps = {
   posts: PostsService;
   members: MembersService;
   statsService: StatsService;
+  /** The explore purpose's keys, which sign each ping. */
+  signingKeys: Pick<SigningKeyProvider, 'getSigningKey'>;
 };
 
 export class ExplorePingService {
@@ -73,6 +79,7 @@ export class ExplorePingService {
   posts: PostsService;
   members: MembersService;
   statsService: StatsService;
+  signingKeys: Pick<SigningKeyProvider, 'getSigningKey'>;
 
   constructor({
     settingsCache,
@@ -82,6 +89,7 @@ export class ExplorePingService {
     posts,
     members,
     statsService,
+    signingKeys,
   }: ExplorePingServiceDeps) {
     this.settingsCache = settingsCache;
     this.config = config;
@@ -90,6 +98,7 @@ export class ExplorePingService {
     this.posts = posts;
     this.members = members;
     this.statsService = statsService;
+    this.signingKeys = signingKeys;
   }
 
   async constructPayload(): Promise<ExplorePayload> {
@@ -156,6 +165,7 @@ export class ExplorePingService {
   ): Promise<{ statusCode: number; statusMessage?: string } | undefined> {
     const json = JSON.stringify(payload);
     this.logging.info('Pinging Explore with Payload', exploreUrl, json);
+    const token = await this.signPing(exploreUrl, payload, json);
 
     try {
       const response = await this.request(exploreUrl, {
@@ -163,6 +173,7 @@ export class ExplorePingService {
         body: json,
         headers: {
           'Content-Type': 'application/json',
+          ...(token === null ? {} : { 'X-Ghost-Explore-Token': token }),
         },
       });
 
@@ -171,6 +182,48 @@ export class ExplorePingService {
       return response;
     } catch (err) {
       this.logging.warn('Explore Error', (err as Error).message);
+    }
+  }
+
+  /**
+   * A short-lived JWT that lets Explore check the ping came from the site it names and that
+   * `body` is the body it signed; null when signing fails, so the ping goes out unsigned.
+   */
+  private async signPing(
+    exploreUrl: string,
+    payload: ExplorePayload | Record<string, unknown>,
+    body: string,
+  ): Promise<string | null> {
+    try {
+      const { url, site_uuid: siteUuid } = payload;
+      if (typeof url !== 'string' || typeof siteUuid !== 'string') {
+        throw new errors.IncorrectUsageError({
+          message: 'An Explore ping needs a site URL and UUID to sign',
+        });
+      }
+
+      // Explore keys were always 2048-bit, so jsonwebtoken's default refusal of
+      // smaller keys applies; a smaller key fails here and the ping goes unsigned
+      const { privateKey, kid } = await this.signingKeys.getSigningKey();
+      return sign(
+        { body_sha256: createHash('sha256').update(body, 'utf8').digest('base64url') },
+        privateKey,
+        {
+          algorithm: 'RS256',
+          keyid: kid,
+          issuer: url,
+          subject: siteUuid,
+          audience: exploreUrl,
+          expiresIn: '5m',
+        },
+      );
+    } catch (err) {
+      this.logging.warn('Failed to sign Explore ping, sending it unsigned', {
+        // Whatever was thrown, this must not throw, or the ping wouldn't go out
+        error: err instanceof Error ? err.message : String(err),
+        context: 'explore-ping-service',
+      });
+      return null;
     }
   }
 

@@ -154,8 +154,8 @@ export async function setupUser<UserData extends UpdateSetupUserData>(
   };
 
   return {
-    user: user,
-    userData: userData,
+    user,
+    userData,
     principal,
   };
 }
@@ -291,7 +291,7 @@ export function sendWelcomeEmail(email: string, mailAPI: MailAPI): Promise<void>
     };
 
     return mail.utils
-      .generateContent({ data: data, template: 'welcome' })
+      .generateContent({ data, template: 'welcome' })
       .then(async (content: { html: string; text: string }) => {
         const message = {
           to: email,
@@ -303,7 +303,7 @@ export function sendWelcomeEmail(email: string, mailAPI: MailAPI): Promise<void>
         const payload = {
           mail: [
             {
-              message: message,
+              message,
               options: {},
             },
           ],

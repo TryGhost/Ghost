@@ -14,11 +14,28 @@ declare module '@tryghost/mongo-utils' {
     expansion?: Readonly<Query>;
   }
 
+  interface KeyValueMapping {
+    key: { from: string; to: string };
+    values: readonly { from: unknown; to: unknown }[];
+  }
+
+  export function mapKeyValues(
+    mapping: Readonly<KeyValueMapping>,
+  ): (filter: Readonly<Query>) => Query;
+
+  export function splitFilter(
+    filter: Readonly<Query>,
+    keys: readonly string[],
+  ): [Query | undefined, Query | undefined];
+
   /** A transformer that applies each of `transformers` in turn. */
-  export function chainTransformers(...transformers: Transformer[]): Transformer;
+  export function chainTransformers(
+    ...transformers: ((filter: Query) => Query)[]
+  ): (filter: Query) => Query;
+  export function chainTransformers(...transformers: ((filter: never) => unknown)[]): Transformer;
 
   /** One transformer for each key in `keys`, each renaming that key to the key it maps to. */
-  export function mapKeys(keys: Readonly<Record<string, string>>): Transformer[];
+  export function mapKeys(keys: Readonly<Record<string, string>>): ((filter: Query) => Query)[];
 
   /** `statements` with each statement on a key of `replacements` replaced by that key's filter. */
   export function replaceFilters(

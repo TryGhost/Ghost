@@ -3,6 +3,9 @@ import {
   PAID_SEGMENT,
   buildRecipientFilter,
   parseRecipientFilter,
+  readSavedSegment,
+  readSlugSegment,
+  slugSegment,
 } from '@tryghost/admin-x-framework/utils/recipient-filter';
 import { Checkbox, Label } from '@tryghost/shade/components';
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
@@ -21,12 +24,10 @@ import {
 } from '@tryghost/test-data/selectors/editor';
 import { parseRecipientLabelOptions } from './email-recipients-boundary';
 
-const LABEL_SEGMENT_PREFIX = 'label:';
-const TIER_SEGMENT_PREFIX = 'tier:';
 const LABELS_GROUP = 'Labels';
 
 export interface SegmentOption {
-  /** The NQL segment, e.g. `tier:gold` or `label:vip`. */
+  /** The NQL segment, e.g. `tier:'gold'` or `label:'vip'`. */
   segment: string;
   /** Other spellings of the same audience, shown and toggled as this option. */
   aliases?: string[];
@@ -42,6 +43,8 @@ export interface RecipientSelectProps {
   tierOptions: SegmentOption[];
   /** "Specific people" waits for the tiers, so a saved tier is never shown by its raw id. */
   tiersLoading: boolean;
+  savedSegmentOptions: SegmentOption[];
+  savedSegmentsLoading: boolean;
   labelSource: HybridValueSource<string>;
   onChange: (filter: string | null) => void;
 }
@@ -61,19 +64,12 @@ function SegmentCount({ filter }: { filter: string | null }) {
 }
 
 function labelSlug(segment: string): string | null {
-  return segment.startsWith(LABEL_SEGMENT_PREFIX)
-    ? segment.slice(LABEL_SEGMENT_PREFIX.length)
-    : null;
+  const named = readSlugSegment(segment);
+  return named?.key === 'label' ? named.slug : null;
 }
 
 function segmentSlug(segment: string): string {
-  for (const prefix of [LABEL_SEGMENT_PREFIX, TIER_SEGMENT_PREFIX]) {
-    if (segment.startsWith(prefix)) {
-      return segment.slice(prefix.length);
-    }
-  }
-
-  return segment;
+  return readSlugSegment(segment)?.slug ?? readSavedSegment(segment) ?? segment;
 }
 
 interface SegmentRow {
@@ -88,8 +84,9 @@ function toRow(segment: string, name: string, group?: string): SegmentRow {
 }
 
 interface SegmentPickerProps {
-  tierOptions: SegmentOption[];
-  tiersLoading: boolean;
+  options: SegmentOption[];
+  optionsLoading: boolean;
+  placeholder: string;
   labelSource: HybridValueSource<string>;
   selected: string[];
   onToggle: (segment: string) => void;
@@ -97,8 +94,9 @@ interface SegmentPickerProps {
 
 /** Mounted only while "Specific people" is checked, so the search resets with it. */
 function SegmentPicker({
-  tierOptions,
-  tiersLoading,
+  options,
+  optionsLoading,
+  placeholder,
   labelSource,
   selected,
   onToggle,
@@ -116,25 +114,25 @@ function SegmentPicker({
   );
   const labelState = labelSource.useOptions({ query: search, selectedValues: selectedLabelSlugs });
 
-  const tierRows = tierOptions.map((option) => toRow(option.segment, option.name, option.group));
-  // The source searches labels itself, so only the tiers need narrowing here.
-  const visibleTierRows = filterOptionsByQuery(
-    tierRows.map((row) => ({ value: row, label: row.name })),
+  const optionRows = options.map((option) => toRow(option.segment, option.name, option.group));
+  // The source searches labels itself, so only the other options need narrowing here.
+  const visibleOptionRows = filterOptionsByQuery(
+    optionRows.map((row) => ({ value: row, label: row.name })),
     search,
   ).map((option) => option.value);
   const labelRows = parseRecipientLabelOptions(labelState.options).map((option) =>
-    toRow(`${LABEL_SEGMENT_PREFIX}${option.value}`, option.label, LABELS_GROUP),
+    toRow(slugSegment('label', option.value), option.label, LABELS_GROUP),
   );
 
   // Pills are named from every known row, not only those matching the search.
-  // A tier segment waits for the tiers rather than showing its raw id first.
-  const knownRows = [...tierRows, ...labelRows];
+  // A tier or segment waits for the options rather than showing its raw filter first.
+  const knownRows = [...optionRows, ...labelRows];
   const selectedRows = selected.flatMap((segment) => {
     const row = knownRows.find((known) => known.slug === segment);
     if (row) {
       return [row];
     }
-    if (tiersLoading && labelSlug(segment) === null) {
+    if (optionsLoading && labelSlug(segment) === null) {
       return [];
     }
     return [toRow(segment, segmentSlug(segment))];
@@ -142,16 +140,16 @@ function SegmentPicker({
 
   const optionSource: ComboboxOptionSource<string> = {
     ...labelState,
-    isInitialLoad: tiersLoading || labelState.isInitialLoad,
+    isInitialLoad: optionsLoading || labelState.isInitialLoad,
     shouldClientFilter: false,
     onSearchChange: setSearch,
   };
 
   return (
     <LabelPicker
-      labels={[...visibleTierRows, ...labelRows]}
+      labels={[...visibleOptionRows, ...labelRows]}
       optionSource={optionSource}
-      placeholder="Search labels and tiers..."
+      placeholder={placeholder}
       resolvedSelectedLabels={selectedRows}
       selectedSlugs={selected}
       onToggle={onToggle}
@@ -169,27 +167,34 @@ export function RecipientSelect({
   paidAvailable,
   tierOptions,
   tiersLoading,
+  savedSegmentOptions,
+  savedSegmentsLoading,
   labelSource,
   onChange,
 }: RecipientSelectProps) {
   const id = useId();
+  const options = useMemo(
+    () => [...tierOptions, ...savedSegmentOptions],
+    [tierOptions, savedSegmentOptions],
+  );
+  const optionsLoading = tiersLoading || savedSegmentsLoading;
   const segments = useMemo(() => {
     const parsed = parseRecipientFilter(filter);
     const canonicalSegment = (segment: string) =>
-      tierOptions.find((option) => option.aliases?.includes(segment))?.segment ?? segment;
+      options.find((option) => option.aliases?.includes(segment))?.segment ?? segment;
 
     return {
       ...parsed,
       specific: [...new Set(parsed.specific.map(canonicalSegment))],
     };
-  }, [filter, tierOptions]);
+  }, [filter, options]);
   // Remembers a selection across an off/on toggle, and keeps the picker open
   // when "Specific people" is checked with nothing selected yet.
   const [forceSpecific, setForceSpecific] = useState(false);
   const [previousSpecific, setPreviousSpecific] = useState<string[] | null>(null);
 
   const hasLabels = (labelSource.probe.total ?? 0) > 0;
-  const hasSpecificOptions = !tiersLoading && (tierOptions.length > 0 || hasLabels);
+  const hasSpecificOptions = !optionsLoading && (options.length > 0 || hasLabels);
 
   const specificChecked = forceSpecific || segments.specific.length > 0;
 
@@ -280,7 +285,12 @@ export function RecipientSelect({
               id={`${id}-specific`}
               onCheckedChange={toggleSpecific}
             />
-            <Label htmlFor={`${id}-specific`}>Specific people</Label>
+            <Label htmlFor={`${id}-specific`}>
+              Specific people{' '}
+              {segments.specific.length > 0 ? (
+                <SegmentCount filter={scopedFilter(`(${segments.specific.join(',')})`)} />
+              ) : null}
+            </Label>
           </Inline>
         ) : null}
       </Stack>
@@ -292,9 +302,14 @@ export function RecipientSelect({
           </Text>
           <SegmentPicker
             labelSource={labelSource}
+            options={options}
+            optionsLoading={optionsLoading}
+            placeholder={
+              savedSegmentOptions.length > 0
+                ? 'Search tiers, segments and labels...'
+                : 'Search labels and tiers...'
+            }
             selected={segments.specific}
-            tierOptions={tierOptions}
-            tiersLoading={tiersLoading}
             onToggle={toggleSegment}
           />
         </Stack>

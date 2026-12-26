@@ -1,4 +1,5 @@
 import type { ManifestChange } from '@tryghost/app-contracts';
+import { appPageUrl, isScopeChange } from '@tryghost/app-contracts';
 import { compareManifests } from '@tryghost/app-contracts/manifest';
 import type { AddedRow } from './app-installations-repository';
 import type { Installation } from './codec';
@@ -7,11 +8,14 @@ import type { LoadedManifest } from './load-manifest';
 type Approved = Pick<Installation, 'manifest'>;
 
 /**
- * Lists what differs between the approved manifest and a loaded one. The preview shows
- * this list and decisions are made from it, so a review always matches what happens.
+ * Lists what differs between the approved manifest and a loaded or pending one. The preview
+ * shows this list and decisions are made from it, so a review always matches what happens.
  */
-export function changesFrom(approved: Approved, loaded: LoadedManifest): ManifestChange[] {
-  return compareManifests(approved.manifest, loaded.manifest).changes;
+export function changesFrom(
+  approved: Approved,
+  reviewed: Pick<LoadedManifest, 'manifest'>,
+): ManifestChange[] {
+  return compareManifests(approved.manifest, reviewed.manifest).changes;
 }
 
 /** What an install grants: every scope it declares, as added. */
@@ -145,4 +149,22 @@ export function recheckWrite(manifests: Manifests): ManifestWrite {
         row: { loaded, source: 'update', requiresApproval: true, changes: decision.changes },
       };
   }
+}
+
+/**
+ * Whether approving `next` ends the installation's open app sessions. They end unless the
+ * installation stays active at the same manifest URL and page with the same scopes, so a silent
+ * change that leaves the scopes alone leaves them running, while lifting a suspension, a move or
+ * a change of scopes restarts them.
+ */
+export function endsSessions(
+  current: Pick<Installation, 'status' | 'manifest_url' | 'manifest'>,
+  next: Pick<LoadedManifest, 'manifestUrl' | 'manifest'>,
+): boolean {
+  return (
+    current.status !== 'active' ||
+    current.manifest_url !== next.manifestUrl ||
+    appPageUrl(current.manifest) !== appPageUrl(next.manifest) ||
+    changesFrom(current, next).some(isScopeChange)
+  );
 }

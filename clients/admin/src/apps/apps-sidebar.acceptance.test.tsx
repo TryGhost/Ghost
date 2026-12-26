@@ -12,9 +12,9 @@ import {
 import { PINS_FULL_HINT } from './lib/pins';
 import { appsScreen } from './apps.screen';
 import {
-  MANIFEST_URL,
   fakeAppPage,
   fakeInstallations,
+  fakeSessionStart,
   installation,
   labs,
   manifest,
@@ -116,14 +116,62 @@ describe('Apps in the sidebar', () => {
     await expect.element(appsScreen.sidebarApps()).not.toBeInTheDocument();
   });
 
-  it('groups the sidebar under eyebrows, without Apps until something is installed', async () => {
+  it('groups the sidebar under eyebrows, with Browse under Apps until something is installed', async () => {
     fakeTags([]);
     fakeInstallations();
     await renderAdminApp('/tags', { labs });
 
     await expect.element(appsScreen.eyebrow('Content')).toBeVisible();
     await expect.element(appsScreen.eyebrow('Audience')).toBeVisible();
-    await expect.element(appsScreen.sidebarApps()).not.toBeInTheDocument();
+    await expect.element(appsScreen.sidebarApps()).toBeVisible();
+    await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
+    expect(listedApps()).toEqual([]);
+
+    await appsScreen.sidebarBrowse().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+  });
+
+  it('marks Browse as the current page while it’s open', async () => {
+    fakeInstallations();
+    await renderAdminApp('/apps/browse', { labs });
+
+    await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarLink()).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks Apps as the current page on Browse once an app is installed', async () => {
+    fakeInstallations([app(1)]);
+    await renderAdminApp('/apps/browse', { labs });
+
+    await expect.element(appsScreen.sidebarLink()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+  });
+
+  it('drops Browse from the sidebar once an app is installed', async () => {
+    fakeTags([]);
+    fakeInstallations([app(1)]);
+    await renderAdminApp('/tags', { labs });
+
+    await expect.poll(listedApps).toEqual(['App 1']);
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+  });
+
+  it('brings Browse back once the last app is uninstalled', async () => {
+    const installations = fakeInstallations([app(1)]);
+    fakeAdminEndpoint('DELETE', '/apps/installations/installation-1/', () => {
+      installations.set([]);
+      return new Response(null, { status: 204 });
+    });
+    await renderAdminApp('/apps', { labs });
+    await expect.poll(listedApps).toEqual(['App 1']);
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+
+    await appsScreen.rowActions('App 1').click();
+    await appsScreen.menuItem('Uninstall').click();
+    await appsScreen.uninstallButton().click();
+
+    await expect.poll(listedApps).toEqual([]);
+    await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
   });
 
   it('pins the first three apps installed, and lists every app on the Apps page', async () => {
@@ -151,6 +199,43 @@ describe('Apps in the sidebar', () => {
     await expect.poll(currentRoute).toBe('/apps/installation-1');
     await expect.element(appsScreen.frame()).toBeVisible();
     await expect.element(appsScreen.sidebarApp('Podcast')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('leaves the app that was opened alone when an approval for the one before is refused late', async () => {
+    const suspended = installation({ status: 'suspended', revision: 1 });
+    fakeInstallations([suspended, app(2)]);
+    await fakeAppPage(suspended);
+    const otherSessions = fakeSessionStart('installation-2', app(2));
+    let refuse!: () => void;
+    const refusal = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    let refused = false;
+    const approveApi = fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', async () => {
+      await refusal;
+      refused = true;
+      return new Response(
+        JSON.stringify({ errors: [{ message: 'Changed.', code: 'APP_INSTALLATION_CHANGED' }] }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    await renderAdminApp(
+      '/apps/installation-1',
+      withPins({ pinned: ['installation-1', 'installation-2'], unpinned: [] }),
+    );
+
+    await appsScreen.approveChangesButton().click();
+    await expect.poll(() => approveApi.requests.length).toBe(1);
+    window.location.hash = '#/apps/installation-2';
+    await expect.element(appsScreen.frame()).toBeVisible();
+    refuse();
+    await expect.poll(() => refused).toBe(true);
+    // Nothing shows that a refusal was ignored, so give the page that asked time to act on it.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
+
+    expect(otherSessions.requests).toHaveLength(1);
   });
 
   it('lists an open app that isn’t pinned while it’s open', async () => {
@@ -300,13 +385,13 @@ describe('Apps in the sidebar', () => {
     await appsScreen.sidebarLink().hover();
     await expect.poll(() => getComputedStyle(pin.element().parentElement!).opacity).toBe('0');
     await pin.hover();
-    await expect.element(page.getByRole('tooltip')).toHaveTextContent('Only 3 apps fit');
+    await expect.element(page.getByRole('tooltip')).toMatchTextContent('Only 3 apps fit');
     // Playwright won't click a disabled control unless forced
     await pin.click({ force: true });
     await expect.poll(listedApps).toEqual(['App 1', 'App 2', 'App 3', 'App 4']);
   });
 
-  it('marks a suspended app, which opens the review of its changes', async () => {
+  it('marks a suspended app, which opens its page like any other', async () => {
     fakeTags([]);
     fakeInstallations([installation({ status: 'suspended' })]);
     await renderAdminApp('/tags', withPins());
@@ -314,7 +399,7 @@ describe('Apps in the sidebar', () => {
     await expect.element(appsScreen.sidebarNeedsApproval()).toBeVisible();
     await expect
       .element(appsScreen.sidebarApp('Podcast Needs approval'))
-      .toHaveAttribute('href', `#/apps/install?manifest=${encodeURIComponent(MANIFEST_URL)}`);
+      .toHaveAttribute('href', '#/apps/installation-1');
   });
 
   it('drops an app from the sidebar once it’s uninstalled', async () => {

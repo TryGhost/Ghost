@@ -29,7 +29,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -81,7 +81,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -133,7 +133,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -149,7 +149,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -163,7 +163,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;

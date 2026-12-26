@@ -568,9 +568,9 @@ describe('MentionSendingService', function () {
 
       const service = new MentionSendingService({ externalRequest, logging });
       await service.send({
-        source: source,
-        target: target,
-        endpoint: endpoint,
+        source,
+        target,
+        endpoint,
       });
       assert(scope.isDone());
     });
@@ -589,9 +589,9 @@ describe('MentionSendingService', function () {
 
       const service = new MentionSendingService({ externalRequest, logging });
       await service.send({
-        source: source,
-        target: target,
-        endpoint: endpoint,
+        source,
+        target,
+        endpoint,
       });
       assert(scope.isDone());
     });

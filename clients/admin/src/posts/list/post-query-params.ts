@@ -11,6 +11,8 @@
  *   never loaded. Its exact output matters.
  */
 
+import { escapeNqlString } from '@tryghost/nql-string';
+
 export type PostStatus = 'draft' | 'scheduled' | 'published' | 'sent';
 
 /** The three queries the list is assembled from, in render order. */
@@ -103,6 +105,17 @@ function toFilterString(clauses: Array<[string, string | null | undefined]>): st
 }
 
 /**
+ * A tag's or author's slug as a filter value: quoted text, since a slug such
+ * as `2024` reads as a number without quotes. Space around the slug, which the
+ * filter ignored when it wasn't quoted, is left out, and a blank slug stays
+ * blank.
+ */
+function slugValue(slug: string | null | undefined): string | null {
+  const trimmed = slug?.trim();
+  return trimmed ? escapeNqlString(trimmed) : null;
+}
+
+/**
  * Clause order is fixed (tag, visibility, status, featured, authors) so the
  * same params always build the same filter.
  */
@@ -112,11 +125,11 @@ function filterClauses(
   { ownAuthorSlug }: PostFilterContext,
 ): Array<[string, string | null | undefined]> {
   return [
-    ['tag', params.tag],
+    ['tag', slugValue(params.tag)],
     ['visibility', params.visibility],
     ['status', statusClause(statuses)],
     ['featured', getFeaturedValue(params)],
-    ['authors', ownAuthorSlug || params.author],
+    ['authors', slugValue(ownAuthorSlug || params.author)],
   ];
 }
 

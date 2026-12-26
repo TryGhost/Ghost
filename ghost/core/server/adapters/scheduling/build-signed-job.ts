@@ -1,4 +1,5 @@
 import type { SchedulerJob } from '@tryghost/adapter-base-scheduling';
+import errors from '@tryghost/errors';
 import type { InternalApiKey } from '../../services/internal-keys';
 import urlUtils from '../../../shared/url-utils';
 import { getSignedAdminToken } from './utils';
@@ -25,8 +26,17 @@ export function buildSignedJob({
   extra,
   getIdempotencyKey,
 }: BuildSignedJobOptions): SchedulerJob {
+  // Finite times can still fall outside the Date range.
+  const publishedAt = new Date(time);
+  if (Number.isNaN(publishedAt.valueOf())) {
+    throw new errors.IncorrectUsageError({
+      message: `Cannot build a scheduler job without a valid time (got ${time})`,
+      context: path.join('/'),
+    });
+  }
+
   const signedAdminToken = getSignedAdminToken({
-    publishedAt: new Date(time).toISOString(),
+    publishedAt: publishedAt.toISOString(),
     apiUrl,
     key,
   });

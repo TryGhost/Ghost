@@ -84,13 +84,11 @@ function assertCorrectNodeEnv() {
 function setEnvironmentVariables() {
   process.env.NODE_ENV ||= 'development';
   process.env.automations__fakeWaitHoursMultiplier = '1';
-  process.env.GHOST_BENCHMARK_AUTOMATIONS_DRAIN = '1';
 }
 
 // Ghost config reads environment during module loading. Keep these imports after setup.
 async function loadRuntime() {
-  // @ts-expect-error Ghost boot has no TypeScript declarations.
-  const { default: boot } = await import('../../ghost/core/boot.js');
+  const { boot } = await import('../../ghost/bootstrap/index.ts');
   await boot({ backend: false, frontend: false, server: false });
 
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
@@ -102,21 +100,22 @@ async function loadRuntime() {
     await import('../../ghost/core/server/services/automations/automations-api-2.ts');
   const { createDatabaseAutomationsRepository2 } =
     await import('../../ghost/core/server/services/automations/database-automations-repository-2.ts');
-  const { toDatabaseDate } = await import('../../ghost/core/server/lib/db-types/date.ts');
+  const { toDatabaseDate } = await import('../../framework/support/src/database/date.ts');
   const require = createRequire(import.meta.url);
   const welcomeEmailsModule = require('../../ghost/core/server/services/member-welcome-emails') as {
     default?: { service: Parameters<typeof poll>[0]['memberWelcomeEmailService'] };
     service: Parameters<typeof poll>[0]['memberWelcomeEmailService'];
   };
   const welcomeEmails = welcomeEmailsModule.default ?? welcomeEmailsModule;
+  const automationsApi2 = createAutomationsApi2({
+    domainEvents: { dispatch: () => {} },
+    fakeWaitHoursMultiplier: 1,
+    labs: { isSet: () => true },
+    repository: createDatabaseAutomationsRepository2({ knex }),
+  });
   const automationsApi: Parameters<typeof poll>[0]['automationsApi'] = {
-    ...createDatabaseAutomationsRepository({ knex, fakeWaitHoursMultiplier: 1 }),
-    recordEmailSent: createAutomationsApi2({
-      domainEvents: { dispatch: () => {} },
-      fakeWaitHoursMultiplier: 1,
-      labs: { isSet: () => true },
-      repository: createDatabaseAutomationsRepository2({ knex }),
-    }).recordEmailSent,
+    ...createDatabaseAutomationsRepository({ knex }),
+    ...automationsApi2,
   };
 
   return { knex, poll, toDatabaseDate, welcomeEmails, automationsApi };
@@ -307,6 +306,7 @@ async function drainQueue(
       enqueueAnotherPollAt: (date) => {
         if (!nextPoll.at || date < nextPoll.at) nextPoll.at = date;
       },
+      isEmailVerificationRequired: async () => false,
     });
     if (await assertRunsHealthy(knex, automationId, expectedStepCount)) break;
     const delay = Math.max(0, Math.min(1000, (nextPoll.at?.getTime() ?? Date.now()) - Date.now()));

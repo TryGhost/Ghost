@@ -18,6 +18,55 @@ export interface DatabaseConfig {
   [key: string]: unknown;
 }
 
+/** A `uri` query option, parsed like mysql2 does: JSON where possible, otherwise the string. */
+function uriOption(uri: URL | null, key: string): unknown {
+  const value = uri?.searchParams.get(key);
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * mysql2 3.26 refuses caching_sha2_password full auth over plain TCP unless
+ * `allowPublicKeyRetrieval` is set. Default it on when the connection has no
+ * TLS or pinned key and the option isn't set anywhere.
+ *
+ * @TODO: Ghost 7.0 - drop or revisit this fallback, so plaintext MySQL sites
+ * opt in themselves. Breaking for sites without TLS or a pinned key.
+ */
+function applyPublicKeyRetrievalDefault(connection: Record<string, unknown>): void {
+  const uri =
+    typeof connection.uri === 'string' && URL.canParse(connection.uri)
+      ? new URL(connection.uri)
+      : null;
+  const uriSetsRetrieval = Boolean(uri?.searchParams.has('allowPublicKeyRetrieval'));
+
+  if (Object.hasOwn(connection, 'allowPublicKeyRetrieval')) {
+    // mysql2 lets a `uri` value override a falsy top-level one, so keep only the top-level one
+    if (uri && uriSetsRetrieval) {
+      uri.searchParams.delete('allowPublicKeyRetrieval');
+      connection.uri = uri.toString();
+    }
+    return;
+  }
+
+  const hasTls = [
+    connection.ssl,
+    connection.serverPublicKey,
+    uriOption(uri, 'ssl'),
+    uriOption(uri, 'serverPublicKey'),
+  ].some(Boolean);
+
+  if (!hasTls && !uriSetsRetrieval) {
+    connection.allowPublicKeyRetrieval = true;
+  }
+}
+
 // @TODO:
 // - if you require this file before config file was loaded,
 // - then this file is cached and you have no chance to connect to the db anymore
@@ -87,6 +136,8 @@ export function configure(dbConfig: DatabaseConfig): Knex.Config {
     connection.timezone = 'Z';
     connection.charset = 'utf8mb4';
     connection.decimalNumbers = true;
+
+    applyPublicKeyRetrievalDefault(connection);
 
     if (process.env.REQUIRE_INFILE_STREAM) {
       if (process.env.NODE_ENV === 'development' || process.env.ALLOW_INFILE_STREAM) {

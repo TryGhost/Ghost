@@ -2,6 +2,9 @@
 
 ## Usage
 
+Boot initialises the root, and callers use `service`. Link tracking turns redirect rows into
+link redirects through the service's `fromModel()`.
+
 ## Develop
 
 This is a monorepo package.

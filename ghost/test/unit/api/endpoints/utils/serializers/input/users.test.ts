@@ -41,6 +41,39 @@ describe('Unit: endpoints/utils/serializers/input/users', function () {
     });
   });
 
+  describe('edit', function () {
+    it('drops password and last_seen from the body', function () {
+      const frame: Record<string, any> = {
+        data: { users: [{ name: 'Joe', password: 'Sl1m3rson99!', last_seen: null }] },
+        options: { id: 'user-id' },
+      };
+
+      serializers.input.users.edit({}, frame);
+
+      assert.deepEqual(frame.data.users[0], { name: 'Joe' });
+    });
+
+    it('keeps a __proto__ key in the body as a plain own property', function () {
+      // JSON.parse creates `__proto__` as an own data property, as the
+      // request body parser does
+      const frame: Record<string, any> = {
+        data: JSON.parse(
+          '{"users":[{"name":"Joe","__proto__":{"id":"other-id","password":"Sl1m3rson99!","last_seen":null}}]}',
+        ),
+        options: { id: 'user-id' },
+      };
+
+      serializers.input.users.edit({}, frame);
+
+      const user = frame.data.users[0];
+      assert.equal(Object.getPrototypeOf(user), Object.prototype);
+      assert.equal('id' in user, false);
+      assert.equal('password' in user, false);
+      assert.equal('last_seen' in user, false);
+      assert.equal(user.name, 'Joe');
+    });
+  });
+
   describe('permission includes', function () {
     for (const method of ['browse', 'read', 'edit'] as const) {
       it(`${method} takes permissions and roles.permissions off withRelated`, function () {

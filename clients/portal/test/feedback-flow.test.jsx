@@ -11,6 +11,7 @@ const postId = posts[0].id;
 
 const setup = async (site = siteData, member = memberData, loggedOut = false, api = {}) => {
   const ghostApi = setupGhostApi({ siteUrl: site.url });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init =
     api?.init ||
     vi.fn(() => {

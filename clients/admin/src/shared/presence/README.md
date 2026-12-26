@@ -10,7 +10,8 @@ ids and a server timestamp; names and avatars come from the staff users list.
 - Polls only while the tab is visible, unless the editor asks for the lease
   below: every 10 seconds after input, every 30
   seconds without, and stops after 30 minutes without input until the next
-  input. One request is in flight at a time.
+  input. A poll that falls due after a sleep longer than that stops it the
+  same way. One request is in flight at a time.
 - The editor sends `editing` with every poll; lists send up to 50 visible
   `resources` and never `editing`. Hiding the tab, leaving the route, going
   idle, or closing or reloading the page sends `/presence/leave/` for the
@@ -26,6 +27,14 @@ ids and a server timestamp; names and avatars come from the staff users list.
   again every five minutes while the tab is in use. An older backend therefore
   costs one request per mount and one per five minutes, and a flag that reaches
   a server process late is picked up without a reload.
+- A 429 means the user's tabs together asked too often. The tab sends no poll
+  until the `Retry-After` wait has passed, capped at a minute, or ten seconds
+  when the header cannot be read, then polls at once; further refusals in a
+  row back off as failures do. A wait over a minute can only come from a clock
+  set back, and is dropped. Returning to the tab, input, `pollNow` and
+  the poller of a screen opened meanwhile all wait. What the last answer showed
+  stays until it expires, and a lease answer is kept or dropped as for any
+  other failure.
 - Other failures, an expired session included, back off exponentially up to 60
   seconds and clear what is shown. Polling resumes by itself once the editor's
   re-authentication dialog succeeds.
@@ -60,7 +69,14 @@ when there is no lease to obey.
   poll asks to hold. The first of those is sent at once, not with the poll
   that was due. A tab that neither holds the lease nor wants it goes back to
   watching, which gives up the lease if it had it.
-- `takeOver()` makes the next poll, sent at once, ask to take the lease.
+- With `releaseLease` the tab watches even while it holds the lease, and the
+  next poll, sent at once, gives it up. `takeOver()` still asks to take it.
+  The editor does this while its unsaved work is outdated, so nobody else is
+  kept waiting on it.
+- `takeOver()` makes the next poll, sent at once, ask to take the lease. The
+  answer carries the server time of the takeover as `takenAt` while the tab
+  holds the lease. A lease the tab holds again after failing open, or after
+  polling stopped for idleness, carries none: it was held, not taken over.
 - The tab keeps polling at the 30-second cadence while it is hidden and does
   not send a leave, so switching tabs does not give the document away. The
   30-minute idle stop still applies and still sends the leave, and so does
@@ -77,6 +93,15 @@ when there is no lease to obey.
   again, through idleness too.
 - When polling stops for idleness the lease has been given up, so the lease
   reads `pending` until the next answer.
+- A tab whose polls stopped for longer than the lease window, 150 seconds,
+  may have lost the lease meanwhile without being told: a laptop asleep, or a
+  tab the browser froze in the background. When the next answer still says it
+  holds the lease, the server has given it back, and the lease carries a
+  `regained` count that rises each time. The gap runs from when the last
+  answered poll was sent to when this answer arrives, by the wall clock, which
+  goes on through sleep. An answer that itself took longer than the window, a
+  poll sent just before the sleep, is not counted either way. The lease is
+  then held, not taken over: any takeover wait is dropped with it.
 - The server tells a tab it lost the lease only at that tab's next poll. Tabs
   of one browser on the same site also tell each other, over a
   `BroadcastChannel`. A tab that has taken the lease over says `taken`; every
@@ -84,6 +109,11 @@ when there is no lease to obey.
   answers `heard` once its own poll says it no longer does, which the taker's
   lease then carries as `heard: true`. Nothing depends on it: in a browser
   without the channel, or between browsers, the tabs learn from their polls.
+
+An `observer` option hears each lease poll's status, and the lease failing open
+for one of four reasons: no first answer (`first_answer`), answers that stopped
+(`stale`), a missing endpoint (`unsupported`) or a refused lease field
+(`lease_field_422`). It is for reporting and never changes what the poller does.
 
 What the editor does with the lease is described in the
 [editor README](../../editor/README.md#the-lease).

@@ -24,6 +24,7 @@ ownership and Oxlint scope changes.
 roots the `ghost/service-root-shape` rule skips and which services
 `ghost/boot-awaits-service-init` requires boot to await. Boundary lint and the gx
 service commands import the same reader, so the rules do not depend on automation.
+Mark inventory exceptions as described in [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
 
 Use `workspace:` dependencies for shared config packages. Changes to a shared
 preset need validation in representative consumers, not just a check of the

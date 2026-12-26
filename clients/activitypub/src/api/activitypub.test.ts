@@ -1,4 +1,9 @@
-import { ActivityPubAPI, supportsBlueskyDomainHandles } from './activitypub';
+import {
+  ActivityPubAPI,
+  PostType,
+  sanitizeInReplyTo,
+  supportsBlueskyDomainHandles,
+} from './activitypub';
 import { describe, expect, test } from 'vitest';
 
 function NotFound() {
@@ -34,6 +39,67 @@ function Fetch(specs: Record<string, Spec>) {
     return spec.response;
   };
 }
+
+describe('sanitizeInReplyTo', function () {
+  const validAuthor = {
+    name: 'Bob',
+    handle: '@bob@example.com',
+    url: 'https://example.com/@bob',
+  };
+
+  test('returns null for missing or null context', function () {
+    expect(sanitizeInReplyTo(null)).toBeNull();
+    expect(sanitizeInReplyTo(undefined)).toBeNull();
+  });
+
+  test('keeps a valid reply context', function () {
+    expect(
+      sanitizeInReplyTo({
+        id: 'https://example.com/notes/1',
+        type: PostType.Article,
+        author: validAuthor,
+      }),
+    ).toEqual({
+      id: 'https://example.com/notes/1',
+      type: PostType.Article,
+      author: validAuthor,
+    });
+  });
+
+  test('defaults a missing type to unknown (null)', function () {
+    expect(sanitizeInReplyTo({ id: 'https://example.com/notes/1', author: null })).toEqual({
+      id: 'https://example.com/notes/1',
+      type: null,
+      author: null,
+    });
+  });
+
+  test('nulls the author when handle is not a string', function () {
+    expect(
+      sanitizeInReplyTo({
+        id: 'https://example.com/notes/1',
+        type: PostType.Note,
+        author: { ...validAuthor, handle: 123 },
+      }),
+    ).toEqual({ id: 'https://example.com/notes/1', type: PostType.Note, author: null });
+  });
+
+  test('nulls the author when name is not a string', function () {
+    expect(
+      sanitizeInReplyTo({
+        id: 'https://example.com/notes/1',
+        type: PostType.Note,
+        author: { ...validAuthor, name: { display: 'Bob' } },
+      }),
+    ).toEqual({ id: 'https://example.com/notes/1', type: PostType.Note, author: null });
+  });
+
+  test('discards unusable context without a parent id', function () {
+    expect(sanitizeInReplyTo({ author: validAuthor })).toBeNull();
+    expect(sanitizeInReplyTo({ id: '', author: validAuthor })).toBeNull();
+    expect(sanitizeInReplyTo('https://example.com/notes/1')).toBeNull();
+  });
+});
 
 describe('ActivityPubAPI', function () {
   describe('domain', function () {
@@ -405,16 +471,48 @@ describe('ActivityPubAPI', function () {
         fakeFetch,
       );
 
-      const result = await api.note('Hello, world!', {
-        url: 'https://example.com/image.jpg',
-        altText: 'Test alt text',
-      });
+      const result = await api.note('Hello, world!', [
+        {
+          url: 'https://example.com/image.jpg',
+          altText: 'Test alt text',
+        },
+      ]);
 
       expect(result).toEqual({
         id: 'https://example.com/note/abc123',
         content: 'Hello, world!',
         image: 'https://example.com/image.jpg',
       });
+    });
+
+    test('It sends several images as a list', async function () {
+      const fakeFetch = Fetch({
+        [`https://activitypub.api/.ghost/activitypub/v1/actions/note`]: {
+          async assert(_resource, init) {
+            expect(init?.method).toEqual('POST');
+            expect(init?.body).toEqual(
+              '{"content":"Hello, world!","images":[{"url":"https://example.com/one.jpg","altText":"First"},{"url":"https://example.com/two.jpg"}]}',
+            );
+          },
+          response: JSONResponse({
+            post: {
+              id: 'https://example.com/note/abc123',
+            },
+          }),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      await api.note('Hello, world!', [
+        { url: 'https://example.com/one.jpg', altText: 'First' },
+        { url: 'https://example.com/two.jpg' },
+      ]);
     });
   });
 
@@ -471,10 +569,12 @@ describe('ActivityPubAPI', function () {
         fakeFetch,
       );
 
-      const result = await api.reply('123', 'Hello, world!', {
-        url: 'https://example.com/image.jpg',
-        altText: 'Reply image alt text',
-      });
+      const result = await api.reply('123', 'Hello, world!', [
+        {
+          url: 'https://example.com/image.jpg',
+          altText: 'Reply image alt text',
+        },
+      ]);
 
       expect(result).toEqual({
         id: 'https://example.com/reply/abc123',
@@ -482,6 +582,34 @@ describe('ActivityPubAPI', function () {
         inReplyTo: '123',
         image: 'https://example.com/image.jpg',
       });
+    });
+
+    test('It sends several images as a list', async function () {
+      const fakeFetch = Fetch({
+        [`https://activitypub.api/.ghost/activitypub/v1/actions/reply/123`]: {
+          async assert(_resource, init) {
+            expect(init?.method).toEqual('POST');
+            expect(init?.body).toEqual(
+              '{"content":"Hello, world!","images":[{"url":"https://example.com/one.jpg"},{"url":"https://example.com/two.jpg","altText":"Second"}]}',
+            );
+          },
+          response: JSONResponse({
+            id: 'https://example.com/reply/abc123',
+          }),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      await api.reply('123', 'Hello, world!', [
+        { url: 'https://example.com/one.jpg' },
+        { url: 'https://example.com/two.jpg', altText: 'Second' },
+      ]);
     });
   });
 
@@ -604,6 +732,41 @@ describe('ActivityPubAPI', function () {
       };
 
       expect(actual).toEqual(expected);
+    });
+  });
+
+  describe('getReplies', function () {
+    const postApId = 'https://example.com/post/1';
+    const repliesUrl = `https://activitypub.api/.ghost/activitypub/v1/replies/${encodeURIComponent(postApId)}`;
+
+    function createApi(url: string) {
+      return new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        Fetch({
+          'https://auth.api/': {
+            response: JSONResponse({ identities: [{ token: 'fake-token' }] }),
+          },
+          [url]: { response: JSONResponse({ next: null }) },
+        }),
+      );
+    }
+
+    test('It requests the reply chain', async function () {
+      const actual = await createApi(repliesUrl).getReplies(postApId);
+
+      expect(actual).toEqual({ next: null });
+    });
+
+    test('It requests the reader format', async function () {
+      const actual = await createApi(`${repliesUrl}?next=cursor&format=reader`).getReplies(
+        postApId,
+        'cursor',
+        'reader',
+      );
+
+      expect(actual).toEqual({ next: null });
     });
   });
 

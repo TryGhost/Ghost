@@ -17,8 +17,9 @@ import {
 } from '@tryghost/admin-x-framework/api/users';
 import { NavGroup } from './nav-group';
 import { NavMenuItem } from './nav-menu-item';
+import { useLateArrival } from './hooks/use-late-arrival';
 import { useNavigationExpanded } from './hooks/use-navigation-preferences';
-import { NavSavedViews } from './nav-saved-views';
+import { NavPostViews } from './nav-post-views';
 import { NavMemberViews } from './nav-member-views';
 import { useMemberSidebarViews } from './member-sidebar-views';
 import { usePostNavigation } from './use-post-navigation';
@@ -102,6 +103,7 @@ function NavContent({ ...props }: React.ComponentProps<typeof SidebarGroup>) {
   const pageNavigation = usePostNavigation('pages');
   const memberViews = useMemberSidebarViews();
   const hasMemberViews = memberViews.length > 0;
+  useLateArrival('members-submenu', hasMemberViews);
   const automationsEnabled = useFeatureFlag('automations');
   const appsEnabled = useFeatureFlag('apps');
   const admin7Design = useFeatureFlag('admin7Design');
@@ -141,7 +143,10 @@ function NavContent({ ...props }: React.ComponentProps<typeof SidebarGroup>) {
         </NavMenuItem.CollapsibleItem>
 
         <NavMenuItem.CollapsibleMenu>
-          <NavSavedViews views={postViews} />
+          <NavPostViews
+            customViews={postNavigation.customViews}
+            defaultViews={postNavigation.defaultViews}
+          />
         </NavMenuItem.CollapsibleMenu>
       </NavMenuItem.Collapsible>
 

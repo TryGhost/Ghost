@@ -20,7 +20,6 @@ const visibility = (shown: boolean): SettingsSectionVisibility => ({
   giftSubscriptions: shown,
   welcomeEmails: !shown,
   tipsAndDonations: shown,
-  customFields: shown,
   offers: shown,
   emailKeywords: [],
 });

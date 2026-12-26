@@ -1,8 +1,18 @@
-export function ImageUploadForm({onFileChange, fileInputRef, mimeTypes = ['image/*'], multiple = false, disabled}) {
+import React from 'react';
+
+interface ImageUploadFormProps {
+    onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    fileInputRef: React.Ref<HTMLInputElement>;
+    mimeTypes?: string[];
+    multiple?: boolean;
+    disabled?: boolean;
+}
+
+export function ImageUploadForm({onFileChange, fileInputRef, mimeTypes = ['image/*'], multiple = false, disabled}: ImageUploadFormProps) {
     const accept = mimeTypes.join(',');
 
     return (
-        <form onChange={onFileChange}>
+        <form>
             <input
                 ref={fileInputRef}
                 accept={accept}
@@ -11,6 +21,7 @@ export function ImageUploadForm({onFileChange, fileInputRef, mimeTypes = ['image
                 multiple={multiple}
                 name="image-input"
                 type='file'
+                onChange={onFileChange}
                 onClick={e => e.stopPropagation()}
             />
         </form>

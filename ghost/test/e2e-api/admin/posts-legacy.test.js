@@ -1890,7 +1890,7 @@ describe('Posts API', function () {
 
     model = await models.Post.findOne(
       {
-        id: id,
+        id,
         status: 'published',
       },
       testUtils.context.internal,
@@ -1932,7 +1932,7 @@ describe('Posts API', function () {
 
     model = await models.Post.findOne(
       {
-        id: id,
+        id,
         status: 'draft',
       },
       testUtils.context.internal,
@@ -1973,7 +1973,7 @@ describe('Posts API', function () {
 
     model = await models.Post.findOne(
       {
-        id: id,
+        id,
         status: 'published',
       },
       testUtils.context.internal,
@@ -1997,7 +1997,7 @@ describe('Posts API', function () {
 
     model = await models.Post.findOne(
       {
-        id: id,
+        id,
         status: 'published',
       },
       testUtils.context.internal,

@@ -1,6 +1,6 @@
 const config = require('../../../shared/config');
 const urlUtils = require('../../../shared/url-utils').default;
-const adapterManager = require('../adapter-manager').default;
+const adapterManager = require('../../../legacy-registry/adapter-manager').getAdapterManager();
 
 const DynamicRedirectManager = require('../../web/shared/dynamic-redirect-manager');
 const { RedirectsService } = require('./redirects-service');

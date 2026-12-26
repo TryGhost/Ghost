@@ -102,7 +102,7 @@ export default class SearchIndex {
     this.apiKey = apiKey;
 
     this.postsIndex = new Flexsearch.Document({
-      tokenize: tokenize,
+      tokenize,
       document: {
         id: 'id',
         index: ['title', 'excerpt'],
@@ -112,7 +112,7 @@ export default class SearchIndex {
     });
 
     this.authorsIndex = new Flexsearch.Document({
-      tokenize: tokenize,
+      tokenize,
       document: {
         id: 'id',
         index: ['name'],
@@ -122,7 +122,7 @@ export default class SearchIndex {
     });
 
     this.tagsIndex = new Flexsearch.Document({
-      tokenize: tokenize,
+      tokenize,
       document: {
         id: 'id',
         index: ['name'],

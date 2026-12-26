@@ -7,7 +7,7 @@ import logging from '@tryghost/logging';
 import metrics from '@tryghost/metrics';
 // @ts-expect-error This module lacks type definitions.
 import notify from './notify';
-import { errify } from '../shared/errify';
+import { errify } from '#support/errors';
 import { flushLogsAndMetrics } from '../shared/flush';
 import moment from 'moment';
 import stoppable from 'stoppable';

@@ -23,12 +23,10 @@ import { SettingGroupContent } from '@tryghost/shade/patterns';
 import { useBrowseMembers } from '@tryghost/admin-x-framework/api/members';
 import { useGlobalData } from '@/settings/providers/global-data-context';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
-import { useShade } from '@tryghost/shade/app';
 import { useSettingsNavigation } from '@/settings/hooks/use-settings-navigation';
 import { withErrorBoundary } from '@/settings/components/with-error-boundary';
 
 const Explore: React.FC<{ keywords: string[] }> = ({ keywords }) => {
-  const { admin7Design } = useShade();
   const { settings } = useGlobalData();
   const { mutateAsync: editSettings } = useEditSettings();
   const handleError = useHandleError();
@@ -166,9 +164,7 @@ const Explore: React.FC<{ keywords: string[] }> = ({ keywords }) => {
           <div
             className={cn(
               '-mx-5 -mb-5 flex items-center justify-between gap-4 rounded-b-card border-t border-purple-500/10 p-6 px-7 md:-mx-7 md:-mb-7',
-              admin7Design
-                ? 'bg-purple-500/5'
-                : 'bg-gradient-to-tr from-[rgba(142,66,255,0.07)] to-[rgba(142,66,255,0.02)]',
+              'bg-purple-500/5',
             )}
           >
             <div className="flex flex-col">

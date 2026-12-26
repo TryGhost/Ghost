@@ -203,7 +203,7 @@ class BaseSiteMapGenerator {
     }
 
     // Grab the image url
-    const imageUrl = urlUtils.urlFor('image', { image: image }, true);
+    const imageUrl = urlUtils.urlFor('image', { image }, true);
 
     // Verify the url structure. Checked before the transform, as it always
     // has been: the url the validator sees is the one urlFor returned.

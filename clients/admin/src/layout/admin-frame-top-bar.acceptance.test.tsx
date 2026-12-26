@@ -8,6 +8,8 @@ import {
   fakeAnalyticsOverview,
   fakeAutomations,
   fakeFrameOrigin,
+  fakePosts,
+  fakePostsListScreen,
   fakeTags,
   fakeTinybirdPipe,
   fakeTinybirdToken,
@@ -64,8 +66,8 @@ describe('Admin 7 frame top bar', () => {
     });
     await renderAdminApp('/tags', framed());
 
-    await expect.element(adminFrameScreen.stat('Members')).toHaveTextContent(/1,000/);
-    await expect.element(adminFrameScreen.stat('MRR')).toHaveTextContent(/\$937/);
+    await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/1,000/);
+    await expect.element(adminFrameScreen.stat('MRR')).toMatchTextContent(/\$937/);
     // Only the current totals are needed, so only today's history is asked for
     expect(memberCount.lastRequest?.url).toContain('date_from=');
   });
@@ -85,7 +87,7 @@ describe('Admin 7 frame top bar', () => {
       }),
     );
 
-    await expect.element(adminFrameScreen.stat('Members')).toHaveTextContent(/5/);
+    await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/5/);
     await expect.element(adminFrameScreen.stat('MRR')).not.toBeInTheDocument();
     expect(mrr.requests).toHaveLength(0);
   });
@@ -98,7 +100,7 @@ describe('Admin 7 frame top bar', () => {
     fakeTinybirdPipe('api_active_visitors', [{ active_visitors: 12 }]);
     await renderAdminApp('/tags', framed({ boot: webAnalyticsBootOverrides() }));
 
-    await expect.element(adminFrameScreen.stat('Online')).toHaveTextContent(/12 Online/i);
+    await expect.element(adminFrameScreen.stat('Online')).toMatchTextContent(/12 Online/i);
   });
 
   it('leaves Online out when web analytics is off', async () => {
@@ -143,6 +145,30 @@ describe('Admin 7 frame top bar', () => {
     await expect.poll(currentRoute).toBe('/analytics');
     await expect.element(adminFrameScreen.place('Ghost')).toHaveAttribute('aria-current', 'page');
   });
+
+  it.each(['Editor', 'Super Editor', 'Author'] as const)(
+    'takes %s from View site to the navigation and back',
+    async (role) => {
+      const siteOrigin = new URL(String(siteResponse().site.url)).origin;
+      await fakeFrameOrigin(siteOrigin, '<!doctype html>');
+      fakePostsListScreen();
+      fakePosts([]);
+      await renderAdminApp('/site', framed({ role }));
+      await expect
+        .element(adminFrameScreen.place('View site'))
+        .toHaveAttribute('aria-current', 'page');
+      await expect.element(sidebarScreen.userMenuTrigger()).not.toBeInTheDocument();
+
+      await adminFrameScreen.place('Ghost').click();
+      // Home, which sends them on to Posts
+      await expect.poll(currentRoute).toBe('/posts');
+      await expect.element(sidebarScreen.navLink('Posts')).toBeVisible();
+      await expect.element(sidebarScreen.userMenuTrigger()).toBeVisible();
+
+      await adminFrameScreen.place('View site').click();
+      await expect.poll(currentRoute).toBe('/site');
+    },
+  );
 
   it('keeps its places out of reach while the frame is closed around a full-screen surface', async () => {
     fakeAutomations([]);

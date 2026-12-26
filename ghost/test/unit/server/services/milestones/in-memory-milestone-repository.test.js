@@ -124,29 +124,6 @@ describe('InMemoryMilestoneRepository', function () {
     assert(timeDiff === 0);
   });
 
-  it('Can return the ARR milestone for a given value', async function () {
-    const arrMilestoneForValue = await repository.getByARR(50000, 'usd');
-    const timeDiff =
-      new Date(arrMilestoneForValue.createdAt).getTime() -
-      new Date('2023-02-01T01:00:00Z').getTime();
-    assert(timeDiff === 0);
-    assert(arrMilestoneForValue.type === 'arr');
-    assert(arrMilestoneForValue.value === 50000);
-    assert(arrMilestoneForValue.currency === 'usd');
-    assert(arrMilestoneForValue.name === 'arr-50000-usd');
-  });
-
-  it('Can return the Members count milestone for a given value', async function () {
-    const membersCountForValue = await repository.getByCount(100);
-    const timeDiff =
-      new Date(membersCountForValue.createdAt).getTime() -
-      new Date('2023-01-01T00:00:00Z').getTime();
-    assert(timeDiff === 0);
-    assert(membersCountForValue.type === 'members');
-    assert(membersCountForValue.value === 100);
-    assert(membersCountForValue.name === 'members-100');
-  });
-
   it('Can return all achieved milestones by type', async function () {
     const allArrUSDMilestones = await repository.getAllByType('arr');
 
@@ -159,5 +136,44 @@ describe('InMemoryMilestoneRepository', function () {
     const allMembersMilestones = await repository.getAllByType('members');
 
     assert(allMembersMilestones.length === 3);
+  });
+
+  it('Can save the milestones decided from what is stored', async function () {
+    const ownRepository = new InMemoryMilestoneRepository({ DomainEvents: { dispatch() {} } });
+    await ownRepository.save(await Milestone.create({ type: 'arr', value: 1000, currency: 'gbp' }));
+    await ownRepository.save(
+      await Milestone.create({
+        type: 'arr',
+        value: 2000,
+        currency: 'gbp',
+        emailSentAt: '2023-02-01T01:00:00Z',
+      }),
+    );
+
+    let stored;
+
+    const decided = await ownRepository.addMilestones('arr', 'gbp', (given) => {
+      stored = given;
+      return [{ type: 'arr', value: 3000, currency: 'gbp', meta: { currentValue: 3100 } }];
+    });
+
+    assert.equal(decided, true);
+    assert.deepEqual(
+      stored.milestones.map((item) => item.value),
+      [2000, 1000],
+    );
+    assert.equal(stored.lastEmailSent.value, 2000);
+    assert.equal((await ownRepository.getLatestByType('arr', 'gbp')).value, 3000);
+  });
+
+  it('Saves nothing when the decision cannot be made yet', async function () {
+    const dispatch = sinon.spy();
+    const ownRepository = new InMemoryMilestoneRepository({ DomainEvents: { dispatch } });
+
+    const decided = await ownRepository.addMilestones('members', null, () => null);
+
+    assert.equal(decided, false);
+    assert.deepEqual(await ownRepository.getAllByType('members', null), []);
+    sinon.assert.notCalled(dispatch);
   });
 });

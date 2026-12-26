@@ -30,8 +30,8 @@ describe('Migration version consistency', function () {
       0,
       `Migration folders exceed package.json version (${pkg.version}, safe: ${safeVersion}): ` +
         `${orphaned.join(', ')}\n` +
-        `Run \`slimer migration\` which handles the version bump automatically, ` +
-        `or manually bump package.json to the next minor rc.`,
+        `Unreleased migrations belong in versions/next. ` +
+        `Move the migrations in these folders there and delete the folders.`,
     );
   });
 });

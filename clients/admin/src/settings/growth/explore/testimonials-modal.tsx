@@ -18,7 +18,6 @@ import {
 import { Button, LoadingIndicator } from '@tryghost/shade/components';
 import { SettingsModal } from '@tryghost/shade/patterns';
 import { cn } from '@tryghost/shade/utils';
-import { useShade } from '@tryghost/shade/app';
 import { memberAvatarProps } from '@/members/api';
 import { getSettingValues } from '@tryghost/admin-x-framework/api/settings';
 import { toast } from 'sonner';
@@ -32,7 +31,6 @@ interface FormState {
 }
 
 const TestimonialsModal = () => {
-  const { admin7Design } = useShade();
   const platformErrorId = React.useId();
   const { updateRoute } = useSettingsNavigation();
   const handleError = useHandleError();
@@ -129,9 +127,7 @@ const TestimonialsModal = () => {
           <div
             className={cn(
               'hidden w-full flex-col justify-between p-8 [@media(min-width:905px)]:visible! [@media(min-width:905px)]:flex!',
-              admin7Design
-                ? 'bg-gray-100/65 dark:bg-gray-900/50'
-                : 'bg-gradient-to-tl from-gray-100/50 to-gray-100/80 dark:from-gray-900/40 dark:to-gray-900/60',
+              'bg-gray-100/65 dark:bg-gray-900/50',
             )}
           >
             <div className="pr-6">
@@ -197,7 +193,7 @@ const TestimonialsModal = () => {
               <div
                 className={cn(
                   'flex size-[60px] items-center justify-center rounded-full',
-                  admin7Design ? 'bg-purple-300' : 'bg-gradient-to-t from-[#CFB0FF] to-[#B27EFF]',
+                  'bg-purple-300',
                 )}
               >
                 <svg

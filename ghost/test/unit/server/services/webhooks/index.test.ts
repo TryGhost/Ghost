@@ -9,7 +9,7 @@ import ghostVersion from '@tryghost/version';
 const logging = require('@tryghost/logging');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
-const { limitService } = require('../../../../../core/server/services/limits');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 const urlService = require('../../../../../core/server/services/url');
 const membersService = require('../../../../../core/server/services/members');
 const tiersService = require('../../../../../core/server/services/tiers').default;
@@ -145,7 +145,7 @@ describe('Webhooks service root', function () {
     };
     models.Webhook = Webhook;
 
-    sandbox.stub(limitService, 'isLimited').returns(false);
+    sandbox.stub(getLimitService(), 'isLimited').returns(false);
     sandbox.stub(urlService, 'getRequiredRelations').returns([]);
     sandbox.stub(logging, 'info');
     sandbox.stub(logging, 'warn');
@@ -352,9 +352,9 @@ describe('Webhooks service root', function () {
       events.emit('member.added', memberModel(), {});
 
       const body = JSON.parse((await received).body);
-      // Read as Ghost itself, which reaches every field, as staff do.
+      // Read as Ghost, which reaches every field, as staff do.
       sinon.assert.calledOnceWithExactly(readMetafieldsForMember, 'member-id', {
-        kind: 'internal',
+        kind: 'ghost',
       });
       assert.equal(body.member.current.email, 'member@example.com');
       assert.deepEqual(body.member.current.metafields, { custom: { favourite_colour: 'teal' } });

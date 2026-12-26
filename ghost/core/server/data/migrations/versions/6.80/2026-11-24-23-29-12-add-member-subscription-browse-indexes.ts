@@ -7,6 +7,10 @@ import { createNonTransactionalMigration } from '../../utils';
 const memberColumns = ['status', 'email_disabled'];
 const subscriptionColumns = ['member_id', 'newsletter_id'];
 
+// The statements below name no LOCK. MySQL then takes the weakest lock the
+// operation allows, which for these index changes lets writes continue.
+// Galera-based servers such as Percona XtraDB Cluster reject LOCK=NONE.
+
 async function restoreMemberForeignKeyIndex(knex: Knex) {
   // InnoDB may have removed its implicit foreign-key index when it found
   // that the new composite index covers the foreign key.
@@ -17,7 +21,7 @@ async function restoreMemberForeignKeyIndex(knex: Knex) {
   if (indexes.length === 0) {
     logging.info('Restoring the index for members_newsletters.member_id foreign key');
     await knex.raw(
-      'ALTER TABLE members_newsletters ADD INDEX members_newsletters_member_id_foreign (member_id), ALGORITHM=INPLACE, LOCK=NONE',
+      'ALTER TABLE members_newsletters ADD INDEX members_newsletters_member_id_foreign (member_id), ALGORITHM=INPLACE',
     );
   } else {
     logging.info('Skipping restore of the index for members_newsletters.member_id foreign key');
@@ -33,7 +37,7 @@ async function dropRestoredMemberForeignKeyIndex(knex: Knex) {
   if (indexes.length === 1 && indexes[0].Column_name === 'member_id') {
     logging.info('Dropping the restored index for members_newsletters.member_id foreign key');
     await knex.raw(
-      'ALTER TABLE members_newsletters DROP INDEX members_newsletters_member_id_foreign, ALGORITHM=INPLACE, LOCK=NONE',
+      'ALTER TABLE members_newsletters DROP INDEX members_newsletters_member_id_foreign, ALGORITHM=INPLACE',
     );
   } else {
     logging.info(
@@ -59,16 +63,14 @@ async function changeIndex(knex: Knex, table: string, columns: string[], action:
   logging.info(`Applying ${action} for index ${name}`);
   if (action === 'add') {
     await knex.raw(
-      'ALTER TABLE ?? ADD INDEX ?? (' +
-        columns.map(() => '??').join(', ') +
-        '), ALGORITHM=INPLACE, LOCK=NONE',
+      'ALTER TABLE ?? ADD INDEX ?? (' + columns.map(() => '??').join(', ') + '), ALGORITHM=INPLACE',
       [table, name, ...columns],
     );
   } else {
     if (table === 'members_newsletters') {
       await restoreMemberForeignKeyIndex(knex);
     }
-    await knex.raw('ALTER TABLE ?? DROP INDEX ??, ALGORITHM=INPLACE, LOCK=NONE', [table, name]);
+    await knex.raw('ALTER TABLE ?? DROP INDEX ??, ALGORITHM=INPLACE', [table, name]);
   }
 }
 

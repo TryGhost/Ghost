@@ -1,5 +1,5 @@
 import nql from '@tryghost/nql-lang';
-import { getCompoundChildren, isAstNode } from './filter-ast';
+import { getCompoundChildren, isAstNode, readText } from './filter-ast';
 import { keyIsUnder } from './filter-keys';
 import { listsOperator } from './filter-operators';
 import { resolveField } from './resolve-field';
@@ -19,6 +19,31 @@ export function parseFilterToAst(filter: string): AstNode | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether two filters say the same thing as Admin reads them, whichever way each spells its
+ * values. Admin writes a value that is text in quotes, `label:['vip']`, and a filter saved before
+ * it did holds `label:[vip]`. Admin reads a value the parser takes for a number or a boolean, such
+ * as the `2024` in `label:[2024]`, as text, so that filter is the same as `label:['2024']`. A
+ * filter that can't be parsed is the same only as itself.
+ */
+export function isSameFilter(left: string, right: string): boolean {
+  if (left === right) {
+    return true;
+  }
+
+  const leftAst = parseFilterToAst(left);
+  const rightAst = parseFilterToAst(right);
+
+  return leftAst !== undefined && rightAst !== undefined && asRead(leftAst) === asRead(rightAst);
+}
+
+/** A parsed filter as text, with each value as Admin reads it and each `~` pattern as its source. */
+function asRead(ast: AstNode): string {
+  return JSON.stringify(ast, (_key, value: unknown) =>
+    value instanceof RegExp ? String(value) : (readText(value) ?? value),
+  );
 }
 
 export function stampPredicates(predicates: ParsedPredicate[]): FilterPredicate[] {

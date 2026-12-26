@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Background preflight output, when a step before the one that replays it failed
+if [[ -n "${GHOST_E2E_PREFLIGHT_DIR:-}" ]]; then
+    for log in "$GHOST_E2E_PREFLIGHT_DIR"/*.log; do
+        [[ -f "$log" ]] || continue
+        echo "::group::$(basename "$log")"
+        cat "$log"
+        echo "::endgroup::"
+    done
+fi
+
 echo "::group::docker ps -a"
 docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
 echo "::endgroup::"

@@ -1,29 +1,23 @@
 const urlUtils = require('../../../shared/url-utils').default;
 const models = require('../../models');
 const { getCSVExportFileName } = require('./utils/csv-export-filename');
+const metrics = require('@tryghost/metrics');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const contentImportService = require('../../services/content-import');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
-const allowedIncludes = [
-  'tags',
-  'authors',
-  'authors.roles',
-  'email',
-  'tiers',
-  'newsletter',
-  'count.conversions',
-  'count.signups',
-  'count.paid_conversions',
-  'count.clicks',
-  'sentiment',
-  'count.positive_feedback',
-  'count.negative_feedback',
-  'post_revisions',
-  'post_revisions.author',
-];
+const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
+const { posts } = require('./utils/serializers/output/schemas/api-contracts/admin');
 const unsafeAttrs = ['status', 'authors', 'visibility'];
+const postFilterTransforms = [
+  narrow(f.eq('type', 'post')),
+  defaultUnless(
+    (key) => key.endsWith('status'),
+    f.in('status', ['draft', 'published', 'scheduled', 'sent']),
+  ),
+];
 
-const postsService = getPostServiceInstance();
+// Only the instances that edit need metrics, to record refused saves.
+const postsService = getPostServiceInstance({ metrics });
 
 /**
  * @param {string} event
@@ -66,10 +60,11 @@ const controller = {
       'debug',
       'absolute_urls',
     ],
+    filterTransforms: postFilterTransforms,
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -77,7 +72,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     query(frame) {
       return postsService.browsePosts(restrictAdminApiQueryOptions(frame.options));
@@ -101,6 +96,7 @@ const controller = {
     },
     permissions: {
       method: 'browse',
+      finerScope: 'post:export',
     },
     validation: {},
     async query(frame) {
@@ -118,7 +114,7 @@ const controller = {
     },
     permissions: {
       docName: 'content_imports',
-      method: 'importContent',
+      method: 'import_content',
     },
     async query(frame) {
       // The content-import service stages and validates the upload before this response;
@@ -148,10 +144,11 @@ const controller = {
       'transacting',
     ],
     data: ['id', 'slug', 'uuid'],
+    filterTransforms: postFilterTransforms,
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -159,7 +156,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     query(frame) {
       return postsService.readPost(frame);
@@ -175,7 +172,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         source: {
           values: ['html'],
@@ -183,7 +180,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     async query(frame) {
       const model = await models.Post.add(frame.data.posts[0], frame.options);
@@ -214,10 +211,11 @@ const controller = {
       'forUpdate',
       'transacting',
     ],
+    filterTransforms: postFilterTransforms,
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         id: {
           required: true,
@@ -228,7 +226,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     async query(frame) {
       const model = await postsService.editPost(frame, {
@@ -269,7 +267,10 @@ const controller = {
       method: 'edit',
     },
     async query(frame) {
-      return await postsService.bulkEdit(frame.data.bulk, frame.options);
+      return await postsService.bulkEdit(
+        frame.data.bulk,
+        restrictAdminApiQueryOptions(frame.options),
+      );
     },
   },
 
@@ -281,9 +282,10 @@ const controller = {
     options: ['filter'],
     permissions: {
       method: 'destroy',
+      finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
-      const result = await postsService.bulkDestroy(frame.options);
+      const result = await postsService.bulkDestroy(restrictAdminApiQueryOptions(frame.options));
       if (result.allDraft) {
         frame.setHeader('X-Cache-Invalidate', '');
       }
@@ -301,7 +303,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         id: {
           required: true,
@@ -309,7 +311,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     async query(frame) {
       const post = await models.Post.findOne(

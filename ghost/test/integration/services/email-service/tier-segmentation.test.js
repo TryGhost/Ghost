@@ -1,6 +1,7 @@
 const { agentProvider, fixtureManager } = require('../../../utils/e2e-framework');
 const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 /**
  * Risk 1 coverage for tier-based email visibility.
@@ -101,7 +102,7 @@ describe('Email tier segmentation (recipient partition)', function () {
    */
   async function membersForSegment(segment) {
     const filter = await models.Member.resolveFilter({
-      filter: `label:${LABEL}+(${segment})`,
+      filter: parseCondition(`label:${LABEL}+(${segment})`),
     });
     const rows = await filter.query().select('members.email');
     return new Set(rows.map((row) => row.email));

@@ -124,7 +124,7 @@ describe('Paid subscription changed trigger', () => {
     await option('Free').click();
     await expect
       .element(triggerCard())
-      .toHaveTextContent(
+      .toMatchTextContent(
         "Starts when a canceled subscription expires and the member's status changes to free.",
       );
   });
@@ -172,7 +172,7 @@ describe('Paid subscription changed trigger', () => {
     await button('Save').click();
     await expect
       .element(triggerCard().getByRole('alert'))
-      .toHaveTextContent('Select one or more tiers');
+      .toMatchTextContent('Select one or more tiers');
     await expect.element(from()).toHaveAttribute('aria-invalid', String(!fromName));
     await expect.element(to()).toHaveAttribute('aria-invalid', String(!toName));
     expect(create.requests).toHaveLength(0);
@@ -288,7 +288,7 @@ describe('Paid subscription changed trigger', () => {
     await expect.element(from()).toHaveAttribute('placeholder', 'Select tiers...');
     await expect.element(to()).toHaveAttribute('placeholder', 'Select tiers...');
     await button('Save').click();
-    await expect.element(triggerCard()).toHaveTextContent('Select one or more tiers');
+    await expect.element(triggerCard()).toMatchTextContent('Select one or more tiers');
     expect(edit.requests).toHaveLength(0);
     await choose('From', 'Any paid tier');
     await choose('To', 'Free');
@@ -361,8 +361,8 @@ describe('Paid subscription changed trigger', () => {
     await button('Retry').click();
     await expect.poll(() => retry.requests.length).toBe(1);
     expect(retry.requests[0].body).toEqual(failed.requests[0].body);
-    await expect.element(triggerCard()).toHaveTextContent('Bronze');
-    await expect.element(triggerCard()).toHaveTextContent('Gold');
+    await expect.element(triggerCard()).toMatchTextContent('Bronze');
+    await expect.element(triggerCard()).toMatchTextContent('Gold');
     await expect.element(button('Save')).toBeDisabled();
   });
 

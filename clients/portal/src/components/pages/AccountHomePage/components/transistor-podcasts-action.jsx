@@ -1,4 +1,5 @@
 import { t } from '../../../../utils/i18n';
+import { isHttpUrl } from '../../../../utils/safe-url';
 
 export const TransistorPodcastsActionStyles = `
     .gh-portal-action-transistor {
@@ -26,6 +27,21 @@ export const TRANSISTOR_DEFAULTS = {
   url_template: 'https://partner.transistor.fm/ghost/{memberUuid}',
 };
 
+/**
+ * Builds the member's Transistor link from a URL template. Only http and https
+ * links are used; anything else falls back to the default template.
+ */
+export function getTransistorUrl(urlTemplate, memberUuid) {
+  const url =
+    typeof urlTemplate === 'string' ? urlTemplate.replace('{memberUuid}', memberUuid) : '';
+
+  if (isHttpUrl(url)) {
+    return new URL(url).href;
+  }
+
+  return TRANSISTOR_DEFAULTS.url_template.replace('{memberUuid}', memberUuid);
+}
+
 const TransistorPodcastsAction = ({ hasPodcasts, memberUuid, settings = {} }) => {
   const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     memberUuid,
@@ -44,8 +60,7 @@ const TransistorPodcastsAction = ({ hasPodcasts, memberUuid, settings = {} }) =>
   const buttonText = isDefault(settings.button_text, 'button_text')
     ? t('Manage')
     : settings.button_text;
-  const urlTemplate = settings.url_template || TRANSISTOR_DEFAULTS.url_template;
-  const transistorUrl = urlTemplate.replace('{memberUuid}', memberUuid);
+  const transistorUrl = getTransistorUrl(settings.url_template, memberUuid);
 
   return (
     <section className="gh-portal-action-transistor">

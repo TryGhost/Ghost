@@ -1,5 +1,6 @@
 const errors = require('@tryghost/errors');
 const Mention = require('./mention');
+const { builder: f } = require('../../lib/filters');
 
 const MAX_REVALIDATION_FAILURES = 3;
 
@@ -19,7 +20,7 @@ const MAX_REVALIDATION_FAILURES = 3;
 
 /**
  * @typedef {object} PaginatedOptions
- * @prop {string} [filter] A valid NQL string
+ * @prop {import('../../lib/filters').Condition} [filter]
  * @prop {string} [order]
  * @prop {number} page
  * @prop {number} limit
@@ -28,7 +29,7 @@ const MAX_REVALIDATION_FAILURES = 3;
 
 /**
  * @typedef {object} NonPaginatedOptions
- * @prop {string} [filter] A valid NQL string
+ * @prop {import('../../lib/filters').Condition} [filter]
  * @prop {string} [order]
  * @prop {'all'} limit
  * @prop {boolean} [unique] Only return unique mentions by source
@@ -40,7 +41,7 @@ const MAX_REVALIDATION_FAILURES = 3;
 
 /**
  * @typedef {object} GetAllOptions
- * @prop {string} [filter] A valid NQL string
+ * @prop {import('../../lib/filters').Condition} [filter]
  */
 
 /**
@@ -126,7 +127,7 @@ module.exports = class MentionsAPI {
    */
   async getMentionReport(startDate, endDate) {
     const mentions = await this.#repository.getAll({
-      filter: `created_at:>${startDate.toISOString()}+created_at:<${endDate.toISOString()}`,
+      filter: f.and(f.gt('created_at', startDate), f.lt('created_at', endDate)),
     });
 
     const report = {
@@ -173,7 +174,7 @@ module.exports = class MentionsAPI {
    * @param {object} options
    * @param {number|'all'} [options.limit]
    * @param {number} [options.page]
-   * @param {string} [options.filter]
+   * @param {import('../../lib/filters').Condition} [options.filter]
    */
   async refreshMentions(options) {
     const mentions = await this.#repository.getAll(options);

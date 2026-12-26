@@ -1,4 +1,11 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -33,6 +40,7 @@ import type { ActivePresence, PresenceResourceType } from '@/shared/presence/pre
 import { type PresentUser, userInitials } from '@/shared/presence/present-users';
 import { usePresentUsers } from '@/shared/presence/use-present-users';
 import type { EditLease } from './use-edit-lease';
+import { isRefusedTyping } from './refused-typing';
 
 const NOBODY: ActivePresence[] = [];
 /** Long enough to cross from the avatar onto its card. */
@@ -208,21 +216,6 @@ export function LeaseTakeoverConfirm({
   );
 }
 
-/** Whether a key press was an attempt to write somewhere that takes no writing. */
-function isRefusedTyping(event: KeyboardEvent): boolean {
-  if (event.key.length !== 1 || event.key === ' ') {
-    return false;
-  }
-  if (event.metaKey || event.ctrlKey || event.altKey) {
-    return false;
-  }
-  const target = event.target;
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-    return target.readOnly;
-  }
-  return !(target instanceof HTMLElement && target.isContentEditable);
-}
-
 /**
  * The avatar of whoever is editing, first in the header's avatar row. The writer's
  * own avatar stands for their other tab. Its card says why and offers the way
@@ -308,13 +301,21 @@ export function LeaseAvatar({ className, ...props }: LeaseAvatarProps) {
     }
   };
 
-  const enter = () => {
-    focusOnOpen.current = false;
+  // A touch has no hover, and iOS Safari drops the click of a tap whose hover changes the page.
+  const enter = (event: PointerEvent) => {
+    // A touch keeps a card the mouse just left open, but never opens one.
     clearTimeout(closing.current);
+    if (event.pointerType === 'touch') {
+      return;
+    }
+    focusOnOpen.current = false;
     hovered.current = true;
     setOpen(true);
   };
-  const leave = () => {
+  const leave = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') {
+      return;
+    }
     clearTimeout(closing.current);
     closing.current = setTimeout(() => {
       // Only a card the pointer opened closes when the pointer goes.
@@ -519,7 +520,7 @@ export function LeaseOutdatedNotice({
     setReloading(true);
     const outcome = await onReload({ discardUnsaved: true });
     setReloading(false);
-    if (outcome === 'gone' || outcome === 'failed') {
+    if (outcome === 'gone' || outcome === 'failed' || outcome === 'superseded') {
       toast.error(`Couldn’t reload this ${resourceType}`);
     }
   };

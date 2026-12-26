@@ -10,6 +10,8 @@ const urlUtils = require('../../../shared/url-utils').default;
 const events = require('../../lib/common/events');
 const models = require('../../models');
 const { WebhookStore } = require('./webhook-store');
+const { PendingCheckoutRepository } = require('./pending-checkouts/repository');
+const db = require('../../data/db');
 const { getConfig } = require('./config');
 const settingsHelpers = require('../settings-helpers');
 const donationService = require('../donations').default;
@@ -40,9 +42,11 @@ const debouncedConfigureApi = _.debounce(() => {
   });
 }, 600);
 
+const tracking = stripeTracking({ tracer, meter });
+
 module.exports = new StripeService({
   labs,
-  tracking: stripeTracking({ tracer, meter }),
+  tracking,
   sentry,
   membersService,
   models: _.pick(models, [
@@ -64,6 +68,8 @@ module.exports = new StripeService({
   settingsCache,
   // Read each time it's used, as the site's uuid is a site fact (see docs/practices/dependencies.md).
   siteUuid: () => settingsCache.get('site_uuid'),
+  // Given `db` rather than `db.knex`, which isn't connected yet when this module is first required.
+  pendingCheckouts: new PendingCheckoutRepository({ db, logging, tracking }),
 });
 
 function stripeSettingsChanged(model) {

@@ -103,7 +103,16 @@ const Note = () => {
     };
   }, [hasMoreChildren, isLoadingMoreTopLevelReplies, loadMoreChildren]);
 
-  if (isLoading) {
+  // Articles are displayed in the reader, not the note view
+  const articleId = object?.type === 'Article' ? object.id : null;
+
+  useEffect(() => {
+    if (articleId) {
+      navigate(`/reader/${encodeURIComponent(articleId)}`, { replace: true });
+    }
+  }, [articleId, navigate]);
+
+  if (isLoading || articleId) {
     return (
       <Layout>
         <div className="mx-auto flex max-w-[620px] flex-col items-center gap-3 pt-9 lg:px-8">

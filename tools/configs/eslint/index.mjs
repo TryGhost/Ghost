@@ -385,3 +385,34 @@ export function nodeLibConfig(options = {}) {
     ...(testBlock ? [testBlock] : []),
   );
 }
+
+/**
+ * Build the flat ESLint config for a framework package under `framework/`:
+ * `nodeLibConfig()` with no default exports in source, because each category
+ * is one export of named functions and types. See framework/README.md.
+ *
+ * @returns {import('eslint').Linter.Config[]}
+ *
+ * @example
+ * // framework/support/eslint.config.mjs
+ * import {frameworkConfig} from '@internal/cfg-eslint';
+ * export default frameworkConfig();
+ */
+export function frameworkConfig() {
+  return nodeLibConfig({
+    extraSrcRules: {
+      'no-restricted-exports': [
+        'error',
+        {
+          restrictDefaultExports: {
+            direct: true,
+            named: true,
+            defaultFrom: true,
+            namedFrom: true,
+            namespaceFrom: true,
+          },
+        },
+      ],
+    },
+  });
+}

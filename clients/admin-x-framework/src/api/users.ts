@@ -98,7 +98,7 @@ export const useBrowseUsers = createInfiniteQuery<UsersResponseType & { isEnd: b
     const meta = pages[pages.length - 1].meta;
 
     return {
-      users: users,
+      users,
       meta,
       isEnd: meta ? meta.pagination.pages === meta.pagination.page : true,
     };
@@ -145,7 +145,7 @@ export const useUpdatePassword = createMutation<PasswordUpdateResponseType, Upda
       {
         user_id: userId,
         oldPassword: oldPassword || '',
-        newPassword: newPassword,
+        newPassword,
         ne2Password: confirmNewPassword,
       },
     ],

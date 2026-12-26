@@ -27,7 +27,7 @@ describe('{{tags}} helper', function () {
       testUtils.DataGenerator.forKnex.createTag({ name: 'bar' }),
     ];
 
-    const rendered = tagsHelper.call({ tags: tags }, { hash: { autolink: 'false' } });
+    const rendered = tagsHelper.call({ tags }, { hash: { autolink: 'false' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'foo, bar');
@@ -39,10 +39,7 @@ describe('{{tags}} helper', function () {
       testUtils.DataGenerator.forKnex.createTag({ name: 'ghost' }),
     ];
 
-    const rendered = tagsHelper.call(
-      { tags: tags },
-      { hash: { separator: '|', autolink: 'false' } },
-    );
+    const rendered = tagsHelper.call({ tags }, { hash: { separator: '|', autolink: 'false' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'haunted|ghost');
@@ -54,10 +51,7 @@ describe('{{tags}} helper', function () {
       testUtils.DataGenerator.forKnex.createTag({ name: 'ghost' }),
     ];
 
-    const rendered = tagsHelper.call(
-      { tags: tags },
-      { hash: { prefix: 'on ', autolink: 'false' } },
-    );
+    const rendered = tagsHelper.call({ tags }, { hash: { prefix: 'on ', autolink: 'false' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'on haunted, ghost');
@@ -69,10 +63,7 @@ describe('{{tags}} helper', function () {
       testUtils.DataGenerator.forKnex.createTag({ name: 'ghost' }),
     ];
 
-    const rendered = tagsHelper.call(
-      { tags: tags },
-      { hash: { suffix: ' forever', autolink: 'false' } },
-    );
+    const rendered = tagsHelper.call({ tags }, { hash: { suffix: ' forever', autolink: 'false' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'haunted, ghost forever');
@@ -85,7 +76,7 @@ describe('{{tags}} helper', function () {
     ];
 
     const rendered = tagsHelper.call(
-      { tags: tags },
+      { tags },
       { hash: { suffix: ' forever', prefix: 'on ', autolink: 'false' } },
     );
     assertExists(rendered);
@@ -100,7 +91,7 @@ describe('{{tags}} helper', function () {
     ];
 
     const rendered = tagsHelper.call(
-      { tags: tags },
+      { tags },
       { hash: { suffix: ' &bull;', prefix: '&hellip; ', autolink: 'false' } },
     );
     assertExists(rendered);
@@ -127,7 +118,7 @@ describe('{{tags}} helper', function () {
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[0].id })).returns('tag url 1');
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[1].id })).returns('tag url 2');
 
-    const rendered = tagsHelper.call({ tags: tags });
+    const rendered = tagsHelper.call({ tags });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="tag url 1">foo</a>, <a href="tag url 2">bar</a>');
@@ -141,7 +132,7 @@ describe('{{tags}} helper', function () {
 
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[0].id })).returns('tag url 1');
 
-    const rendered = tagsHelper.call({ tags: tags }, { hash: { limit: '1' } });
+    const rendered = tagsHelper.call({ tags }, { hash: { limit: '1' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="tag url 1">foo</a>');
@@ -155,7 +146,7 @@ describe('{{tags}} helper', function () {
 
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[1].id })).returns('tag url 2');
 
-    const rendered = tagsHelper.call({ tags: tags }, { hash: { from: '2' } });
+    const rendered = tagsHelper.call({ tags }, { hash: { from: '2' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="tag url 2">bar</a>');
@@ -169,7 +160,7 @@ describe('{{tags}} helper', function () {
 
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[0].id })).returns('tag url x');
 
-    const rendered = tagsHelper.call({ tags: tags }, { hash: { to: '1' } });
+    const rendered = tagsHelper.call({ tags }, { hash: { to: '1' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="tag url x">foo</a>');
@@ -185,7 +176,7 @@ describe('{{tags}} helper', function () {
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[1].id })).returns('tag url b');
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[2].id })).returns('tag url c');
 
-    const rendered = tagsHelper.call({ tags: tags }, { hash: { from: '2', to: '3' } });
+    const rendered = tagsHelper.call({ tags }, { hash: { from: '2', to: '3' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="tag url b">bar</a>, <a href="tag url c">baz</a>');
@@ -200,7 +191,7 @@ describe('{{tags}} helper', function () {
 
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[1].id })).returns('tag url b');
 
-    const rendered = tagsHelper.call({ tags: tags }, { hash: { from: '2', limit: '1' } });
+    const rendered = tagsHelper.call({ tags }, { hash: { from: '2', limit: '1' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), '<a href="tag url b">bar</a>');
@@ -217,7 +208,7 @@ describe('{{tags}} helper', function () {
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[1].id })).returns('tag url b');
     urlServiceGetUrlForResourceStub.withArgs(sinon.match({ id: tags[2].id })).returns('tag url c');
 
-    const rendered = tagsHelper.call({ tags: tags }, { hash: { from: '1', to: '3', limit: '2' } });
+    const rendered = tagsHelper.call({ tags }, { hash: { from: '1', to: '3', limit: '2' } });
     assertExists(rendered);
 
     assert.equal(
@@ -261,7 +252,7 @@ describe('{{tags}} helper', function () {
     });
 
     it('will not output internal tags by default', function () {
-      const rendered = tagsHelper.call({ tags: tags });
+      const rendered = tagsHelper.call({ tags });
 
       assert.equal(
         String(rendered),
@@ -273,13 +264,13 @@ describe('{{tags}} helper', function () {
     });
 
     it('should still correctly apply from & limit tags', function () {
-      const rendered = tagsHelper.call({ tags: tags }, { hash: { from: '2', limit: '2' } });
+      const rendered = tagsHelper.call({ tags }, { hash: { from: '2', limit: '2' } });
 
       assert.equal(String(rendered), '<a href="3">bar</a>, ' + '<a href="4">baz</a>');
     });
 
     it('should output all tags with visibility="all"', function () {
-      const rendered = tagsHelper.call({ tags: tags }, { hash: { visibility: 'all' } });
+      const rendered = tagsHelper.call({ tags }, { hash: { visibility: 'all' } });
 
       assert.equal(
         String(rendered),
@@ -292,7 +283,7 @@ describe('{{tags}} helper', function () {
     });
 
     it('should output all tags with visibility property set with visibility="public,internal"', function () {
-      const rendered = tagsHelper.call({ tags: tags }, { hash: { visibility: 'public,internal' } });
+      const rendered = tagsHelper.call({ tags }, { hash: { visibility: 'public,internal' } });
       assertExists(rendered);
 
       assert.equal(
@@ -306,7 +297,7 @@ describe('{{tags}} helper', function () {
     });
 
     it('Should output only internal tags with visibility="internal"', function () {
-      const rendered = tagsHelper.call({ tags: tags }, { hash: { visibility: 'internal' } });
+      const rendered = tagsHelper.call({ tags }, { hash: { visibility: 'internal' } });
       assertExists(rendered);
 
       assert.equal(String(rendered), '<a href="2">#bar</a>');

@@ -358,7 +358,7 @@ describe('Custom field outcomes', function () {
       const { values } = metafields;
       assert(values);
       const planned = await values.planWrite(values.unwrapWire({ custom: { [nickname]: 'Bex' } }), {
-        kind: 'staff',
+        kind: 'ghost',
       });
 
       await assert.rejects(

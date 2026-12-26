@@ -26,13 +26,40 @@ describe('sessionFailureOf', () => {
     expect(sessionFailureOf(apiError(409, 'APP_MANIFEST_UNREACHABLE'))).toEqual({
       code: 'APP_MANIFEST_UNREACHABLE',
       unconfirmed: false,
+      needsNewerGhost: undefined,
+    });
+  });
+
+  it('still says the app needs a later Ghost when Ghost gives no versions', () => {
+    const error = new JSONError(new Response(null, { status: 409 }), {
+      errors: [{ code: 'APP_GHOST_TOO_OLD', type: 'ConflictError', message: '' }],
+    } as unknown as ErrorResponse);
+
+    expect(sessionFailureOf(error)?.needsNewerGhost).toBe(
+      'This app needs a newer version of Ghost.',
+    );
+  });
+
+  it('keeps the code when Ghost’s message or context isn’t text', () => {
+    const error = new JSONError(new Response(null, { status: 409 }), {
+      errors: [{ code: 'APP_GHOST_TOO_OLD', type: 'ConflictError', message: 1, context: {} }],
+    } as unknown as ErrorResponse);
+
+    expect(sessionFailureOf(error)).toEqual({
+      code: 'APP_GHOST_TOO_OLD',
+      unconfirmed: false,
+      needsNewerGhost: 'This app needs a newer version of Ghost.',
     });
   });
 
   it.each(['APP_IDENTITY_MISMATCH', 'APP_CHALLENGE_FAILED', 'APP_BACKEND_KEY_RETIRED'])(
     'says Ghost couldn’t confirm the app for %s',
     (code) => {
-      expect(sessionFailureOf(apiError(409, code))).toEqual({ code, unconfirmed: true });
+      expect(sessionFailureOf(apiError(409, code))).toEqual({
+        code,
+        unconfirmed: true,
+        needsNewerGhost: undefined,
+      });
     },
   );
 
@@ -104,6 +131,19 @@ describe('refusesStaffUser', () => {
     expect(refusesStaffUser(apiError(403, null, 'NoPermissionError'))).toBe(true);
     expect(refusesStaffUser(apiError(409, 'APP_SESSION_ENDED'))).toBe(false);
   });
+
+  // Ghost refuses an app's call with these codes. They say nothing about the staff user or the
+  // session, so the app keeps running and gets the answer.
+  it.each(['APP_NOT_ALLOWED', 'APP_SCOPE_REQUIRED'])(
+    'treats %s as neither a refusal of the staff user nor the end of the session',
+    (code) => {
+      const refused = apiError(403, code, 'NoPermissionError');
+      expect(refusesStaffUser(refused)).toBe(false);
+      expect(endsAppSession(refused)).toBe(false);
+      expect(sessionFailureOf(refused)).toBeUndefined();
+      expect(siteBlocksApps(refused)).toBeUndefined();
+    },
+  );
 
   it('leaves an expired staff session to Admin’s sign-in handling', () => {
     const expired = new SessionExpiredError(new Response(null, { status: 403 }), {

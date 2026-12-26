@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as dns from 'node:dns/promises';
-import { shuffle } from 'lodash-es';
+import { shuffle } from 'lodash';
 import { getInboxLinks } from '../../../../core/server/lib/get-inbox-links';
 
 describe('getInboxLinks', function () {

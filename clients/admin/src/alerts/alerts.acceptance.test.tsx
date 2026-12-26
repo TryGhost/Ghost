@@ -67,7 +67,7 @@ describe('Server notifications', () => {
 
     await expect
       .element(alertsScreen.alert(/security update is available/))
-      .toHaveTextContent('A security update is available. Learn more');
+      .toMatchTextContent('A security update is available. Learn more');
     await expect
       .element(alertsScreen.alert(/security update/).getByRole('link', { name: 'Learn more' }))
       .toHaveAttribute('href', 'https://ghost.org/');

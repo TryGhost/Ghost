@@ -45,8 +45,9 @@ The factory throws on any option it does not define. Its valid keys are
 Ghost's filename rule, `ghost/filenames/match-regex`, needs turning off for
 this package in either of two cases:
 
-- an imported file name is not lower-case, such as `lib/DomainEvents.js`, and
-  renaming it is modernization work;
+- an imported file name does not match the rule's pattern `^[a-z0-9.-]+$`,
+  such as `lib/DomainEvents.js` or `lib/domain_events.js`, and renaming it is
+  modernization work;
 - an imported file has a top-level `module.exports = <identifier>;`. Under
   ESLint 9 the rule then crashes with `context.getScope is not a function`
   before it looks at the file name, so a compliant name such as

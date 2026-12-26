@@ -7,8 +7,9 @@ const { LinkRedirect } = require('./link-redirect');
  * @prop {(url: URL) => Promise<LinkRedirect|undefined>} getByURL
  * @prop {(automationActionRevisionId: string, url: URL) => Promise<LinkRedirect|undefined>} getByAutomationActionRevisionAndURL
  * @prop {({filter: string}) => Promise<LinkRedirect[]>} getAll
- * @prop {({filter: string}) => Promise<String[]>} getFilteredIds
+ * @prop {({filter: import('../../lib/filters').Condition}) => Promise<String[]>} getFilteredIds
  * @prop {(linkRedirect: LinkRedirect) => Promise<void>} save
+ * @prop {(model: object) => LinkRedirect} fromModel
  */
 
 // Placeholder pattern for member UUID in redirect destinations
@@ -73,6 +74,15 @@ class LinkRedirectsService {
    */
   async getFilteredIds(options) {
     return await this.#linkRedirectRepository.getFilteredIds(options);
+  }
+
+  /**
+   * Converts a redirect row into a LinkRedirect
+   * @param {object} model - Bookshelf Redirect model instance
+   * @returns {LinkRedirect}
+   */
+  fromModel(model) {
+    return this.#linkRedirectRepository.fromModel(model);
   }
 
   /**

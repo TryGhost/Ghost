@@ -131,7 +131,7 @@ const Newsletters: React.FC<{ keywords: string[] }> = ({ keywords }) => {
         }
         confirm({
           title: 'Error verifying email address',
-          prompt: prompt,
+          prompt,
           okLabel: 'Close',
           cancelLabel: '',
           onOk: (confirmModal) => confirmModal?.remove(),

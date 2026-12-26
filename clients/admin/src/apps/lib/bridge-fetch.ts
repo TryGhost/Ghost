@@ -13,9 +13,10 @@ export type AdminApiFetch = (request: FetchRequest, signal: AbortSignal) => Prom
 
 /**
  * Sends the requests an app asks for, only to the Admin API under `apiRoot`. `request` is already
- * validated. This function checks where its path leads and what it sends, and refuses a path that
- * leaves the API, or a request the allowlist doesn't allow or that needs a scope the installation
- * wasn't approved for, before anything reaches the network.
+ * validated. Ghost's server decides what the app may call, so any path within the API is sent and
+ * the app gets the server's answer, refusals included. This function refuses a path that leaves
+ * the API, or a request a check in `server-gaps.ts` refuses (`checkAdminApiRequest`), before
+ * anything reaches the network.
  * It also drops headers that only Admin sets, so none of the app's headers can replace Admin's,
  * whatever reaches this function.
  *
@@ -30,7 +31,10 @@ export function createAdminApiFetch({
 }: {
   /** The Admin API's root URL, as Admin's own requests use it. */
   apiRoot: URL;
-  /** The scopes in the approved manifest the app session is pinned to. */
+  /**
+   * The scopes in the approved manifest the app session is pinned to. The checks on `include`
+   * and `order` in `server-gaps.ts` read them.
+   */
   approvedScopes: ReadonlySet<AppPermissionKey>;
   ghostVersion?: string;
   /** The app session's token, which the app's frame never sees. */

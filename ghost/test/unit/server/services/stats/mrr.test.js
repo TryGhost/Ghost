@@ -63,9 +63,9 @@ describe('MrrStatsService', function () {
      */
     function assertMrrEntry(result, date, mrr, currency = 'usd') {
       assert.deepEqual(result, {
-        date: date,
-        mrr: mrr,
-        currency: currency,
+        date,
+        mrr,
+        currency,
       });
     }
 

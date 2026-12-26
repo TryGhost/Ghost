@@ -1,3 +1,5 @@
+import { keepPreviousData } from '@tanstack/react-query';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { ALL_AUDIENCES } from '@/shared/analytics/constants';
 import { formatQueryDate, getRangeDates } from '@/shared/analytics/chart-helpers';
 import { getAudienceQueryParam } from '@/shared/analytics/audience';
@@ -8,6 +10,7 @@ export const useTopSourcesGrowth = (
   orderBy: string = 'signups desc',
   limit: number = 50,
 ) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   const { startDate, endDate, timezone } = getRangeDates(range);
 
   const searchParams: Record<string, string> = {
@@ -22,5 +25,9 @@ export const useTopSourcesGrowth = (
     searchParams.timezone = timezone;
   }
 
-  return useTopSourcesGrowthAPI({ searchParams });
+  return useTopSourcesGrowthAPI({
+    searchParams,
+    // Keep the sources sheet mounted while a new sort order loads.
+    placeholderData: mobile ? keepPreviousData : undefined,
+  });
 };

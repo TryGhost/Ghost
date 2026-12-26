@@ -61,6 +61,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={isLoading || disabled}
         {...props}
         data-control-shape={resolvedShape}
+        data-variant={variant ?? 'default'}
       >
         {isLoading ? (
           <>

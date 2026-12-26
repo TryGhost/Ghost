@@ -7,7 +7,6 @@ import {
   useNavigationStack,
 } from '@tryghost/admin-x-framework';
 import { cn, formatNumber } from '@tryghost/shade/utils';
-import { useShade } from '@tryghost/shade/app';
 
 import { sidebarMenuLinkClassName } from './sidebar-menu-link-class';
 import { useAppBasePath } from '@src/hooks/use-app-base-path';
@@ -30,8 +29,7 @@ const SidebarMenuLink = React.forwardRef<HTMLButtonElement, SidebarButtonProps>(
     const isActive =
       fullPath && (location.pathname === fullPath || location.pathname.startsWith(`${fullPath}/`));
 
-    const { admin7Design } = useShade();
-    const linkClass = sidebarMenuLinkClassName({ admin7Design, isActive: Boolean(isActive) });
+    const linkClass = sidebarMenuLinkClassName({ isActive: Boolean(isActive) });
 
     const badge =
       count && count > 0 ? (

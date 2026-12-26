@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isValidSlug, getTargetMigrationFolder, createMigration } from '../create-migration.ts';
+import { isValidSlug, createMigration } from '../create-migration.ts';
 
 describe('gx/create-migration', function () {
   describe('isValidSlug', function () {
@@ -30,28 +30,6 @@ describe('gx/create-migration', function () {
       assert.ok(!isValidSlug('double--hyphen'));
       assert.ok(!isValidSlug('special!chars'));
       assert.ok(!isValidSlug('path/slash'));
-    });
-  });
-
-  describe('getTargetMigrationFolder', function () {
-    it('targets the minor after the last published version when package is on the patch RC', function () {
-      assert.equal(getTargetMigrationFolder('6.34.1-rc.0', '6.34.0'), '6.35');
-      assert.equal(getTargetMigrationFolder('6.34.2-rc.0', '6.34.0'), '6.35');
-    });
-
-    it('stays on the current minor when package is already promoted to the next minor RC', function () {
-      assert.equal(getTargetMigrationFolder('6.35.0-rc.0', '6.34.0'), '6.35');
-      assert.equal(getTargetMigrationFolder('6.35.0-rc.3', '6.34.0'), '6.35');
-    });
-
-    it('targets the next minor when package is sitting on a stable version', function () {
-      assert.equal(getTargetMigrationFolder('6.34.0', '6.34.0'), '6.35');
-      assert.equal(getTargetMigrationFolder('5.75.0', '5.75.0'), '5.76');
-    });
-
-    it('does not double-bump when package is further ahead than next-of-published', function () {
-      // Hypothetical recovery state — package was manually promoted ahead
-      assert.equal(getTargetMigrationFolder('6.36.0-rc.0', '6.34.0'), '6.36');
     });
   });
 
@@ -93,19 +71,23 @@ describe('gx/create-migration', function () {
       return packageJson.version;
     }
 
-    it('creates a migration file in the next-minor folder when on a patch RC', function () {
+    const versionsDir = () =>
+      path.join(coreDir, 'core', 'server', 'data', 'migrations', 'versions');
+
+    it('creates a migration file in the next folder', function () {
       writePackageJson(coreDir, '6.34.1-rc.0');
 
       const result = createMigration({
         slug: 'add-column',
         coreDir,
         date: new Date('2026-02-23T10:30:00Z'),
-        lastPublishedVersion: '6.34.0',
       });
 
+      assert.equal(
+        result.migrationPath,
+        path.join(versionsDir(), 'next', '2026-02-23-10-30-00-add-column.ts'),
+      );
       assert.ok(fs.existsSync(result.migrationPath));
-      assert.ok(result.migrationPath.includes(path.join('versions', '6.35')));
-      assert.ok(result.migrationPath.endsWith('2026-02-23-10-30-00-add-column.ts'));
     });
 
     it('writes the migration template', function () {
@@ -115,7 +97,6 @@ describe('gx/create-migration', function () {
         slug: 'test-migration',
         coreDir,
         date: new Date('2026-01-01T00:00:00Z'),
-        lastPublishedVersion: '6.34.0',
       });
 
       const content = fs.readFileSync(migrationPath, 'utf8');
@@ -125,109 +106,60 @@ describe('gx/create-migration', function () {
       assert.ok(content.includes('export default /**/;'));
     });
 
-    it('creates the version directory if it does not exist', function () {
+    it('places subsequent migrations in the next folder too', function () {
       writePackageJson(coreDir, '6.34.1-rc.0');
+      fs.mkdirSync(path.join(versionsDir(), 'next'));
+      fs.writeFileSync(path.join(versionsDir(), 'next', '.gitkeep'), '');
 
-      const versionDir = path.join(
-        coreDir,
-        'core',
-        'server',
-        'data',
-        'migrations',
-        'versions',
-        '6.35',
-      );
-      assert.ok(!fs.existsSync(versionDir));
-
-      createMigration({
-        slug: 'new-folder',
-        coreDir,
-        date: new Date('2026-01-01T00:00:00Z'),
-        lastPublishedVersion: '6.34.0',
-      });
-
-      assert.ok(fs.existsSync(versionDir));
-    });
-
-    it('promotes package.json from patch RC to next-minor RC on first migration of the cycle', function () {
-      writePackageJson(coreDir, '6.34.1-rc.0');
-
-      const { rcVersion } = createMigration({
+      const first = createMigration({
         slug: 'first-migration',
         coreDir,
         date: new Date('2026-01-01T00:00:00Z'),
-        lastPublishedVersion: '6.34.0',
       });
-
-      assert.equal(rcVersion, '6.35.0-rc.0');
-      assert.equal(readVersion(coreDir), '6.35.0-rc.0');
-    });
-
-    it('promotes from a stable version when no RC exists yet', function () {
-      writePackageJson(coreDir, '6.34.0');
-
-      const { rcVersion } = createMigration({
-        slug: 'first-migration',
-        coreDir,
-        date: new Date('2026-01-01T00:00:00Z'),
-        lastPublishedVersion: '6.34.0',
-      });
-
-      assert.equal(rcVersion, '6.35.0-rc.0');
-      assert.equal(readVersion(coreDir), '6.35.0-rc.0');
-    });
-
-    it('promotes admin package.json alongside core', function () {
-      writePackageJson(coreDir, '6.34.1-rc.0');
-
-      const adminDir = path.join(tmpDir, 'admin');
-      fs.mkdirSync(adminDir, { recursive: true });
-      writePackageJson(adminDir, '6.34.1-rc.0');
-
-      createMigration({
-        slug: 'with-admin',
-        coreDir,
-        date: new Date('2026-01-01T00:00:00Z'),
-        lastPublishedVersion: '6.34.0',
-      });
-
-      assert.equal(readVersion(adminDir), '6.35.0-rc.0');
-    });
-
-    it('does not bump when already on the target minor RC', function () {
-      writePackageJson(coreDir, '6.35.0-rc.0');
-
-      const { rcVersion } = createMigration({
+      const second = createMigration({
         slug: 'second-migration',
         coreDir,
-        date: new Date('2026-01-01T00:00:00Z'),
-        lastPublishedVersion: '6.34.0',
+        date: new Date('2026-01-02T00:00:00Z'),
       });
 
-      assert.equal(rcVersion, null);
-      assert.equal(readVersion(coreDir), '6.35.0-rc.0');
+      assert.equal(path.dirname(first.migrationPath), path.join(versionsDir(), 'next'));
+      assert.equal(path.dirname(second.migrationPath), path.join(versionsDir(), 'next'));
     });
 
-    it('places subsequent migrations in the same folder as the first', function () {
+    it('uses the next folder beside a numbered folder that is not released yet', function () {
       writePackageJson(coreDir, '6.35.0-rc.0');
+      fs.mkdirSync(path.join(versionsDir(), '6.35'));
 
       const result = createMigration({
         slug: 'rc-migration',
         coreDir,
         date: new Date('2026-01-01T00:00:00Z'),
-        lastPublishedVersion: '6.34.0',
       });
 
-      assert.ok(result.migrationPath.includes(path.join('versions', '6.35')));
+      assert.equal(path.dirname(result.migrationPath), path.join(versionsDir(), 'next'));
+      assert.deepEqual(fs.readdirSync(path.join(versionsDir(), '6.35')), []);
+    });
+
+    it('leaves the package versions as they are', function () {
+      writePackageJson(coreDir, '6.34.1-rc.0');
+      const adminDir = path.join(tmpDir, 'admin');
+      fs.mkdirSync(adminDir, { recursive: true });
+      writePackageJson(adminDir, '6.34.1-rc.0');
+
+      createMigration({
+        slug: 'first-migration',
+        coreDir,
+        date: new Date('2026-01-01T00:00:00Z'),
+      });
+
+      assert.equal(readVersion(coreDir), '6.34.1-rc.0');
+      assert.equal(readVersion(adminDir), '6.34.1-rc.0');
     });
 
     it('throws for invalid slug', function () {
       writePackageJson(coreDir, '6.34.1-rc.0');
 
-      assert.throws(
-        () => createMigration({ slug: 'INVALID', coreDir, lastPublishedVersion: '6.34.0' }),
-        /Invalid slug/,
-      );
+      assert.throws(() => createMigration({ slug: 'INVALID', coreDir }), /Invalid slug/);
     });
 
     it('throws for missing slug', function () {
@@ -235,15 +167,14 @@ describe('gx/create-migration', function () {
 
       assert.throws(
         // Exercise an untyped caller omitting the required slug.
-        () =>
-          Reflect.apply(createMigration, undefined, [{ coreDir, lastPublishedVersion: '6.34.0' }]),
+        () => Reflect.apply(createMigration, undefined, [{ coreDir }]),
         /Invalid slug/,
       );
     });
   });
 });
 
-test('gx migration uses stable tags and writes into its checkout from another directory', () => {
+test('gx migration writes into its checkout from another directory', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gx-migration-cli-'));
   try {
     const gxDir = path.join(root, 'tools/gx');
@@ -261,38 +192,20 @@ test('gx migration uses stable tags and writes into its checkout from another di
       path.join(root, 'ghost/package.json'),
       JSON.stringify({ version: '6.34.1-rc.0' }),
     );
-    execFileSync('git', ['init', '--quiet'], { cwd: root });
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'user.name=Test',
-        '-c',
-        'user.email=test@example.com',
-        'commit',
-        '--allow-empty',
-        '--quiet',
-        '-m',
-        'fixture',
-      ],
-      { cwd: root },
-    );
-    execFileSync('git', ['tag', 'v6.34.0'], { cwd: root });
-    execFileSync('git', ['tag', 'v6.99.0-rc.0'], { cwd: root });
     const cli = path.join(gxDir, 'cli.ts');
     const result = spawnSync(process.execPath, [cli, 'generate', 'migration', 'add-example'], {
       cwd: os.tmpdir(),
       encoding: 'utf8',
     });
     assert.equal(result.status, 0, result.stderr);
-    const folder = path.join(root, 'ghost/core/server/data/migrations/versions/6.35');
+    const folder = path.join(root, 'ghost/core/server/data/migrations/versions/next');
     assert.match(
       fs.readdirSync(folder)[0] ?? '',
       /^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-add-example\.ts$/,
     );
     assert.equal(
       JSON.parse(fs.readFileSync(path.join(root, 'ghost/package.json'), 'utf8')).version,
-      '6.35.0-rc.0',
+      '6.34.1-rc.0',
     );
     const usage = spawnSync(process.execPath, [cli, 'generate', 'migration'], {
       cwd: os.tmpdir(),

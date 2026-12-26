@@ -11,6 +11,7 @@ const postsMapper = require('../../core/server/api/endpoints/utils/serializers/o
 const memberAttribution = require('../../core/server/services/member-attribution').default;
 const commentsService = require('../../core/server/services/comments').default;
 const db = require('../../core/server/data/db');
+const { parseCondition } = require('../../core/server/lib/filters');
 
 // Drives the real Content API pipeline — input serializer, model fetch, output
 // mapper, URL service — over a `/{primary_tag}/{slug}/` permalink, the shape
@@ -122,7 +123,7 @@ describe('Integration: Content API URL serialization (primary_tag permalinks)', 
       original: { context: {} },
       options: {
         context: { public: true },
-        filter: filter || `slug:${slug}`,
+        filter: parseCondition(filter || `slug:${slug}`),
       },
     };
     if (fields) {

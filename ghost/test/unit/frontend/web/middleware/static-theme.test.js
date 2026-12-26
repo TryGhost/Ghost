@@ -373,6 +373,18 @@ describe('staticTheme', function () {
       sinon.assert.calledWith(setHeaderStub, 'Content-Type', 'application/json');
     });
 
+    it('should serve .well-known/apple-developer-merchantid-domain-association as text', async function () {
+      req.path = '/.well-known/apple-developer-merchantid-domain-association';
+
+      await callStaticTheme();
+      sinon.assert.called(expressStaticStub);
+
+      const options = expressStaticStub.firstCall.args[1];
+      const setHeaderStub = sinon.stub();
+      options.setHeaders({ setHeader: setHeaderStub });
+      sinon.assert.calledWith(setHeaderStub, 'Content-Type', 'text/plain');
+    });
+
     it('should fall through when request differs from exact path', async function () {
       req.path = '/.WELL-KNOWN/apple-app-site-association.json';
 

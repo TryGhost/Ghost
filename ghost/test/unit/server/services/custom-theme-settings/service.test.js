@@ -3,10 +3,10 @@ const { setImmediate } = require('node:timers/promises');
 
 const _ = require('lodash');
 const sinon = require('sinon');
-const nql = require('@tryghost/nql-lang');
 
 const Cache = require('../../../../../core/shared/custom-theme-settings-cache/custom-theme-settings-cache');
 const Service = require('../../../../../core/server/services/custom-theme-settings/custom-theme-settings-service');
+const { builder: f, parseFilter } = require('../../../../../core/server/lib/filters');
 
 function makeModelInstance(data) {
   const instance = Object.assign({}, data, {
@@ -30,12 +30,7 @@ class ModelStub {
     let foundSettings = this.knownSettings;
 
     if (options.filter) {
-      // we only use 'theme:{themeName}' in filters
-      const [key, value] = options.filter.split(':');
-      const matcher = {};
-      matcher[key] = value.replace(/^'|'$/g, '');
-
-      foundSettings = this.knownSettings.filter(_.matches(matcher));
+      foundSettings = this.knownSettings.filter(_.matches(options.filter.node));
     }
 
     return {
@@ -133,8 +128,8 @@ describe('Service', function () {
       });
 
       sinon.assert.calledTwice(model.findAll);
-      assert.equal(model.findAll.getCall(0).firstArg.filter, `theme:'test'`);
-      assert.equal(model.findAll.getCall(1).firstArg.filter, `theme:'test'`);
+      assert.deepEqual(model.findAll.getCall(0).firstArg.filter.node, parseFilter(`theme:'test'`));
+      assert.deepEqual(model.findAll.getCall(1).firstArg.filter.node, parseFilter(`theme:'test'`));
 
       // destroys records that no longer exist in theme
       sinon.assert.calledOnceWithExactly(model.destroyMany, [1]);
@@ -348,9 +343,9 @@ describe('Service', function () {
 
       // looks for existing settings once when they match, twice when they need syncing
       sinon.assert.calledThrice(model.findAll);
-      assert.equal(model.findAll.getCall(0).firstArg.filter, `theme:'test'`);
-      assert.equal(model.findAll.getCall(1).firstArg.filter, `theme:'new'`);
-      assert.equal(model.findAll.getCall(2).firstArg.filter, `theme:'new'`);
+      assert.deepEqual(model.findAll.getCall(0).firstArg.filter.node, parseFilter(`theme:'test'`));
+      assert.deepEqual(model.findAll.getCall(1).firstArg.filter.node, parseFilter(`theme:'new'`));
+      assert.deepEqual(model.findAll.getCall(2).firstArg.filter.node, parseFilter(`theme:'new'`));
 
       // adds new settings
       sinon.assert.calledTwice(model.add);
@@ -402,7 +397,7 @@ describe('Service', function () {
       sinon.assert.calledOnce(model.findAll);
     });
 
-    it('generates a valid filter string for theme names with dots', async function () {
+    it('filters on a theme name with dots', async function () {
       await service.activateTheme('4.1.1-test', {
         name: 'casper',
         customSettings: {
@@ -418,11 +413,14 @@ describe('Service', function () {
 
       sinon.assert.calledTwice(model.findAll);
 
-      assert(model.findAll.getCall(0).firstArg.filter);
-      assert.doesNotThrow(() => nql.parse(model.findAll.getCall(0).firstArg.filter));
-
-      assert(model.findAll.getCall(1).firstArg.filter);
-      assert.doesNotThrow(() => nql.parse(model.findAll.getCall(1).firstArg.filter));
+      assert.deepEqual(
+        model.findAll.getCall(0).firstArg.filter.node,
+        parseFilter(`theme:'4.1.1-test'`),
+      );
+      assert.deepEqual(
+        model.findAll.getCall(1).firstArg.filter.node,
+        parseFilter(`theme:'4.1.1-test'`),
+      );
     });
 
     it('takes the repository lock, then reads and writes in the same transaction', async function () {
@@ -576,7 +574,7 @@ describe('Service', function () {
       );
 
       model.add = originalAdd;
-      const stored = (await model.findAll({ filter: `theme:'test'` })).toJSON();
+      const stored = (await model.findAll({ filter: f.eq('theme', 'test') })).toJSON();
       assert.deepEqual(
         stored.map((setting) => setting.key),
         ['one', 'two'],
@@ -681,7 +679,7 @@ describe('Service', function () {
 
   describe('copySettingsBetweenThemes()', function () {
     const settingsForTheme = async (themeName) => {
-      const collection = await model.findAll({ filter: `theme:'${themeName}'` });
+      const collection = await model.findAll({ filter: f.eq('theme', themeName) });
       return collection
         .toJSON()
         .map(({ theme, key, type, value }) => ({ theme, key, type, value }));
@@ -694,7 +692,7 @@ describe('Service', function () {
       // concurrent copies can't both see an empty destination
       const destinationCheck = model.findAll
         .getCalls()
-        .find((call) => call.firstArg.filter === `theme:'test-edited'`);
+        .find((call) => _.isEqual(call.firstArg.filter.node, parseFilter(`theme:'test-edited'`)));
       assert.equal(destinationCheck.firstArg.transacting, model.lastTransacting);
       assert.equal(destinationCheck.firstArg.forUpdate, true);
 

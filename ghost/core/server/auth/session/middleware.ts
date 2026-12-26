@@ -92,10 +92,10 @@ export default function SessionMiddleware({ sessionService }: { sessionService: 
   }
 
   return {
-    createSession: createSession,
-    logout: logout,
-    authenticate: authenticate,
-    sendAuthCode: sendAuthCode,
-    verifyAuthCode: verifyAuthCode,
+    createSession,
+    logout,
+    authenticate,
+    sendAuthCode,
+    verifyAuthCode,
   };
 }

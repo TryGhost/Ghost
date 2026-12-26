@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 const errors = require('@tryghost/errors');
-const logging = require('@tryghost/logging');
 import type { Invites } from '../../../../../core/server/services/invites/invites';
 
 const rootPath = require.resolve('../../../../../core/server/services/invites');
@@ -9,6 +9,7 @@ const settingsCache = require('../../../../../core/shared/settings-cache');
 const settingsHelpers = require('../../../../../core/server/services/settings-helpers');
 const mailService = require('../../../../../core/server/lib/mail');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 
 describe('Invites service root', function () {
   const sandbox = sinon.createSandbox();
@@ -24,6 +25,7 @@ describe('Invites service root', function () {
   let getDomain: sinon.SinonStub;
   let getAdminUrl: sinon.SinonStub;
   let warn: sinon.SinonStub;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(async function () {
     previousModule = require.cache[rootPath];
@@ -51,9 +53,10 @@ describe('Invites service root', function () {
       .stub(urlUtils, 'urlFor')
       .withArgs('admin', true)
       .returns('https://example.com/blog/ghost/');
-    warn = sandbox.stub(logging, 'warn');
+    logging = createLoggingFake();
+    warn = logging.warn;
     const invites = require(rootPath).default;
-    await invites.init();
+    await invites.init({ limits: getLimitService(), logging });
     invitesService = invites.service;
     input = {
       api,
@@ -76,6 +79,22 @@ describe('Invites service root', function () {
     assert.equal(require(rootPath).default.service, invitesService);
     sinon.assert.notCalled(render);
     sinon.assert.notCalled(api.mail.send);
+  });
+
+  it('checks staff limits with the limit service boot passes it', async function () {
+    delete require.cache[rootPath];
+    const limits = {
+      isLimited: sinon.stub().returns(false),
+      errorIfWouldGoOverLimit: sinon.stub(),
+    };
+    const root = require(rootPath).default;
+    await root.init({ limits, logging });
+
+    await root.service.add(input);
+
+    sinon.assert.calledWith(limits.isLimited, 'allStaff');
+    sinon.assert.calledWith(limits.isLimited, 'inviteEmails');
+    sinon.assert.calledOnce(api.mail.send);
   });
 
   it('sends the rendered invitation before marking it sent and returns the updated invite', async function () {

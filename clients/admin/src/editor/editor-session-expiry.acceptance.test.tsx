@@ -106,9 +106,9 @@ async function appendToBody(text: string) {
 /** Edits until the save fails and the dialog asks for the password. */
 async function expireDuringEdit() {
   await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-  await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+  await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
   await appendToBody(' and more');
-  await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+  await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
 }
 
 async function signIn(password: string) {
@@ -156,7 +156,7 @@ describe('Post editor session expiry', () => {
     await expect.poll(() => document.activeElement?.id).toBe('reauth-password');
     await expect
       .element(editorScreen.bodyBehindDialog())
-      .toHaveTextContent('Hello from React and more');
+      .toMatchTextContent('Hello from React and more');
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
     expect(saveApi.requests).toHaveLength(1);
   });
@@ -173,7 +173,7 @@ describe('Post editor session expiry', () => {
     expect(sessionApi.lastRequest?.body).toEqual({ username: EMAIL, password: PASSWORD });
     await expect.poll(() => restoredApi.requests.length).toBe(1);
     expect(submittedBody(restoredApi)).toContain('Hello from React and more');
-    await expect.element(editorScreen.status()).toHaveTextContent('Saved');
+    await expect.element(editorScreen.status()).toMatchTextContent('Saved');
   });
 
   it('names a wrong password and keeps asking', async () => {
@@ -185,11 +185,11 @@ describe('Post editor session expiry', () => {
 
     await expect
       .element(editorScreen.reauthError())
-      .toHaveTextContent('Your password is incorrect.');
+      .toMatchTextContent('Your password is incorrect.');
     await expect.element(editorScreen.reauthDialog()).toBeVisible();
     await expect
       .element(editorScreen.bodyBehindDialog())
-      .toHaveTextContent('Hello from React and more');
+      .toMatchTextContent('Hello from React and more');
     expect(saveApi.requests).toHaveLength(1);
   });
 
@@ -200,13 +200,13 @@ describe('Post editor session expiry', () => {
     await expireDuringEdit();
 
     await signIn(PASSWORD);
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('2FA confirmation');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('2FA confirmation');
 
     await editorScreen.reauthCode().fill('000000');
     await editorScreen.reauthVerify().click();
     await expect
       .element(editorScreen.reauthError())
-      .toHaveTextContent('Your verification code is incorrect.');
+      .toMatchTextContent('Your verification code is incorrect.');
 
     const verifyApi = fakeAdminEndpoint('PUT', '/session/verify/', () => 'OK');
     const restoredApi = restoreSaves();
@@ -261,7 +261,7 @@ describe('Post editor session expiry', () => {
 
     await editorScreen.reauthResend().click();
 
-    await expect.element(editorScreen.reauthError()).toHaveTextContent('Too many attempts.');
+    await expect.element(editorScreen.reauthError()).toMatchTextContent('Too many attempts.');
     await expect.element(editorScreen.reauthResend()).toBeEnabled();
   });
 
@@ -272,14 +272,14 @@ describe('Post editor session expiry', () => {
     await editorScreen.cancelReauth().click();
 
     await expect(editorScreen.reauthDialog()).toHaveCount(0);
-    await expect.element(editorScreen.saveError()).toHaveTextContent('session expired');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.saveError()).toMatchTextContent('session expired');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
     expect(saveApi.requests).toHaveLength(1);
 
     // The banner's retry is the way back in: the save fails again and the dialog returns.
     await editorScreen.retrySave().click();
 
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
     await expect.poll(() => saveApi.requests.length).toBe(2);
   });
 
@@ -290,8 +290,8 @@ describe('Post editor session expiry', () => {
     await userEvent.keyboard('{Escape}');
 
     await expect(editorScreen.reauthDialog()).toHaveCount(0);
-    await expect.element(editorScreen.saveError()).toHaveTextContent('session expired');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.saveError()).toMatchTextContent('session expired');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
     expect(saveApi.requests).toHaveLength(1);
   });
 
@@ -304,7 +304,7 @@ describe('Post editor session expiry', () => {
     fakeAdminEndpoint('POST', '/session/', () => 'Created', { status: 201 });
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
     expect(newslettersApi.requests).toHaveLength(1);
 
@@ -329,11 +329,11 @@ describe('Post editor session expiry', () => {
     await expect(editorScreen.reauthDialog()).toHaveCount(0);
     await expect
       .element(editorScreen.publishInputsError())
-      .toHaveTextContent('Your session expired. Retry to sign in again.');
+      .toMatchTextContent('Your session expired. Retry to sign in again.');
     await expect.element(editorScreen.publishButton()).toBeDisabled();
 
     await editorScreen.retryPublishInputs().click();
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
   });
 
   it('does not ask again when a later read of the publish settings fails after the sign-in was cancelled', async () => {
@@ -375,7 +375,7 @@ describe('Post editor session expiry', () => {
     await editorScreen.publishButton().click();
 
     await expect.element(publishScreen.options()).toBeVisible();
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
     expect(settingsApi.requests.length).toBeGreaterThan(0);
 
     // Declared after the expired fake, so the check after sign-in is answered.
@@ -398,7 +398,7 @@ describe('Post editor session expiry', () => {
         boot: { browseNotifications: { response: { notifications: [SERVER_NOTICE] } } },
       }),
     );
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
     const leaving = recordLeavingThePage();
@@ -407,10 +407,10 @@ describe('Post editor session expiry', () => {
     await expect.poll(() => closeNotice.requests.length).toBe(1);
     await userEvent.keyboard('{Meta>}s{/Meta}');
 
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
     await expect
       .element(editorScreen.bodyBehindDialog())
-      .toHaveTextContent('Hello from React and more');
+      .toMatchTextContent('Hello from React and more');
     expect(leaving).toHaveLength(0);
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
   });
@@ -422,7 +422,7 @@ describe('Post editor session expiry', () => {
     const saveApi = fakeAdminEndpoint('PUT', POST_ROUTE, SESSION_GONE, { status: 401 });
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await editorScreen.titleInput().fill('Brand New Name');
     await userEvent.tab();
 

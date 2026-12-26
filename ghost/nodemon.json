@@ -28,6 +28,8 @@
     "../packages/limit-service/src",
     "../packages/metafield-csv/src",
     "../contracts/metafield-types/src",
+    "../framework/foundation/src",
+    "../framework/support/src",
     "../packages/nql-string/src",
     "../packages/parse-email-address/src"
   ],
@@ -39,5 +41,5 @@
     "core/frontend/public/cards.manifest.json"
   ],
   "ext": "js,mjs,cjs,json,ts,tsx,css",
-  "exec": "node scripts/build-stale-assets.mts; exec node --conditions=source --import=tsx"
+  "exec": "node scripts/build-stale-assets.mts; exec node --disable-proto=delete --conditions=source --import=tsx"
 }

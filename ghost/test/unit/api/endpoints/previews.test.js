@@ -48,18 +48,14 @@ describe('Previews controller', function () {
       assert.deepEqual(frame.forcedUrlRelations, ['authors']);
     });
 
-    it('sets frame.apiType to content when a member_status is provided', async function () {
-      const frame = { options: { member_status: 'free' } };
-      await previewsController.read.query(frame);
+    it('marks the frame as a preview with or without a member_status', async function () {
+      const withStatus = { options: { member_status: 'free' } };
+      await previewsController.read.query(withStatus);
+      assert.equal(withStatus.isPreview, true);
 
-      assert.equal(frame.apiType, 'content');
-    });
-
-    it('does not set frame.apiType when no member_status is provided', async function () {
-      const frame = { options: {} };
-      await previewsController.read.query(frame);
-
-      assert.equal(frame.apiType, undefined);
+      const withoutStatus = { options: {} };
+      await previewsController.read.query(withoutStatus);
+      assert.equal(withoutStatus.isPreview, true);
     });
 
     it('sets frame.original.context.member.status to free when member_status is free', async function () {
@@ -109,11 +105,10 @@ describe('Previews controller', function () {
       sinon.assert.notCalled(findOne);
     });
 
-    it('sets frame.apiType but does not set member context when member_status is anonymous', async function () {
+    it('does not set member context when member_status is anonymous', async function () {
       const frame = { options: { member_status: 'anonymous' } };
       await previewsController.read.query(frame);
 
-      assert.equal(frame.apiType, 'content');
       assert.equal(frame.original.context.member, undefined);
     });
   });

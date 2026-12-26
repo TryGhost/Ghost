@@ -1,18 +1,7 @@
 import assert from 'node:assert/strict';
 import * as linkReplacer from '../../../../core/server/lib/link-replacer';
-import * as html5parser from 'html5parser';
-import { vi } from 'vitest';
-
-vi.mock('html5parser', async (importOriginal) => {
-  const original = await importOriginal<typeof import('html5parser')>();
-  return { ...original, tokenize: vi.fn(original.tokenize) };
-});
 
 describe('LinkReplacementService', function () {
-  afterEach(function () {
-    vi.mocked(html5parser.tokenize).mockReset();
-  });
-
   describe('replace', function () {
     it('Can replace to URL', async function () {
       const html = '<a href="http://localhost:2368/dir/path">link</a>';
@@ -101,13 +90,16 @@ describe('LinkReplacementService', function () {
       assert.equal(replaced, expected);
     });
 
-    it('Ignores parse errors', async function () {
-      vi.mocked(html5parser.tokenize).mockImplementationOnce(() => {
-        throw new Error('test');
-      });
-      const html = '<a href="http://localhost:2368/dir/path">link</a>';
+    it('Returns the original HTML when replacing a link fails', async function () {
+      const html =
+        '<a href="http://localhost:2368/first">link</a><a href="http://localhost:2368/second">link</a>';
 
-      const replaced = await linkReplacer.replace(html, () => 'valid');
+      const replaced = await linkReplacer.replace(html, (url) => {
+        if (url.pathname === '/second') {
+          throw new Error('test');
+        }
+        return 'valid';
+      });
       assert.equal(replaced, html);
     });
 

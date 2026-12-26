@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
+const mingo = require('mingo');
 const errors = require('@tryghost/errors');
 const { MemberCommentEvent } = require('../../../../../core/shared/events');
 const { mockSystemTime } = require('../../../../utils/clock-utils');
@@ -130,13 +131,9 @@ describe('Comments Service: CommentsService', function () {
             return null;
           }
 
-          // Readable reads constrain status in the query via an NQL filter
-          // (e.g. `status:[published,hidden]`); mirror that here so a
-          // non-readable status is excluded just like the real query.
           if (
             options.filter &&
-            options.filter.includes('status:') &&
-            !options.filter.includes(commentStatus)
+            !new mingo.Query(options.filter.node).test({ status: commentStatus })
           ) {
             return null;
           }

@@ -1,6 +1,6 @@
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
-const { allOf } = require('@tryghost/nql-string');
+const { builder: f, parseCondition } = require('../../lib/filters');
 
 const messages = {
   noneFilterError: 'Cannot send email to "none" recipient filter',
@@ -32,12 +32,12 @@ class EmailSegmenter {
    * parts.
    */
   getMemberFilterForSegment(newsletter, emailRecipientFilter, segment) {
-    return allOf(
-      `newsletters.id:'${newsletter.id}'`,
-      'email_disabled:0',
-      this.#recipients(emailRecipientFilter),
-      this.#paidOnly(newsletter),
-      segment ?? undefined,
+    return f.and(
+      f.eq('newsletters.id', newsletter.id),
+      f.eq('email_disabled', 0),
+      ...this.#recipients(emailRecipientFilter),
+      ...this.#paidOnly(newsletter),
+      ...(segment ? [parseCondition(segment)] : []),
     );
   }
 
@@ -48,13 +48,13 @@ class EmailSegmenter {
   #recipients(emailRecipientFilter) {
     switch (emailRecipientFilter) {
       case 'all':
-        return undefined;
+        return [];
       case 'none':
         throw new errors.InternalServerError({
           message: tpl(messages.noneFilterError),
         });
       default:
-        return emailRecipientFilter;
+        return [parseCondition(emailRecipientFilter)];
     }
   }
 
@@ -63,9 +63,9 @@ class EmailSegmenter {
     const visibility = newsletter.get('visibility');
     switch (visibility) {
       case 'members':
-        return undefined;
+        return [];
       case 'paid':
-        return 'status:-free';
+        return [f.ne('status', 'free')];
       default:
         throw new errors.InternalServerError({
           message: tpl(messages.newsletterVisibilityError, {

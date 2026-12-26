@@ -1,0 +1,412 @@
+name: E2E tests
+
+# The E2E suite, called by ci.yml for tags and for the pull requests that
+# need it, and by e2e-scheduled.yml for the daily run against main. The caller
+# supplies the ghost-e2e image and picks the legs to run; the `github` context
+# here is the caller's.
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: 'Node version to install'
+        type: string
+        required: true
+      legs:
+        description: 'Comma-separated legs to run: main, analytics, better-auth'
+        type: string
+        default: 'main,analytics,better-auth'
+      image-tags:
+        description: 'Tags of the ghost-e2e image to test; the first one is used'
+        type: string
+        default: ''
+      use-artifact:
+        description: 'Load the image from the docker-image-e2e artifact of this run instead of pulling it'
+        type: boolean
+        default: false
+      timings:
+        description: 'Recorded per-file durations (JSON) that shards plan their test files from'
+        type: string
+        default: '{}'
+      changed-tb-cli:
+        description: 'Build the Tinybird CLI image from source instead of pulling the published one'
+        type: boolean
+        default: false
+      retries:
+        description: 'Times Playwright retries a failed test before the shard fails'
+        type: number
+        default: 2
+      fail-fast:
+        description: 'Cancel the remaining shards when one fails'
+        type: boolean
+        default: true
+      record-timings:
+        description: 'Save per-file durations from this run for later runs to plan shards from'
+        type: boolean
+        default: false
+
+env:
+  FORCE_COLOR: 1
+  NODE_VERSION: ${{ inputs.node-version }}
+  # See ci.yml.
+  DISABLE_V8_COMPILE_CACHE: 1
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan E2E legs
+    runs-on: ubuntu-slim
+    outputs:
+      matrix: ${{ steps.matrix.outputs.json }}
+    steps:
+      # The Better Auth leg runs the staff auth flows under auth:engine=better-auth,
+      # until the legacy engine goes (docs/plans/better-auth-migration.md §7), and
+      # the apps that open, which need it for their tokens.
+      - name: Build the shard matrix
+        id: matrix
+        env:
+          LEGS: ${{ inputs.legs }}
+          BETTER_AUTH_TEST_FILES: >-
+            tests/admin/signin.test.ts
+            tests/admin/two-factor-auth.test.ts
+            tests/admin/reset-password.test.ts
+            tests/admin/staff-role-smoke.test.ts
+            tests/admin/onboarding.test.ts
+            tests/admin/settings/danger-zone.test.ts
+            tests/admin/settings/staff.test.ts
+            tests/admin/settings/staff-invites.test.ts
+            tests/admin/apps/access-approval.test.ts
+            tests/admin/apps/app-stops.test.ts
+            tests/admin/apps/install-lifecycle.test.ts
+            tests/admin/apps/manifest-updates.test.ts
+        run: |
+          jq -nc --arg legs "$LEGS" --arg betterAuthTestFiles "$BETTER_AUTH_TEST_FILES" '
+            ($legs | split(",") | map(gsub("\\s"; ""))) as $wanted
+            | [
+                (range(1; 11) | {leg: "main", projectName: "Main", projects: "main", analytics: "false", shardIndex: ., shardTotal: 10}),
+                {leg: "analytics", projectName: "Analytics", projects: "analytics", analytics: "true", shardIndex: 1, shardTotal: 1},
+                {leg: "better-auth", projectName: "Better Auth", projects: "main", analytics: "false", authEngine: "better-auth", testFiles: $betterAuthTestFiles, shardIndex: 1, shardTotal: 1}
+              ]
+            | map(select(.leg as $leg | $wanted | index($leg)))
+          ' | sed 's/^/json=/' >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: E2E Tests (${{ matrix.projectName }} ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    needs: [plan]
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # The runner's MySQL exists only for E2E, so it can live on tmpfs
+      GHOST_E2E_MYSQL_TMPFS: 'true'
+    strategy:
+      fail-fast: ${{ inputs.fail-fast }}
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Docker Registry Mirrors
+        uses: ./.github/actions/setup-docker-registry-mirrors
+
+      - name: Pull Tinybird CLI image
+        id: pull_tb_cli
+        if: matrix.analytics == 'true' && !inputs.changed-tb-cli
+        run: |
+          COMPOSE_IMAGE="${COMPOSE_PROJECT_NAME:-ghost-dev}-tb-cli"
+          if docker pull ghcr.io/tryghost/tb-cli:latest; then
+            docker tag ghcr.io/tryghost/tb-cli:latest "$COMPOSE_IMAGE"
+            echo "Pulled tb-cli from GHCR"
+            echo "build_required=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "GHCR image not available, building from source"
+            echo "build_required=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Tinybird CLI image
+        if: matrix.analytics == 'true' && (inputs.changed-tb-cli || steps.pull_tb_cli.outputs.build_required == 'true')
+        env:
+          CHANGED_TB_CLI: ${{ inputs.changed-tb-cli }}
+        run: |
+          COMPOSE_IMAGE="${COMPOSE_PROJECT_NAME:-ghost-dev}-tb-cli"
+          if [[ "$CHANGED_TB_CLI" == 'true' ]]; then
+            echo "docker/tb-cli changed, building from source"
+          else
+            echo "GHCR image not available, building from source"
+          fi
+          docker build --tag "$COMPOSE_IMAGE" --file docker/tb-cli/Dockerfile .
+          docker builder prune --all --force
+
+      # Pulls the runner, gateway, infra and Ghost images and starts MySQL, Redis and
+      # Mailpit in the background while Node and dependencies install. Not on Analytics,
+      # where the Tinybird image's extraction slows Node setup more than the overlap saves.
+      - name: Start E2E runtime preflight
+        if: matrix.analytics != 'true'
+        env:
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+          # Forks load the image from an artifact instead
+          GHOST_E2E_PREPULL_IMAGE: ${{ !inputs.use-artifact && inputs.image-tags || '' }}
+        run: |
+          export GHOST_E2E_PREPULL_IMAGE="${GHOST_E2E_PREPULL_IMAGE%%$'\n'*}"
+          bash ./e2e/scripts/ci-e2e-preflight.sh start
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
+          # The Playwright container runs against the host's bind-mounted node_modules,
+          # but only needs @tryghost/e2e's dependency subgraph — not the whole monorepo
+          # (admin, apps, ghost). Scope the install to cut shard setup time.
+          install-args: --filter @tryghost/e2e...
+          store-cache: 'false'
+
+      # Test files import the app SDK's build output, so listing them needs it. The shards
+      # install only the E2E package's dependencies, which leave out Nx. Shards that don't
+      # plan build it during the prepare step.
+      - name: Build app SDK
+        if: matrix.projects == 'main' && !matrix.testFiles
+        run: |
+          pnpm --filter '@tryghost/app-sdk...' run build
+          echo "GHOST_E2E_APP_SDK_BUILT=true" >> "$GITHUB_ENV"
+
+      # Splits the main project by recorded file duration rather than test count;
+      # falls back to an estimate from test counts until main has recorded timings.
+      - name: Plan shard test files
+        if: matrix.projects == 'main' && !matrix.testFiles
+        working-directory: e2e
+        env:
+          E2E_TIMINGS: ${{ inputs.timings }}
+          SHARD_INDEX: ${{ matrix.shardIndex }}
+          SHARD_TOTAL: ${{ matrix.shardTotal }}
+        run: |
+          printf '%s' "$E2E_TIMINGS" > "$RUNNER_TEMP/e2e-timings.json"
+          pnpm exec playwright test --list --project=main --reporter=json > "$RUNNER_TEMP/e2e-list.json"
+          mkdir -p shard-plan
+          node ../tools/scripts/ci/e2e-shards.ts plan \
+            --list "$RUNNER_TEMP/e2e-list.json" \
+            --timings "$RUNNER_TEMP/e2e-timings.json" \
+            --shard-index "$SHARD_INDEX" \
+            --shard-total "$SHARD_TOTAL" \
+            --out shard-plan/tests.txt
+          echo "E2E_TEST_LIST=shard-plan/tests.txt" >> "$GITHUB_ENV"
+
+      - name: Load Image
+        uses: ./.github/actions/load-docker-image
+        id: load
+        with:
+          use-artifact: ${{ inputs.use-artifact }}
+          image-tags: ${{ inputs.image-tags }}
+          artifact-name: docker-image-e2e
+
+      - name: Report Analytics runner disk usage
+        if: matrix.analytics == 'true'
+        run: |
+          df -h /
+          docker system df
+
+      - name: Prepare E2E CI job
+        env:
+          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
+          GHOST_E2E_SKIP_IMAGE_BUILD: 'true'
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+        run: bash ./e2e/scripts/prepare-ci-e2e-job.sh
+
+      # The browser runs with host networking, so Chrome sees the host side of
+      # every container's veth. About 1.5s after a Ghost container starts, its
+      # veth gets an IPv6 link-local address, which Chrome treats as a network
+      # change and aborts in-flight requests (net::ERR_NETWORK_CHANGED). That
+      # lands while a fresh instance's admin is loading. Only affects new
+      # interfaces, so it must run before the tests create Ghost containers.
+      - name: Disable IPv6 on new network interfaces
+        run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
+
+      - name: Run e2e tests in Playwright container
+        env:
+          TEST_WORKERS_COUNT: 1
+          GHOST_E2E_MODE: build
+          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+          E2E_PLAYWRIGHT_PROJECTS: ${{ matrix.projects }}
+          E2E_SHARD_INDEX: ${{ matrix.shardIndex }}
+          E2E_SHARD_TOTAL: ${{ matrix.shardTotal }}
+          E2E_RETRIES: ${{ inputs.retries }}
+          E2E_TEST_FILES: ${{ matrix.testFiles }}
+          GHOST_E2E_AUTH_ENGINE: ${{ matrix.authEngine }}
+        run: bash ./e2e/scripts/run-playwright-container.sh
+
+      - name: Dump E2E docker logs
+        if: failure()
+        run: bash ./e2e/scripts/dump-e2e-docker-logs.sh
+
+      - name: Upload blob report to GitHub Actions Artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-${{ matrix.projectName }}-${{ matrix.shardIndex }}
+          path: e2e/blob-report
+          retention-days: 1
+
+      - name: Upload test results artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.projectName }}-${{ matrix.shardIndex }}
+          path: e2e/test-results
+          retention-days: 7
+
+      - name: Upload JSON report for shard timings
+        if: success() && matrix.projects == 'main' && !matrix.testFiles && inputs.record-timings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-json-report-main-${{ matrix.shardIndex }}
+          path: e2e/json-report/report.json
+          retention-days: 1
+          if-no-files-found: ignore
+
+  merge_reports:
+    name: Merge Reports
+    if: always() && needs.tests.result == 'failure'
+    needs: [tests]
+    runs-on: ubuntu-latest
+    # Posts a comment on the PR via `gh pr comment` when E2E tests fail.
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
+
+      - name: Download blob reports from GitHub Actions Artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          path: e2e/all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+
+      - name: Check for blob reports
+        id: check
+        run: |
+          if [ -d "e2e/all-blob-reports" ] && [ -n "$(ls -A e2e/all-blob-reports 2>/dev/null)" ]; then
+            echo "has_reports=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_reports=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download test results from GitHub Actions Artifacts
+        if: steps.check.outputs.has_reports == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: e2e/all-test-results
+          pattern: test-results-*
+          merge-multiple: true
+
+      - name: Merge into HTML Report
+        if: steps.check.outputs.has_reports == 'true'
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: merged-report.json
+        run: npx playwright merge-reports --reporter html,json ./all-blob-reports
+        working-directory: e2e
+
+      - name: Upload HTML report
+        if: steps.check.outputs.has_reports == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 14
+
+      - name: Upload merged test results
+        if: steps.check.outputs.has_reports == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: e2e/all-test-results
+          retention-days: 7
+
+      - name: View Test Report command
+        if: steps.check.outputs.has_reports == 'true'
+        run: |
+          echo -e "::notice::To view the Playwright report locally, run:\n\nREPORT_DIR=\$(mktemp -d) && gh run download ${{ github.run_id }} -n playwright-report -D \"\$REPORT_DIR\" && npx playwright show-report \"\$REPORT_DIR\""
+
+      - name: Comment on PR with test report command
+        if: github.event_name == 'pull_request' && steps.check.outputs.has_reports == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment ${{ github.event.pull_request.number }} --body "## E2E Tests Failed
+
+          To view the Playwright test report locally, run:
+
+          \`\`\`bash
+          REPORT_DIR=\$(mktemp -d) && gh run download ${{ github.run_id }} -n playwright-report -D \"\$REPORT_DIR\" && npx playwright show-report \"\$REPORT_DIR\"
+          \`\`\`"
+
+      - name: List failed specs
+        if: steps.check.outputs.has_reports == 'true'
+        working-directory: e2e
+        run: |
+          jq -r '[.. | objects | select(.specs? | type == "array") | .specs[] | select(.ok == false) | "\(.file) › \(.title)"] | unique | .[]' merged-report.json > failed-specs.txt
+          cat failed-specs.txt
+
+      - name: Upload failed specs list
+        if: steps.check.outputs.has_reports == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failed-specs
+          path: e2e/failed-specs.txt
+          retention-days: 7
+
+  timings:
+    name: Record E2E timings
+    needs: [tests]
+    # Failed shards upload no report; recordTimings keeps their files' previous times.
+    if: always() && inputs.record-timings && (needs.tests.result == 'success' || needs.tests.result == 'failure')
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/scripts/ci/e2e-shards.ts
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: e2e-json-report-main-*
+          path: e2e-reports
+
+      - name: Restore previous e2e timings
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: e2e-timings.json
+          key: e2e-timings-${{ github.run_id }}
+          restore-keys: e2e-timings-
+
+      - name: Record e2e timings
+        run: |
+          mkdir -p e2e-reports
+          node tools/scripts/ci/e2e-shards.ts record \
+            --reports e2e-reports \
+            --timings e2e-timings.json \
+            --complete "${{ needs.tests.result == 'success' }}" \
+            --out e2e-timings.json
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: e2e-timings.json
+          key: e2e-timings-${{ github.run_id }}-${{ github.run_attempt }}

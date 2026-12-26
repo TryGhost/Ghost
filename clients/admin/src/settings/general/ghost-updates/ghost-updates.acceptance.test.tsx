@@ -113,9 +113,9 @@ describe('Ghost updates', () => {
     fakeAdminEndpoint('GET', '/upgrades/', readyStatus());
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.oneClick()).toHaveTextContent('ghost 6.70.0 → 6.71.0');
-    await expect.element(screen.manual()).toHaveTextContent('stack 1.2.0 → 1.3.0');
-    await expect.element(screen.manual()).toHaveTextContent('./ghost-docker self-update');
+    await expect.element(screen.oneClick()).toMatchTextContent('ghost 6.70.0 → 6.71.0');
+    await expect.element(screen.manual()).toMatchTextContent('stack 1.2.0 → 1.3.0');
+    await expect.element(screen.manual()).toMatchTextContent('./ghost-docker self-update');
   });
 
   it('shows only the backticked part of a host step as code', async () => {
@@ -140,10 +140,10 @@ describe('Ghost updates', () => {
     await renderAdminApp('/settings/about');
 
     const steps = page.getByTestId('manual-update-steps');
-    await expect.element(steps.getByRole('code')).toHaveTextContent('./ghost-docker self-update');
-    await expect.element(steps).toHaveTextContent('In the site directory, run');
+    await expect.element(steps.getByRole('code')).toMatchTextContent('./ghost-docker self-update');
+    await expect.element(steps).toMatchTextContent('In the site directory, run');
     // Host text is never markup, and an unmatched backtick stays literal.
-    await expect.element(steps).toHaveTextContent('Then <b>reload</b>`');
+    await expect.element(steps).toMatchTextContent('Then <b>reload</b>`');
     expect(steps.element().querySelectorAll('code, b')).toHaveLength(1);
   });
 
@@ -153,7 +153,7 @@ describe('Ghost updates', () => {
     await renderAdminApp('/settings/about');
 
     await screen.updateButton().click();
-    await expect.element(screen.confirm()).toHaveTextContent('Your site is not backed up');
+    await expect.element(screen.confirm()).toMatchTextContent('Your site is not backed up');
     expect(request.requests).toHaveLength(0);
   });
 
@@ -171,10 +171,10 @@ describe('Ghost updates', () => {
     await renderAdminApp('/settings/about');
 
     await screen.updateButton().click();
-    await expect.element(screen.confirm()).toHaveTextContent('Your site is backed up first');
+    await expect.element(screen.confirm()).toMatchTextContent('Your site is backed up first');
     await screen.updateNowButton().click();
 
-    await expect.element(screen.job()).toHaveTextContent('Updated to 6.71.0');
+    await expect.element(screen.job()).toMatchTextContent('Updated to 6.71.0');
     await expect.element(page.getByRole('button', { name: 'Reload Admin' })).toBeVisible();
     // The success is shown here, but not kept for the reload it asks for.
     expect(window.localStorage.getItem('ghost-admin:upgrade-job')).toBeNull();
@@ -198,7 +198,7 @@ describe('Ghost updates', () => {
     fakeJobLookups([job('pulling')]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('Downloading the new version');
+    await expect.element(screen.job()).toMatchTextContent('Downloading the new version');
     await expect.element(screen.oneClick()).not.toBeInTheDocument();
     // The host is busy with this job, which the panel already shows.
     await expect.element(screen.availability()).not.toBeInTheDocument();
@@ -221,8 +221,8 @@ describe('Ghost updates', () => {
     ]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('The update needs attention');
-    await expect.element(screen.job()).toHaveTextContent('Restore the backup in /srv/backups/1.');
+    await expect.element(screen.job()).toMatchTextContent('The update needs attention');
+    await expect.element(screen.job()).toMatchTextContent('Restore the backup in /srv/backups/1.');
 
     await page.getByRole('button', { name: 'Dismiss' }).click();
     await expect.element(screen.job()).not.toBeInTheDocument();
@@ -247,10 +247,10 @@ describe('Ghost updates', () => {
     ]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('The update was interrupted');
+    await expect.element(screen.job()).toMatchTextContent('The update was interrupted');
     const commands = screen.job().getByRole('code');
-    await expect.element(commands.first()).toHaveTextContent('./ghost-docker check');
-    await expect.element(commands.last()).toHaveTextContent('rm .ghost-docker.lock');
+    await expect.element(commands.first()).toMatchTextContent('./ghost-docker check');
+    await expect.element(commands.last()).toMatchTextContent('rm .ghost-docker.lock');
     const details = commands.first().element().parentElement;
     expect(details?.textContent).toContain('In the site directory:\n');
     expect(details && getComputedStyle(details).whiteSpace).toBe('pre-wrap');
@@ -263,7 +263,7 @@ describe('Ghost updates', () => {
     fakeJobLookups([job('restarting')]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('Restarting Ghost');
+    await expect.element(screen.job()).toMatchTextContent('Restarting Ghost');
     await expect.element(screen.oneClick()).not.toBeInTheDocument();
   });
 
@@ -284,8 +284,8 @@ describe('Ghost updates', () => {
     fakeJobLookups([job('restored')]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('The update failed');
-    await expect.element(screen.job()).toHaveTextContent('restored to 6.70.0');
+    await expect.element(screen.job()).toMatchTextContent('The update failed');
+    await expect.element(screen.job()).toMatchTextContent('restored to 6.70.0');
   });
 
   it('does not show a finished update again after the reload', async () => {
@@ -333,7 +333,7 @@ describe('Ghost updates', () => {
     await screen.updateNowButton().click();
 
     await expect.element(screen.job()).toBeVisible();
-    await expect.element(screen.job()).toHaveTextContent('Updated to 6.71.0');
+    await expect.element(screen.job()).toMatchTextContent('Updated to 6.71.0');
     await expect.element(page.getByRole('button', { name: 'Reload Admin' })).toBeVisible();
   });
 
@@ -346,7 +346,7 @@ describe('Ghost updates', () => {
     await screen.updateButton().click();
     await screen.updateNowButton().click();
 
-    await expect.element(screen.job()).toHaveTextContent('Updated to 6.71.0');
+    await expect.element(screen.job()).toMatchTextContent('Updated to 6.71.0');
     await expect.element(page.getByRole('button', { name: 'Reload Admin' })).toBeVisible();
   });
 
@@ -359,7 +359,7 @@ describe('Ghost updates', () => {
     const lookups = fakeJobLookups([job('restarting'), jsonResponse({ errors: [] }, 502)]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('Lost contact with Ghost');
+    await expect.element(screen.job()).toMatchTextContent('Lost contact with Ghost');
     await page.getByRole('button', { name: 'Dismiss' }).click();
     await expect.element(screen.job()).not.toBeInTheDocument();
 
@@ -377,7 +377,7 @@ describe('Ghost updates', () => {
     fakeJobLookups([job('restarting'), jsonResponse({ errors: [] }, 502)]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('Lost contact with Ghost');
+    await expect.element(screen.job()).toMatchTextContent('Lost contact with Ghost');
   });
 
   it('keeps polling through rate limits past the reconnect window', async () => {
@@ -389,10 +389,10 @@ describe('Ghost updates', () => {
     ]);
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.job()).toHaveTextContent('Restarting Ghost');
+    await expect.element(screen.job()).toMatchTextContent('Restarting Ghost');
     // Retry-After outlasts the reconnect window, so a lookup after the second 429 proves polling continued.
     await expect.poll(() => lookups.requests.length, { timeout: 5000 }).toBeGreaterThanOrEqual(4);
-    await expect.element(screen.job()).not.toHaveTextContent('Lost contact with Ghost');
+    await expect.element(screen.job()).not.toMatchTextContent('Lost contact with Ghost');
   });
 
   it('waits for Retry-After and retries with the same key', async () => {
@@ -416,7 +416,7 @@ describe('Ghost updates', () => {
 
     await expect.element(screen.updateNowButton()).toBeEnabled();
     await screen.updateNowButton().click();
-    await expect.element(screen.job()).toHaveTextContent('Waiting for the update to start');
+    await expect.element(screen.job()).toMatchTextContent('Waiting for the update to start');
 
     const keys = request.requests.map(
       (captured) =>
@@ -459,10 +459,10 @@ describe('Ghost updates', () => {
     await screen.updateButton().click();
     await screen.updateNowButton().click();
 
-    await expect.element(screen.error()).toHaveTextContent('not available as a one-click update');
+    await expect.element(screen.error()).toMatchTextContent('not available as a one-click update');
     await expect
       .element(screen.error())
-      .toHaveTextContent('Major updates must be run on the host.');
+      .toMatchTextContent('Major updates must be run on the host.');
   });
 
   it('shows a generic message for an error Ghost did not write', async () => {
@@ -477,8 +477,8 @@ describe('Ghost updates', () => {
     await screen.updateButton().click();
     await screen.updateNowButton().click();
 
-    await expect.element(screen.error()).toHaveTextContent('could not be requested');
-    await expect.element(screen.error()).not.toHaveTextContent('upstream');
+    await expect.element(screen.error()).toMatchTextContent('could not be requested');
+    await expect.element(screen.error()).not.toMatchTextContent('upstream');
   });
 
   it('reuses the request key after an unanswered request, even across Cancel', async () => {
@@ -499,7 +499,7 @@ describe('Ghost updates', () => {
 
     await screen.updateButton().click();
     await screen.updateNowButton().click();
-    await expect.element(screen.job()).toHaveTextContent('Waiting for the update to start');
+    await expect.element(screen.job()).toMatchTextContent('Waiting for the update to start');
 
     const keys = request.requests.map(
       (captured) =>
@@ -514,6 +514,6 @@ describe('Ghost updates', () => {
     fakeAdminEndpoint('GET', '/upgrades/', readyStatus({ availability: 'stale', one_click: [] }));
     await renderAdminApp('/settings/about');
 
-    await expect.element(screen.availability()).toHaveTextContent('stopped responding');
+    await expect.element(screen.availability()).toMatchTextContent('stopped responding');
   });
 });

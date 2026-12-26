@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { makeSignature } from 'better-auth/crypto';
 import sinon from 'sinon';
 import request from 'supertest';
 
@@ -174,6 +175,51 @@ describe.skipIf(isSQLite)('Admin API /session under auth:engine better-auth', fu
       .expect(401);
 
     assert.equal(response.body.errors[0].message, 'Access Denied.');
+  });
+
+  describe('signing out with a repeated session cookie', function () {
+    const signOut = (cookie: string[], origin = adminOrigin) =>
+      request(app)
+        .delete('/ghost/api/admin/session/')
+        .set('Host', host)
+        .set('Origin', origin)
+        .set('Cookie', cookie.join('; '));
+
+    // A copy another host set on a parent domain: signed under another secret
+    const tossed = async () =>
+      `ghost-admin-api-session=${encodeURIComponent(`theirs.${await makeSignature('theirs', 'b'.repeat(64))}`)}`;
+
+    const signedIn = async () => cookieOf(await signIn(owner.email, owner.password).expect(201))[0];
+
+    for (const order of ['before', 'after'] as const) {
+      it(`revokes the real session when a tossed copy comes ${order} it`, async function () {
+        const real = await signedIn();
+        const other = await tossed();
+
+        await signOut(order === 'before' ? [other, real] : [real, other]).expect(204);
+
+        await me([real]).expect(403);
+        assert.equal((await sessions(owner.id)).length, 0);
+      });
+    }
+
+    it('revokes every live copy, leaving other sessions alone', async function () {
+      const [first, second, unrelated] = [await signedIn(), await signedIn(), await signedIn()];
+
+      await signOut([first, second]).expect(204);
+
+      await me([first]).expect(403);
+      await me([second]).expect(403);
+      await me([unrelated]).expect(200);
+    });
+
+    it('revokes nothing from another origin', async function () {
+      const [first, second] = [await signedIn(), await signedIn()];
+
+      await signOut([first, second], 'http://elsewhere.example').expect(400);
+
+      assert.equal((await sessions(owner.id)).length, 2);
+    });
   });
 
   it('refuses a cross-origin sign-in', async function () {

@@ -4,6 +4,7 @@ import type { CheckoutService } from '../stripe-checkout-config';
 import { GiftBookshelfRepository } from './gift-bookshelf-repository';
 import { GiftDeliveryBookshelfRepository } from './gift-delivery-bookshelf-repository';
 import { GiftDeliveryService } from './gift-delivery-service';
+import { GiftBuyerService } from './gift-buyer-service';
 import { GiftService } from './gift-service';
 import { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
 import { GiftEmailService } from './gift-email-service';
@@ -93,6 +94,7 @@ export function init(options: GiftServiceInitOptions): void {
     getReplyToAddress: () => settingsHelpers.getMembersSupportAddress(),
     blogIcon,
     t,
+    getManageSecret: () => settingsHelpers.getMembersValidationKey() ?? null,
   });
   const giftDeliveryScheduler = new SignedFlushScheduler({
     apiUrl: options.apiUrl,
@@ -148,8 +150,21 @@ export function init(options: GiftServiceInitOptions): void {
 
   service = giftService;
   deliveryService = giftDeliveryService;
+  const buyerService = new GiftBuyerService({
+    giftRepository: repository,
+    giftDeliveryRepository: deliveryRepository,
+    tiersService,
+    giftDeliveryService,
+    settingsCache,
+    urlUtils,
+    logging,
+  });
   rescheduleDeliveriesOnBoot = Boolean(options.schedulerAdapter.rescheduleOnBoot);
-  controller = new GiftController({ service: giftService });
+  controller = new GiftController({
+    service: giftService,
+    buyerService,
+    getManageSecret: () => settingsHelpers.getMembersValidationKey() ?? null,
+  });
 
   DomainEvents.subscribe(
     SubscriptionActivatedEvent,

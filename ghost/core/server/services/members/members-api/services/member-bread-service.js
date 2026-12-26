@@ -1,12 +1,11 @@
 const errors = require('@tryghost/errors');
 const _ = require('lodash');
-const { adminWriteOrigin, callerOf } = require('../../../members-metafields');
+const { GHOST, adminWriteOrigin, requesterOf } = require('../../../members-metafields');
 
-/** @type {import('../../../members-metafields').Caller} */
-const INTERNAL = { kind: 'internal' };
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const moment = require('moment');
+const { builder: f } = require('../../../../lib/filters');
 
 const messages = {
   stripeNotConnected: 'Missing Stripe connection.',
@@ -94,27 +93,27 @@ module.exports = class MemberBREADService {
   }
 
   /**
-   * The member's metafields as this caller may see them, empty if they have none.
+   * The member's metafields as this requester may see them, empty if they have none.
    *
    * @param {string} memberId
-   * @param {import('../../../members-metafields').Caller} caller
+   * @param {import('../../../members-metafields').Requester} requester
    * @param {{transacting?: import('knex').Knex.Transaction}} [options] reads inside this transaction
    * @returns {Promise<Record<string, Record<string, unknown>>>}
    */
-  async readMetafieldsForMember(memberId, caller, { transacting } = {}) {
-    return (await this.metafieldValues.getValuesFor(memberId, caller, transacting)) ?? {};
+  async readMetafieldsForMember(memberId, requester, { transacting } = {}) {
+    return (await this.metafieldValues.getValuesFor(memberId, requester, transacting)) ?? {};
   }
 
   /**
-   * Each member's metafields as this caller may see them. A member with none has an
+   * Each member's metafields as this requester may see them. A member with none has an
    * empty object.
    *
    * @param {string[]} memberIds
-   * @param {import('../../../members-metafields').Caller} caller
+   * @param {import('../../../members-metafields').Requester} requester
    * @returns {Promise<Map<string, Record<string, Record<string, unknown>>>>}
    */
-  async readMetafieldsForMembers(memberIds, caller) {
-    const byMember = await this.metafieldValues.getValuesForMany(memberIds, caller);
+  async readMetafieldsForMembers(memberIds, requester) {
+    const byMember = await this.metafieldValues.getValuesForMany(memberIds, requester);
     return new Map(memberIds.map((memberId) => [memberId, byMember.get(memberId) ?? {}]));
   }
 
@@ -392,7 +391,7 @@ module.exports = class MemberBREADService {
   /**
    * @param {object} data
    * @param {object} [options]
-   * @param {import('../../../members-metafields').Caller | null} options.metafieldsFor
+   * @param {import('../../../members-metafields').Requester | null} options.metafieldsFor
    *   Who the extra fields a publisher defined are being read for, or null to leave them
    *   off entirely. Null is not the same as "nobody may see them": it means this caller
    *   never shows them, so fetching them is two database queries whose results are thrown
@@ -488,7 +487,7 @@ module.exports = class MemberBREADService {
     }
 
     // Planned before the member is touched, so a bad value refuses the whole request.
-    const writes = await this.metafieldValues.planWrite(metafields, callerOf(options.context));
+    const writes = await this.metafieldValues.planWrite(metafields, requesterOf(options.context));
     if (writes.length === 0) {
       return null;
     }
@@ -528,12 +527,38 @@ module.exports = class MemberBREADService {
   }
 
   /**
+   * Trims the email as sending does, rejecting a padded email another member was saved with.
+   * @param {object} data
+   * @param {{memberId?: string, context: string}} options
+   */
+  async trimEmail(data, { memberId, context }) {
+    if (typeof data.email !== 'string') {
+      return;
+    }
+    const email = data.email.trim();
+    if (email !== data.email) {
+      const owner = await this.memberRepository.get({ email: data.email });
+      if (owner && owner.id !== memberId) {
+        throw new errors.ValidationError({
+          message: tpl(messages.memberAlreadyExists),
+          context,
+          property: 'email',
+        });
+      }
+    }
+    data.email = email;
+  }
+
+  /**
    * @param {object} data
    * @param {object} [allOptions]
-   * @param {import('../../../members-metafields').Caller | null} [allOptions.metafieldsFor]
+   * @param {import('../../../members-metafields').Requester | null} [allOptions.metafieldsFor]
    *   Who the member added is read back for, as `read` takes it.
    */
   async add(data, { metafieldsFor = null, ...options } = {}) {
+    await this.trimEmail(data, {
+      context: 'Attempting to add member with existing email address',
+    });
     const metafields = await this.planStaffMetafields(data, options);
 
     if (!this.stripeService.configured && (data.comped || data.stripe_customer_id)) {
@@ -632,10 +657,14 @@ module.exports = class MemberBREADService {
   /**
    * @param {object} data
    * @param {object} [allOptions]
-   * @param {import('../../../members-metafields').Caller | null} [allOptions.metafieldsFor]
+   * @param {import('../../../members-metafields').Requester | null} [allOptions.metafieldsFor]
    *   Who the member edited is read back for, as `read` takes it.
    */
   async edit(data, { metafieldsFor = null, ...options } = {}) {
+    await this.trimEmail(data, {
+      memberId: options.id,
+      context: 'Attempting to edit member with existing email address',
+    });
     delete data.last_seen_at;
 
     const metafields = await this.planStaffMetafields(data, options);
@@ -719,11 +748,11 @@ module.exports = class MemberBREADService {
       const memberUnchanged = !model._changed || Object.keys(model._changed).length === 0;
 
       // Read as Ghost itself, as the change it finds is what the site's webhooks are sent.
-      const before = await this.readMetafieldsForMember(model.id, INTERNAL, { transacting });
+      const before = await this.readMetafieldsForMember(model.id, GHOST, { transacting });
       for (const { writes, origin } of plans) {
         await this.metafieldValues.applyWrite(model.id, writes, origin, transacting);
       }
-      const after = await this.readMetafieldsForMember(model.id, INTERNAL, { transacting });
+      const after = await this.readMetafieldsForMember(model.id, GHOST, { transacting });
       if (!_.isEqual(before, after)) {
         // Metafields aren't member columns, so the model doesn't keep their old values.
         model._previousMetafields = before;
@@ -771,12 +800,12 @@ module.exports = class MemberBREADService {
 
     if (hideComments) {
       await this.commentsService.service.api.bulkUpdateStatus(
-        `member_id:'${memberId}'+status:published`,
+        f.and(f.eq('member_id', memberId), f.eq('status', 'published')),
         'hidden',
       );
     }
 
-    return this.read({ id: memberId }, { metafieldsFor: callerOf(context) });
+    return this.read({ id: memberId }, { metafieldsFor: requesterOf(context) });
   }
 
   /**
@@ -798,7 +827,7 @@ module.exports = class MemberBREADService {
 
     await this.memberRepository.saveCommenting(memberId, updated, 'commenting_enabled', context);
 
-    return this.read({ id: memberId }, { metafieldsFor: callerOf(context) });
+    return this.read({ id: memberId }, { metafieldsFor: requesterOf(context) });
   }
 
   async logout(options) {
@@ -861,7 +890,7 @@ module.exports = class MemberBREADService {
     const metafieldsByMember = options.includeMetafields
       ? await this.readMetafieldsForMembers(
           page.data.map((model) => model.id),
-          callerOf(options.context),
+          requesterOf(options.context),
         )
       : null;
 

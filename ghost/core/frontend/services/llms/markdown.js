@@ -89,12 +89,16 @@ function getPrimaryAuthorName(entry) {
   return null;
 }
 
+function isPublicTag(tag) {
+  return Boolean(tag?.name) && tag.visibility !== 'internal';
+}
+
 function getTagNames(entry) {
   if (Array.isArray(entry.tags) && entry.tags.length) {
-    return entry.tags.map((t) => t.name).filter(Boolean);
+    return entry.tags.filter(isPublicTag).map((t) => t.name);
   }
 
-  if (entry.primary_tag?.name) {
+  if (isPublicTag(entry.primary_tag)) {
     return [entry.primary_tag.name];
   }
 

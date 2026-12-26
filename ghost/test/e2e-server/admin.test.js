@@ -77,6 +77,14 @@ describe('Admin Routing', function () {
         .expect(200);
     });
 
+    it('Renders static file with the __Host- Better Auth session cookie', async function () {
+      await request
+        .get('/ghost/auth-frame/')
+        .set('Origin', config.get('url'))
+        .set('Cookie', ['theme=dark; __Host-ghost-admin-api-session=abc'])
+        .expect(200);
+    });
+
     it('Renders 204 for a cookie that only contains the session cookie name', async function () {
       await request
         .get('/ghost/auth-frame/')

@@ -67,7 +67,7 @@ class AdminAPITestAgent extends TestAgent {
     const res = await this.post('/session/').body({
       grant_type: 'password',
       username: email,
-      password: password,
+      password,
     });
 
     if (res.statusCode === 302) {

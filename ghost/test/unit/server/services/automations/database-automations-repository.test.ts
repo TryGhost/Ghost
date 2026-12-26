@@ -6,6 +6,10 @@ import ObjectId from 'bson-objectid';
 import createKnex, { type Knex } from 'knex';
 import moment from 'moment';
 import { NON_EMPTY_EMAIL_LEXICAL } from '../../../../utils/automations-fixtures';
+import {
+  AUTOMATION_RUN_STEP_PRIORITY_HIGH,
+  AUTOMATION_RUN_STEP_PRIORITY_LOW,
+} from '../../../../../core/server/services/automations/constants';
 import ghostConfig from '../../../../../core/shared/config';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
@@ -16,10 +20,7 @@ import type {
   AutomationStatus,
   AutomationStepToRun,
 } from '../../../../../core/server/services/automations/automations-repository';
-import { fromDatabaseDate, toDatabaseDate } from '../../../../../core/server/lib/db-types/date';
-
-const HOUR_MS = 60 * 60 * 1000;
-const FAKE_WAIT_HOURS_MULTIPLIER = 2500;
+import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 
 const toRepositoryDateISOString = (date: Date | string): string =>
   fromDatabaseDate(toDatabaseDate(date)).toISOString();
@@ -66,6 +67,12 @@ const createDatabase = async (): Promise<Knex> => {
 
   const fakeEmailDesignSettingId = id();
   const defaultEmailDesignSettingId = id();
+
+  await database.schema.createTable('settings', (table) => {
+    table.text('id').primary();
+    table.text('key').notNullable();
+  });
+  await database('settings').insert({ id: id(), key: 'site_uuid' });
 
   await database.schema.createTable('members', (table) => {
     table.text('id').primary();
@@ -195,6 +202,7 @@ const createDatabase = async (): Promise<Knex> => {
       .references('id')
       .inTable('automation_action_revisions');
     table.text('ready_at').notNullable();
+    table.integer('priority').notNullable().defaultTo(10);
     table.integer('step_attempts').notNullable().defaultTo(0);
     table.text('started_at');
     table.text('finished_at');
@@ -471,8 +479,6 @@ type KnexQuery = {
   sql?: string;
 };
 
-// These tests are partly coupled to the *fake* repository. We should be able to
-// modify it once we have the real repository.
 describe('automations repository', function () {
   let knex: Knex;
   let repo: AutomationsRepository;
@@ -724,19 +730,6 @@ describe('automations repository', function () {
     return result;
   };
 
-  const getStepsByRunId = async (runId: string) =>
-    await knex('automation_run_steps')
-      .select('*')
-      .where('automation_run_id', runId)
-      .orderBy(['created_at', 'id']);
-
-  const getLockedStep = async (stepId: string): Promise<AutomationStepToRun> => {
-    const { steps } = await repo.fetchAndLockSteps(10);
-    const step = steps.find((candidate) => candidate.id === stepId);
-    assert(step);
-    return step;
-  };
-
   const assertSingleBatchLock = (steps: AutomationStepToRun[]): string => {
     const lockId = steps[0]?.locked_by;
     assert.equal(typeof lockId, 'string');
@@ -756,10 +749,7 @@ describe('automations repository', function () {
 
   beforeEach(async function () {
     knex = await createDatabase();
-    repo = createDatabaseAutomationsRepository({
-      knex,
-      fakeWaitHoursMultiplier: null,
-    });
+    repo = createDatabaseAutomationsRepository({ knex });
   });
 
   afterEach(async function () {
@@ -2157,10 +2147,7 @@ describe('automations repository', function () {
         },
       }) as Knex;
 
-      repo = createDatabaseAutomationsRepository({
-        knex: mockKnex,
-        fakeWaitHoursMultiplier: null,
-      });
+      repo = createDatabaseAutomationsRepository({ knex: mockKnex });
     };
 
     const assertContendedStepWasLocked = async (stepId: string) => {
@@ -2176,7 +2163,10 @@ describe('automations repository', function () {
       const action = await getActionByIndex(automation.id, 0);
       const run = await insertRun(automation.id);
       const readyAt = new Date('2024-01-01T00:00:00.000Z');
-      const stepRow = await insertStep(run.id, action.revision_id, { ready_at: readyAt });
+      const stepRow = await insertStep(run.id, action.revision_id, {
+        ready_at: readyAt,
+        priority: 20,
+      });
       const ruleRow = await knex('automation_trigger_rules')
         .where('automation_id', automation.id)
         .first();
@@ -2206,6 +2196,7 @@ describe('automations repository', function () {
           action_id: action.action_id,
           automation_action_revision_id: action.revision_id,
           ready_at: new Date(toRepositoryDateISOString(readyAt)),
+          priority: 20,
           step_attempts: 1,
           type: 'wait',
           wait_hours: 48,
@@ -2356,6 +2347,28 @@ describe('automations repository', function () {
       assert.equal(result.nextStepReadyAt, null);
     });
 
+    it('selects and returns ready steps in priority order', async function () {
+      const automation = await getAutomationBySlug('member-welcome-email-free');
+      const action = await getActionByIndex(automation.id, 0);
+      const run = await insertRun(automation.id);
+      const insertReadyStep = (day: number, priority: number) =>
+        insertStep(run.id, action.revision_id, {
+          ready_at: new Date(Date.UTC(2024, 0, day)),
+          priority,
+        });
+
+      const firstLow = await insertReadyStep(1, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      await insertReadyStep(2, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      const high = await insertReadyStep(3, AUTOMATION_RUN_STEP_PRIORITY_HIGH);
+
+      const { steps } = await repo.fetchAndLockSteps(2);
+
+      assert.deepEqual(
+        steps.map((step) => step.id),
+        [high.id, firstLow.id],
+      );
+    });
+
     it('respects the limit argument', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const action = await getActionByIndex(automation.id, 0);
@@ -2464,425 +2477,6 @@ describe('automations repository', function () {
       assert.equal(result.nextStepReadyAt.toISOString(), toRepositoryDateISOString(readyAt));
       await assertContendedStepWasLocked(contendedStep.id);
     });
-  });
-
-  describe('finishStepAndEnqueueNext', function () {
-    it('finishes a locked step and enqueues the next action revision', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const lockedStep = await getStepById(step.id);
-
-      const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
-      const afterFinish = Date.now();
-
-      assert(nextReadyAt);
-      assert(nextReadyAt.getTime() >= beforeFinish);
-      assert(nextReadyAt.getTime() <= afterFinish);
-
-      const finished = await getStepById(stepRow.id);
-      assert.equal(finished.status, 'finished');
-      assert.equal(finished.locked_by, null);
-      assert.equal(finished.locked_at, null);
-      assert.equal(finished.started_at, lockedStep.started_at);
-      assert.equal(finished.ready_at, stepRow.ready_at);
-      assert.equal(finished.step_attempts, 1);
-      assert.equal(typeof finished.finished_at, 'string');
-
-      const allSteps = await getStepsByRunId(run.id);
-      assert.equal(allSteps.length, 2);
-      const nextStep = allSteps.find((candidate) => candidate.id !== stepRow.id);
-      assert(nextStep);
-      const nextAction = await getActionByIndex(automation.id, 1);
-      assert.equal(nextStep.automation_run_id, run.id);
-      assert.equal(nextStep.automation_action_revision_id, nextAction.revision_id);
-      assert.equal(nextStep.status, 'pending');
-      assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
-    });
-
-    it('uses wait hours when the next action is a wait action', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const sendEmailAction = await getActionByIndex(automation.id, 1);
-      assert.equal(sendEmailAction.action_type, 'send_email');
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, sendEmailAction.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-
-      const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
-      const afterFinish = Date.now();
-
-      assert(nextReadyAt);
-      assert(nextReadyAt.getTime() >= beforeFinish + 72 * HOUR_MS);
-      assert(nextReadyAt.getTime() <= afterFinish + 72 * HOUR_MS);
-    });
-
-    it('uses the fake wait hours multiplier when configured', async function () {
-      repo = createDatabaseAutomationsRepository({
-        knex,
-        fakeWaitHoursMultiplier: FAKE_WAIT_HOURS_MULTIPLIER,
-      });
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const sendEmailAction = await getActionByIndex(automation.id, 1);
-      assert.equal(sendEmailAction.action_type, 'send_email');
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, sendEmailAction.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-
-      const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
-      const afterFinish = Date.now();
-
-      assert(nextReadyAt);
-      assert(nextReadyAt.getTime() >= beforeFinish + 72 * FAKE_WAIT_HOURS_MULTIPLIER);
-      assert(nextReadyAt.getTime() <= afterFinish + 72 * FAKE_WAIT_HOURS_MULTIPLIER);
-    });
-
-    it('does not enqueue a duplicate next step when called again with the same locked step', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-
-      const firstNextReadyAt = await repo.finishStepAndEnqueueNext(step);
-      const secondNextReadyAt = await repo.finishStepAndEnqueueNext(step);
-
-      assert(firstNextReadyAt);
-      assert.equal(secondNextReadyAt, null);
-
-      const allSteps = await getStepsByRunId(run.id);
-      assert.equal(allSteps.length, 2);
-
-      const finished = await getStepById(stepRow.id);
-      assert.equal(finished.status, 'finished');
-      assert.equal(finished.locked_by, null);
-      assert.equal(finished.locked_at, null);
-    });
-
-    it.each(['inactive', 'archived'] as const)(
-      'does not enqueue the next step when the automation was disabled after the step was locked (%s)',
-      async function (status) {
-        const automation = await getAutomationBySlug('member-welcome-email-free');
-        const action = await getActionByIndex(automation.id, 0);
-        const run = await insertRun(automation.id);
-        const stepRow = await insertStep(run.id, action.revision_id, {
-          ready_at: new Date(Date.now() - 1000).toISOString(),
-        });
-        const step = await getLockedStep(stepRow.id);
-
-        await knex('automations')
-          .update({
-            status,
-            updated_at: toDatabaseDate(new Date()),
-          })
-          .where('id', automation.id);
-
-        const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
-
-        assert.equal(nextReadyAt, null);
-
-        const finished = await getStepById(stepRow.id);
-        assert.equal(finished.status, 'finished');
-        assert.equal(finished.locked_by, null);
-        assert.equal(finished.locked_at, null);
-
-        const allSteps = await getStepsByRunId(run.id);
-        assert.equal(allSteps.length, 1);
-      },
-    );
-
-    it('does not finish or enqueue if the step lock has been taken by another runner', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const otherLockedAt = new Date().toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          locked_by: 'other-runner-lock',
-          locked_at: otherLockedAt,
-          updated_at: otherLockedAt,
-        })
-        .where('id', stepRow.id);
-
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
-
-      assert.equal(nextReadyAt, null);
-
-      const unchanged = await getStepById(stepRow.id);
-      assert.equal(unchanged.status, 'pending');
-      assert.equal(unchanged.locked_by, 'other-runner-lock');
-      assert.equal(unchanged.locked_at, otherLockedAt);
-      assert.equal(unchanged.finished_at, null);
-
-      const allSteps = await getStepsByRunId(run.id);
-      assert.equal(allSteps.length, 1);
-    });
-
-    it('returns null and does not enqueue when there is no next action', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const lastAction = await getActionByIndex(automation.id, 3);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, lastAction.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
-
-      assert.equal(nextReadyAt, null);
-
-      const finished = await getStepById(stepRow.id);
-      assert.equal(finished.status, 'finished');
-      assert.equal(finished.locked_by, null);
-      assert.equal(finished.locked_at, null);
-
-      const allSteps = await getStepsByRunId(run.id);
-      assert.equal(allSteps.length, 1);
-    });
-
-    it('enqueues the latest revision of the next action', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const sendEmailAction = await getActionByIndex(automation.id, 1);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, sendEmailAction.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const nextActionBeforeEdit = await getActionByIndex(automation.id, 2);
-
-      const waitAction = automation.actions.find(
-        (action) => action.id === nextActionBeforeEdit.action_id,
-      );
-      assert(waitAction);
-      const updatedWaitAction = changeWaitHours(waitAction, 96);
-
-      await repo.edit(automation.id, {
-        status: automation.status,
-        actions: automation.actions.map((action) => {
-          if (action.id === updatedWaitAction.id) {
-            return updatedWaitAction;
-          }
-          return action;
-        }),
-        edges: automation.edges,
-      });
-
-      const updatedNextAction = await getLatestActionRevisionByActionId(updatedWaitAction.id);
-      assert.equal(updatedNextAction.wait_hours, 96);
-
-      const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
-      const afterFinish = Date.now();
-
-      assert(nextReadyAt);
-      assert(nextReadyAt.getTime() >= beforeFinish + 96 * HOUR_MS);
-      assert(nextReadyAt.getTime() <= afterFinish + 96 * HOUR_MS);
-
-      const allSteps = await getStepsByRunId(run.id);
-      assert.equal(allSteps.length, 2);
-
-      const nextStep = allSteps.find((candidate) => candidate.id !== stepRow.id);
-      assert(nextStep);
-      assert.equal(nextStep.automation_action_revision_id, updatedNextAction.revision_id);
-      assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
-    });
-  });
-
-  describe('markStepTerminal', function () {
-    it('marks a locked step with a terminal status and clears the lock', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const lockedStep = await getStepById(step.id);
-      assert.equal(typeof lockedStep.started_at, 'string');
-
-      const beforeMark = Date.now();
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-      const afterMark = Date.now();
-
-      assert.equal(didMark, true);
-
-      const marked = await getStepById(step.id);
-      assert.equal(marked.status, 'member unsubscribed');
-      assert.equal(marked.locked_by, null);
-      assert.equal(marked.locked_at, null);
-      assert.equal(marked.started_at, lockedStep.started_at);
-      assert.equal(marked.ready_at, lockedStep.ready_at);
-      assert.equal(marked.step_attempts, 1);
-      assert.equal((await getStepsByRunId(run.id)).length, 1);
-      const markedFinishedAt = marked.finished_at;
-      assert(typeof markedFinishedAt === 'string');
-      assert(markedFinishedAt >= toDatabaseDate(new Date(beforeMark - 1000)));
-      assert(markedFinishedAt <= toDatabaseDate(new Date(afterMark)));
-    });
-
-    it('does not overwrite a step that is no longer pending', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const finishedAt = new Date(Date.now() - 500).toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          status: 'finished',
-          finished_at: finishedAt,
-          locked_at: null,
-        })
-        .where('id', step.id);
-
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-
-      assert.equal(didMark, false);
-
-      const unchanged = await getStepById(step.id);
-      assert.equal(unchanged.status, 'finished');
-      assert.equal(unchanged.finished_at, finishedAt);
-      assert.equal(unchanged.locked_by, step.locked_by);
-      assert.equal(unchanged.locked_at, null);
-    });
-
-    it('does not mark a step terminal if the step lock has been taken by another runner', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const otherLockedAt = new Date().toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          locked_by: 'other-runner-lock',
-          locked_at: otherLockedAt,
-          updated_at: otherLockedAt,
-        })
-        .where('id', stepRow.id);
-
-      const beforeMark = await getStepById(stepRow.id);
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-
-      assert.equal(didMark, false);
-
-      const unchanged = await getStepById(stepRow.id);
-      assert.deepEqual(unchanged, beforeMark);
-    });
-  });
-
-  describe('retryStep', function () {
-    it('reschedules a locked step for retry and clears the lock', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const retryAt = new Date(Date.now() + 60 * 1000);
-
-      const beforeRetry = Date.now();
-      const didRetry = await repo.retryStep(step, retryAt);
-      const afterRetry = Date.now();
-
-      assert.equal(didRetry, true);
-
-      const retried = await getStepById(step.id);
-      assert.equal(retried.status, 'pending');
-      assert.equal(retried.ready_at, toDatabaseDate(retryAt));
-      assert.equal(retried.started_at, null);
-      assert.equal(retried.finished_at, null);
-      assert.equal(retried.locked_by, null);
-      assert.equal(retried.locked_at, null);
-      assert.equal(retried.step_attempts, 1);
-      const retriedUpdatedAt = retried.updated_at;
-      assert(typeof retriedUpdatedAt === 'string');
-      assert(retriedUpdatedAt >= toDatabaseDate(new Date(beforeRetry - 1000)));
-      assert(retriedUpdatedAt <= toDatabaseDate(new Date(afterRetry)));
-    });
-
-    it('does not retry a locked step that is no longer pending', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const finishedAt = new Date(Date.now() - 500).toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          status: 'finished',
-          finished_at: finishedAt,
-        })
-        .where('id', step.id);
-
-      const beforeRetry = await getStepById(step.id);
-      const didRetry = await repo.retryStep(step, new Date(Date.now() + 1000));
-
-      assert.equal(didRetry, false);
-
-      const unchanged = await getStepById(step.id);
-      assert.deepEqual(unchanged, beforeRetry);
-    });
-
-    it.each(['inactive', 'archived'] as const)(
-      'marks the step disabled instead of retrying when the automation was disabled after the step was locked (%s)',
-      async function (status) {
-        const automation = await getAutomationBySlug('member-welcome-email-free');
-        const action = await getActionByIndex(automation.id, 0);
-        const run = await insertRun(automation.id);
-        const stepRow = await insertStep(run.id, action.revision_id, {
-          ready_at: new Date(Date.now() - 1000).toISOString(),
-        });
-        const step = await getLockedStep(stepRow.id);
-        const lockedStep = await getStepById(step.id);
-
-        await knex('automations')
-          .update({
-            status,
-            updated_at: toDatabaseDate(new Date()),
-          })
-          .where('id', automation.id);
-
-        const didRetry = await repo.retryStep(step, new Date(Date.now() + 1000));
-
-        assert.equal(didRetry, false);
-
-        const disabled = await getStepById(step.id);
-        assert.equal(disabled.status, 'automation disabled');
-        assert.equal(disabled.locked_by, null);
-        assert.equal(disabled.locked_at, null);
-        assert.equal(disabled.started_at, lockedStep.started_at);
-        assert.equal(disabled.ready_at, stepRow.ready_at);
-        assert.equal(typeof disabled.finished_at, 'string');
-      },
-    );
   });
 
   describe('getAutomatedEmailRecipientsByMailgunIds', function () {

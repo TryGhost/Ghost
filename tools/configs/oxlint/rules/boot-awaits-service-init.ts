@@ -5,6 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLegacyServices, servicesRoot } from '../legacy-services.ts';
 
+const ALLOWED_ANCESTOR_TYPES = new Set([
+  'ExpressionStatement',
+  'VariableDeclarator',
+  'VariableDeclaration',
+  'BlockStatement',
+  'TryStatement',
+]);
+
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const bootFile = 'ghost/core/boot.js';
 const entry = 'bootGhost';
@@ -15,6 +23,8 @@ const servicePath = /^\.\/server\/services\/([^/]+?)(?:\/index)?$/;
 // behind holding only untracked files. This is read each time boot.js is linted,
 // so an editor's long-lived lint process sees a new service or an inventory edit.
 function readStandardServices() {
+  // Transitional: exists until every legacy root migrates.
+  // Delete when the inventory's services list is empty; then check every root.
   const legacy = readLegacyServices(root);
   const directory = path.join(root, servicesRoot);
   return new Set(
@@ -48,11 +58,11 @@ export const bootAwaitsServiceInit: CreateRule = {
     schema: [],
     messages: {
       missing:
-        "Boot never initializes {{service}}. In the right boot phase, add: const example = require('./server/services/{{service}}').default; await example.init();",
+        "Boot never initializes {{service}}. In the right boot phase, add: const example = require('./server/services/{{service}}').default; await example.init(site); Omit site if create takes no argument.",
       notAwaited:
         'Await {{binding}}.init() as a statement of its boot phase, on its own or inside an awaited Promise.all([...]). Boot must wait for {{service}} even when its init() is synchronous.',
       inline:
-        "Bind the root, then await init() on the binding: const example = require('./server/services/{{service}}').default; await example.init();",
+        "Bind the root, then await init() on the binding: const example = require('./server/services/{{service}}').default; await example.init(site); Omit site if create takes no argument.",
       phase: `${entry} does not await {{phase}}, so nothing waits for {{service}}.`,
     },
   },
@@ -141,15 +151,7 @@ export const bootAwaitsServiceInit: CreateRule = {
         if (node.type === 'FunctionDeclaration') {
           return node.id?.name === entry && node.parent?.type === 'Program';
         }
-        if (
-          ![
-            'ExpressionStatement',
-            'VariableDeclarator',
-            'VariableDeclaration',
-            'BlockStatement',
-            'TryStatement',
-          ].includes(node.type)
-        ) {
+        if (!ALLOWED_ANCESTOR_TYPES.has(node.type)) {
           return false;
         }
       }

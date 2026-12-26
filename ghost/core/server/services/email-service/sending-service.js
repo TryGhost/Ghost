@@ -33,7 +33,7 @@ const {
  */
 
 /**
- * @typedef {import("../email-address/email-address-service").EmailAddressService} EmailAddressService
+ * @typedef {import("../../../../shared/mail").SenderPolicy} SenderPolicy
  */
 
 /**
@@ -81,20 +81,20 @@ const {
 class SendingService {
   #emailProvider;
   #emailRenderer;
-  #emailAddressService;
+  #senderPolicy;
   #sentry;
 
   /**
    * @param {object} dependencies
    * @param {IEmailProviderService} dependencies.emailProvider
    * @param {EmailRenderer} dependencies.emailRenderer
-   * @param {EmailAddressService} dependencies.emailAddressService
+   * @param {SenderPolicy} dependencies.senderPolicy
    * @param {object} [dependencies.sentry]
    */
-  constructor({ emailProvider, emailRenderer, emailAddressService, sentry }) {
+  constructor({ emailProvider, emailRenderer, senderPolicy, sentry }) {
     this.#emailProvider = emailProvider;
     this.#emailRenderer = emailRenderer;
-    this.#emailAddressService = emailAddressService;
+    this.#senderPolicy = senderPolicy;
     this.#sentry = sentry;
   }
 
@@ -184,11 +184,9 @@ class SendingService {
         html: emailBody.html,
         plaintext: emailBody.plaintext,
         recipients,
-        emailId: emailId,
+        emailId,
         replacementDefinitions: emailBody.replacements,
-        domainOverride: options.useFallbackAddress
-          ? this.#emailAddressService.fallbackDomain
-          : undefined,
+        domainOverride: options.useFallbackAddress ? this.#senderPolicy.fallbackDomain : undefined,
       },
       options: {
         clickTrackingEnabled: !!options.clickTrackingEnabled,

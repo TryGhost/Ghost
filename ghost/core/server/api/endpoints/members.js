@@ -3,12 +3,15 @@
 const moment = require('moment-timezone');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
+const labs = require('../../../shared/labs');
 const membersService = require('../../services/members');
-const { callerOf } = require('../../services/members-metafields');
+const { requesterOf } = require('../../services/members-metafields');
+const { namesSegment } = require('../../services/segments/models');
 
 const tpl = require('@tryghost/tpl');
 const { getCSVExportFileName } = require('./utils/csv-export-filename');
-const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { neverWithheld, restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { filterError } = require('../../lib/filters');
 
 // Shape the import service's outcome into the API response envelope: an inline import
 // reports its stats and label, a deferred one only how much it accepted.
@@ -26,6 +29,7 @@ function importCSVResponse(outcome) {
 }
 
 const messages = {
+  segmentsDisabled: 'Segments cannot be used in this filter.',
   memberNotFound: 'Member not found.',
   notSendingWelcomeEmail: 'Email verification required, welcome email is disabled',
   memberAlreadyExists: {
@@ -50,6 +54,19 @@ const messages = {
 // to eager-load it.
 const allowedIncludes = ['email_recipients', 'products', 'tiers', 'metafields'];
 
+const segmentsWhileEnabled = (filter) => {
+  if (!labs.isSet('memberSegments') && namesSegment(filter)) {
+    throw filterError(errors.BadRequestError, {
+      code: 'FILTER_SEGMENTS_DISABLED',
+      message: tpl(messages.segmentsDisabled),
+      property: 'filter',
+    });
+  }
+  return filter;
+};
+
+const memberFilterTransforms = [neverWithheld, segmentsWhileEnabled];
+
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
   docName: 'members',
@@ -59,6 +76,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['limit', 'fields', 'filter', 'order', 'debug', 'page', 'search', 'include'],
+    filterTransforms: memberFilterTransforms,
     permissions: true,
     validation: {
       options: {
@@ -93,7 +111,7 @@ const controller = {
     async query(frame) {
       const member = await membersService.api.memberBREADService.read(frame.data, {
         ...frame.options,
-        metafieldsFor: callerOf(frame.options.context),
+        metafieldsFor: requesterOf(frame.options.context),
       });
 
       if (!member) {
@@ -130,7 +148,7 @@ const controller = {
       }
       const member = await membersService.api.memberBREADService.add(frame.data.members[0], {
         ...frame.options,
-        metafieldsFor: callerOf(frame.options.context),
+        metafieldsFor: requesterOf(frame.options.context),
       });
 
       return member;
@@ -154,7 +172,7 @@ const controller = {
     async query(frame) {
       const member = await membersService.api.memberBREADService.edit(frame.data.members[0], {
         ...frame.options,
-        metafieldsFor: callerOf(frame.options.context),
+        metafieldsFor: requesterOf(frame.options.context),
       });
 
       return member;
@@ -231,7 +249,7 @@ const controller = {
       }
       const model = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: callerOf(frame.options.context) },
+        { metafieldsFor: requesterOf(frame.options.context) },
       );
       if (!model) {
         throw new errors.NotFoundError({
@@ -274,7 +292,7 @@ const controller = {
       });
       const model = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: callerOf(frame.options.context) },
+        { metafieldsFor: requesterOf(frame.options.context) },
       );
       if (!model) {
         throw new errors.NotFoundError({
@@ -320,6 +338,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['all', 'filter', 'search'],
+    filterTransforms: memberFilterTransforms,
     permissions: {
       method: 'destroy',
     },
@@ -346,6 +365,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['all', 'filter', 'search'],
+    filterTransforms: memberFilterTransforms,
     data: ['action', 'meta'],
     validation: {
       data: {
@@ -365,6 +385,7 @@ const controller = {
 
   exportCSV: {
     options: ['limit', 'filter', 'search'],
+    filterTransforms: memberFilterTransforms,
     headers: {
       disposition: {
         type: 'csv',
@@ -514,7 +535,7 @@ const controller = {
       // Get the member first to retrieve their email
       const member = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: callerOf(frame.options.context) },
+        { metafieldsFor: requesterOf(frame.options.context) },
       );
 
       if (!member) {

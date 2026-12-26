@@ -39,7 +39,7 @@ class NewslettersImporter extends TableImporter<Newsletter> {
     return {
       id: this.fastFakeObjectId(),
       uuid: faker.string.uuid(),
-      name: name,
+      name,
       slug: `${slugify(name)}-${faker.string.numeric(3)}`,
       sender_reply_to: 'newsletter',
       status: 'active',

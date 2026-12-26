@@ -21,6 +21,7 @@ import GiftPage from './components/pages/gift-page';
 import GiftInviteOnlyPage from './components/pages/gift-invite-only-page';
 import GiftRedemptionPage from './components/pages/gift-redemption-page';
 import GiftSuccessPage from './components/pages/gift-success-page';
+import GiftManagePage from './components/pages/gift-manage-page';
 import ShareModal from './components/pages/share/share-modal';
 import { signupAccessAllowsGifts } from './utils/gift-subscriptions';
 
@@ -50,6 +51,7 @@ const Pages = {
   gift: GiftPage,
   giftRedemption: GiftRedemptionPage,
   giftSuccess: GiftSuccessPage,
+  giftManage: GiftManagePage,
   share: ShareModal,
 };
 

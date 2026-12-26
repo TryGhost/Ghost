@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const DatabaseInfo = require('@tryghost/database-info');
 
 const models = require('../../../../../core/server/models');
+const { parseFilter } = require('../../../../../core/server/lib/filters');
 const {
   fetchRoutableResources,
 } = require('../../../../../core/server/services/url/routable-resources');
@@ -48,11 +49,17 @@ describe('Unit: services/url/routable-resources', function () {
 
     sinon.assert.calledWith(
       fetchAll,
-      sinon.match({ modelName: 'Post', filter: 'status:published+type:post' }),
+      sinon.match({
+        modelName: 'Post',
+        filter: sinon.match.has('node', parseFilter('status:published+type:post')),
+      }),
     );
     sinon.assert.calledWith(
       fetchAll,
-      sinon.match({ modelName: 'Post', filter: 'status:published+type:page' }),
+      sinon.match({
+        modelName: 'Post',
+        filter: sinon.match.has('node', parseFilter('status:published+type:page')),
+      }),
     );
     // visibility:public alone is not enough for tags and authors: without
     // the has-posts join, empty tags and staff user accounts would be
@@ -61,7 +68,7 @@ describe('Unit: services/url/routable-resources', function () {
       fetchAll,
       sinon.match({
         modelName: 'Tag',
-        filter: 'visibility:public',
+        filter: sinon.match.has('node', parseFilter('visibility:public')),
         shouldHavePosts: { joinTo: 'tag_id', joinTable: 'posts_tags' },
       }),
     );
@@ -69,7 +76,7 @@ describe('Unit: services/url/routable-resources', function () {
       fetchAll,
       sinon.match({
         modelName: 'User',
-        filter: 'visibility:public',
+        filter: sinon.match.has('node', parseFilter('visibility:public')),
         shouldHavePosts: { joinTo: 'author_id', joinTable: 'posts_authors' },
       }),
     );

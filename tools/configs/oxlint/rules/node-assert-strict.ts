@@ -1,5 +1,12 @@
 import type { CreateRule } from '@oxlint/plugins';
 
+const STRICT_ASSERT_METHODS = new Set([
+  'deepStrictEqual',
+  'strictEqual',
+  'notDeepStrictEqual',
+  'notStrictEqual',
+]);
+
 // Migrated from eslint-plugin-ghost. Preserve its matching behavior.
 export const nodeAssertStrict: CreateRule = {
   meta: {
@@ -14,8 +21,6 @@ export const nodeAssertStrict: CreateRule = {
     },
   },
   create(context) {
-    const assertFns = ['deepStrictEqual', 'strictEqual', 'notDeepStrictEqual', 'notStrictEqual'];
-
     return {
       VariableDeclaration(node) {
         const { declarations } = node;
@@ -59,22 +64,20 @@ export const nodeAssertStrict: CreateRule = {
       },
 
       'CallExpression[callee.object.name=assert]': function (node) {
-        if (
-          !(
-            node &&
-            node.type === 'CallExpression' &&
-            !node.optional &&
-            node.callee.type === 'MemberExpression' &&
-            !node.callee.optional
-          )
-        ) {
+        if (!(
+          node &&
+          node.type === 'CallExpression' &&
+          !node.optional &&
+          node.callee.type === 'MemberExpression' &&
+          !node.callee.optional
+        )) {
           return;
         }
 
         // Method names we check
         if (
           node.callee.property.type === 'Identifier' &&
-          assertFns.includes(node.callee.property.name)
+          STRICT_ASSERT_METHODS.has(node.callee.property.name)
         ) {
           context.report({ node, messageId: 'noStrictMethod' });
         }

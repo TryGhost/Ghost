@@ -10,6 +10,7 @@ const postsMetaSchema = require('../../../../../data/schema').tables.posts_meta;
 const postsSchema = require('../../../../../data/schema').tables.posts;
 const clean = require('./utils/clean');
 const lexical = require('../../../../../lib/lexical');
+const { pages } = require('../output/schemas/api-contracts/admin');
 const { rejectPagesContentApiRestrictedOrderFields } = require('../../api-filter-utils');
 
 const messages = {
@@ -61,14 +62,7 @@ function defaultRelations(frame) {
   // Defaults for the admin API. Applied before the URL force-load so a
   // forced relation can never preempt the full admin default list.
   if (!frame.options.withRelated && !frame.options.columns) {
-    frame.options.withRelated = [
-      'tags',
-      'authors',
-      'authors.roles',
-      'tiers',
-      'count.signups',
-      'count.paid_conversions',
-    ];
+    frame.options.withRelated = [...pages.DEFAULT_INCLUDES];
   }
 
   url.forceUrlRelations(frame, 'pages');
@@ -104,35 +98,9 @@ function handlePostsMeta(frame) {
   frame.data.pages[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - the content api endpoints for pages forces the model layer to return static pages only
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:page`;
-  } else {
-    frame.options.filter = 'type:page';
-  }
-};
-
-const forceStatusFilter = (frame) => {
-  if (!frame.options.filter) {
-    frame.options.filter = 'status:[draft,published,scheduled]';
-  } else if (!frame.options.filter.match(/status:/)) {
-    frame.options.filter = `(${frame.options.filter})+status:[draft,published,scheduled]`;
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     if (localUtils.isContentAPI(frame)) {
       // CASE: the content api endpoint for posts should not return mobiledoc or lexical
@@ -147,7 +115,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -155,8 +122,6 @@ module.exports = {
 
   read(apiConfig, frame) {
     debug('read');
-
-    forcePageFilter(frame);
 
     if (localUtils.isContentAPI(frame)) {
       removeSourceFormats(frame);
@@ -167,7 +132,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -199,7 +163,7 @@ module.exports = {
       }
     }
 
-    frame.data.pages[0] = url.forPost(Object.assign({}, frame.data.pages[0]), frame.options);
+    frame.data.pages[0] = url.forPost({ ...frame.data.pages[0] }, frame.options);
 
     // @NOTE: force storing page
     if (options.add) {
@@ -236,10 +200,7 @@ module.exports = {
 
   edit(apiConfig, frame) {
     debug('edit');
-    this.add(...arguments, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
+    this.add(apiConfig, frame, { add: false });
   },
 
   destroy(apiConfig, frame) {
@@ -252,14 +213,6 @@ module.exports = {
 
     defaultFormat(frame);
     defaultRelations(frame);
-  },
-
-  bulkEdit(apiConfig, frame) {
-    forcePageFilter(frame);
-  },
-
-  bulkDestroy(apiConfig, frame) {
-    forcePageFilter(frame);
   },
 
   copy(apiConfig, frame) {

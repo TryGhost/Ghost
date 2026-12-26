@@ -16,7 +16,7 @@ describe('Unit: endpoints/utils/serializers/output/all', function () {
       };
 
       serializers.output.all.after(apiConfig, {
-        response: response,
+        response,
       });
 
       assert.equal(response.posts[0].published_by, undefined);
@@ -30,7 +30,7 @@ describe('Unit: endpoints/utils/serializers/output/all', function () {
       };
 
       serializers.output.all.after(apiConfig, {
-        response: response,
+        response,
       });
 
       assert.equal(response.post.published_by, undefined);
@@ -53,7 +53,7 @@ describe('Unit: endpoints/utils/serializers/output/all', function () {
       };
 
       serializers.output.all.after(apiConfig, {
-        response: response,
+        response,
       });
 
       assert.equal(response.pages[0].published_by, undefined);

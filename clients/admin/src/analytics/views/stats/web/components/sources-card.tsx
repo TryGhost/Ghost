@@ -1,3 +1,15 @@
+import { cn } from '@tryghost/shade/utils';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
+import {
+  AnalyticsDataList as DataList,
+  AnalyticsDataListBar as DataListBar,
+  AnalyticsDataListRow as DataListRow,
+  AnalyticsDataListItemContent as DataListItemContent,
+  AnalyticsDataListItemValue as DataListItemValue,
+  AnalyticsSheetContent as SheetContent,
+  AnalyticsSheetHeader as SheetHeader,
+} from '@/shared/analytics/compact-data-list';
 import React from 'react';
 import SourceIcon from '@/shared/analytics/source-icon';
 import {
@@ -14,25 +26,18 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-  DataList,
-  DataListBar,
-  DataListBody,
   DataListHead,
   DataListHeader,
-  DataListItemContent,
-  DataListItemValue,
   DataListItemValueAbs,
   DataListItemValuePerc,
-  DataListRow,
   EmptyIndicator,
   Separator,
   Sheet,
-  SheetContent,
   SheetDescription,
-  SheetHeader,
   SheetTitle,
   SheetTrigger,
   SkeletonTable,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { LucideIcon, formatNumber, formatPercentage } from '@tryghost/shade/utils';
 import { getPeriodText } from '@/shared/analytics/chart-helpers';
@@ -61,6 +66,7 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
     }
   };
 
+  const mobile = useFeatureFlag('admin7Mobile');
   return (
     <DataList>
       {tableHeader && (
@@ -92,7 +98,11 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
                   <div className="truncate font-medium">
                     {row.linkUrl && !onSourceClick ? (
                       <a
-                        className="group/link flex items-center gap-2"
+                        className={cn(
+                          'group/link flex items-center gap-2',
+                          mobile &&
+                            'max-lg:@max-[800px]/traffic:items-start max-lg:@max-[800px]/traffic:gap-1.5 max-lg:@max-[800px]/traffic:[&>img]:mt-[calc((1lh-1rem)/2-3px)] max-lg:@max-[800px]/traffic:[&>svg]:mt-[calc((1lh-1rem)/2-3px)]',
+                        )}
                         href={row.linkUrl}
                         rel="noreferrer"
                         target="_blank"
@@ -106,7 +116,13 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
                         <span className="group-hover/link:underline">{row.displayName}</span>
                       </a>
                     ) : (
-                      <span className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          'flex items-center gap-2',
+                          mobile &&
+                            'max-lg:@max-[800px]/traffic:items-start max-lg:@max-[800px]/traffic:gap-1.5 max-lg:@max-[800px]/traffic:[&>img]:mt-[calc((1lh-1rem)/2-3px)] max-lg:@max-[800px]/traffic:[&>svg]:mt-[calc((1lh-1rem)/2-3px)]',
+                        )}
+                      >
                         <SourceIcon
                           defaultSourceIconUrl={defaultSourceIconUrl}
                           displayName={row.displayName}
@@ -153,6 +169,7 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
   isLoading,
   onSourceClick,
 }) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   // Process and group sources data with pre-computed icons and display values
   const processedData = React.useMemo(() => {
     return processSources({
@@ -181,13 +198,20 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
 
   return (
     <Card className="group/datalist" data-testid="top-sources-card">
-      <div className="flex items-center justify-between gap-6 px-6 pt-6 pb-5">
+      <div
+        className={cn(
+          'flex items-center justify-between gap-6 px-6 pt-6 pb-5',
+          mobile && 'max-sm:items-start max-sm:gap-3 max-sm:p-4',
+        )}
+      >
         <CardHeader className="p-0">
           <CardTitle>{title}</CardTitle>
-          <CardDescription>{description}</CardDescription>
+          <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
+            {description}
+          </CardDescription>
         </CardHeader>
       </div>
-      <CardContent className="overflow-hidden">
+      <CardContent className={cn('overflow-hidden', mobile && 'max-sm:px-4 max-sm:pb-4')}>
         <div className="mb-2 flex h-6 items-center justify-between">
           <div className="column-label text-xs font-medium tracking-wide text-muted-foreground uppercase">
             Source
@@ -214,10 +238,10 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
         )}
       </CardContent>
       {extendedData.length > 6 && (
-        <CardFooter>
+        <CardFooter className={mobile ? 'max-sm:px-4 max-sm:pb-4' : undefined}>
           <Sheet>
             <SheetTrigger asChild>
-              <Button variant="subtle">
+              <Button className={mobile ? mobileAnalyticsViewAll : undefined} variant="subtle">
                 View all <LucideIcon.TableOfContents />
               </Button>
             </SheetTrigger>

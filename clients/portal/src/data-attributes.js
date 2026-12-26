@@ -79,10 +79,10 @@ export async function formSubmitHandler({
   form.classList.add('loading');
   const urlHistory = getUrlHistory();
   const reqBody = {
-    email: email,
-    emailType: emailType,
-    labels: labels,
-    name: name,
+    email,
+    emailType,
+    labels,
+    name,
     autoRedirect: autoRedirect === 'true',
   };
   if (wantsOTC) {
@@ -210,7 +210,7 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
         },
         body: JSON.stringify({
           ...requestData,
-          identity: identity,
+          identity,
           successUrl: checkoutSuccessUrl,
           cancelUrl: checkoutCancelUrl,
           metadata,
@@ -337,9 +337,9 @@ export function handleDataAttributes({
                 'Content-Type': 'application/json',
               },
               body: JSON.stringify({
-                identity: identity,
-                successUrl: successUrl,
-                cancelUrl: cancelUrl,
+                identity,
+                successUrl,
+                cancelUrl,
               }),
             }).then(function (res) {
               if (!res.ok) {
@@ -408,7 +408,7 @@ export function handleDataAttributes({
                 'Content-Type': 'application/json',
               },
               body: JSON.stringify({
-                identity: identity,
+                identity,
                 returnUrl,
               }),
             }).then(function (res) {
@@ -505,7 +505,7 @@ export function handleDataAttributes({
                 'Content-Type': 'application/json',
               },
               body: JSON.stringify({
-                identity: identity,
+                identity,
                 smart_cancel: true,
               }),
             });
@@ -563,7 +563,7 @@ export function handleDataAttributes({
                 'Content-Type': 'application/json',
               },
               body: JSON.stringify({
-                identity: identity,
+                identity,
                 cancel_at_period_end: false,
               }),
             });

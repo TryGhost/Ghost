@@ -9,7 +9,7 @@ const FeatureImagePlaceholder: React.FC<FeatureImagePlaceholderProps> = ({ class
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center gap-1 rounded-sm bg-muted p-6 dark:bg-surface-elevated-2',
+        'flex flex-col items-center justify-center gap-1 rounded-sm bg-secondary p-6',
         className,
       )}
     >

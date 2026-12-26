@@ -26,7 +26,12 @@ run_bg() {
 }
 
 run_bg "pull-gateway-image" docker pull "$GATEWAY_IMAGE"
-run_bg "pull-playwright-image" ensure_playwright_image
+# An unpinned catalog entry leaves the runner image to the step after install
+if [[ "$PLAYWRIGHT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    run_bg "pull-playwright-image" ensure_playwright_image
+else
+    echo "Playwright version '${PLAYWRIGHT_VERSION}' is not exact; skipping the image pull"
+fi
 run_bg "start-infra" env GHOST_E2E_MODE=build GHOST_E2E_ANALYTICS="$ANALYTICS_ENABLED" bash "$REPO_ROOT/e2e/scripts/infra-up.sh"
 
 for i in "${!pids[@]}"; do
@@ -36,6 +41,6 @@ for i in "${!pids[@]}"; do
     fi
 done
 
-if [[ "$ANALYTICS_ENABLED" == "true" ]]; then
+if [[ "$ANALYTICS_ENABLED" == "true" && "${GHOST_E2E_TINYBIRD_SYNC:-true}" == "true" ]]; then
     node "$REPO_ROOT/e2e/scripts/sync-tinybird-state.mjs"
 fi

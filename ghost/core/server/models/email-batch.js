@@ -20,8 +20,22 @@ const EmailBatch = ghostBookshelf.Model.extend(
     members() {
       return this.belongsToMany('Member', 'email_recipients', 'batch_id', 'member_id');
     },
+
+    customQuery(qb, options) {
+      if (options.emailId !== undefined) {
+        qb.where('email_batches.email_id', options.emailId);
+      }
+    },
   },
   {
+    permittedOptions(methodName) {
+      const options = ghostBookshelf.Model.permittedOptions.call(this, methodName);
+      if (methodName === 'findPage') {
+        options.push('emailId');
+      }
+      return options;
+    },
+
     countRelations() {
       return {
         recipients(modelOrCollection) {

@@ -14,6 +14,7 @@ type FetchMailgunEventsOptions = {
   begin?: Date;
   end?: Date;
   events?: string[];
+  signal?: AbortSignal;
 };
 
 /**
@@ -28,6 +29,7 @@ export async function fetchMailgunEvents({
   begin,
   end,
   events,
+  signal,
 }: FetchMailgunEventsOptions) {
   const mailgunClient = new MailgunClient({ config, settings });
   const mailgunOptions = {
@@ -38,5 +40,5 @@ export async function fetchMailgunEvents({
     end: end ? end.getTime() / 1000 : undefined,
     ascending: 'yes',
   };
-  return await mailgunClient.fetchEvents(mailgunOptions, batchHandler, { maxEvents });
+  return await mailgunClient.fetchEvents(mailgunOptions, batchHandler, { maxEvents, signal });
 }

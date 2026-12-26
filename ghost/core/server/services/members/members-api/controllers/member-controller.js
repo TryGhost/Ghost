@@ -1,19 +1,11 @@
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
+const { AnswersRefused } = require('../../tracking');
 
 const messages = {
   blockedEmailDomain: 'Memberships from this email domain are currently restricted.',
 };
-
-/** Answers to what a new tier requires that were refused, carrying the refusal to report. */
-class AnswersRefused extends Error {
-  /** @param {InstanceType<typeof errors.ValidationError>} refusal */
-  constructor(refusal) {
-    super(refusal.message);
-    this.refusal = refusal;
-  }
-}
 
 module.exports = class MemberController {
   /**
@@ -55,7 +47,8 @@ module.exports = class MemberController {
 
   async updateEmailAddress(req, res) {
     const identity = req.body.identity;
-    const email = req.body.email;
+    // Sending trims emails, so the member must not be saved with a padded one.
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : req.body.email;
     const options = {
       forceEmailType: true,
     };
@@ -66,7 +59,7 @@ module.exports = class MemberController {
     }
 
     const blockedEmailDomains = this._settingsCache.get('all_blocked_email_domains');
-    const emailDomain = req.body.email.split('@')[1]?.toLowerCase();
+    const emailDomain = email.split('@')[1]?.toLowerCase();
     if (emailDomain && blockedEmailDomains.includes(emailDomain)) {
       throw new errors.BadRequestError({
         message: tpl(messages.blockedEmailDomain),
@@ -74,12 +67,23 @@ module.exports = class MemberController {
     }
 
     const tokenData = {};
+    let memberId;
     try {
       const member = await this._memberRepository.getByToken(identity);
       tokenData.oldEmail = member.get('email');
+      memberId = member.id;
     } catch (err) {
       res.writeHead(401);
       return res.end('Unauthorized.');
+    }
+
+    // An address the database treats as equal to another member's (same letters ignoring case,
+    // accents or `ß`) can't be stored for this member, so no confirmation link is sent for it.
+    // The response is the same as when the link is sent, so it doesn't reveal other members.
+    const existing = await this._memberRepository.get({ email });
+    if (existing && existing.id !== memberId) {
+      res.writeHead(201);
+      return res.end('Created.');
     }
 
     try {
@@ -148,8 +152,10 @@ module.exports = class MemberController {
           });
         }
 
-        const claims = await this._tokenService.decodeToken(identity);
-        email = claims && claims.sub;
+        // Only the member stored under the token's address; the subscription lookups below
+        // use its stored address, which the database matches to that member alone.
+        const member = await this._memberRepository.getByToken(identity);
+        email = member ? member.get('email') : null;
       } catch (err) {
         res.writeHead(401);
         return res.end('Unauthorized');
@@ -161,6 +167,7 @@ module.exports = class MemberController {
         });
       }
 
+      let pendingPayment = null;
       if (tierId && cadence) {
         const tier = await this._tiersService.api.read(tierId);
 
@@ -176,7 +183,7 @@ module.exports = class MemberController {
 
         const stripePrice = await this._paymentsService.getPriceForTierCadence(tier, cadence);
 
-        await this._changePlan({
+        pendingPayment = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: tierId, type: tier.type },
@@ -201,7 +208,7 @@ module.exports = class MemberController {
           return res.end('Tier is archived.');
         }
 
-        await this._changePlan({
+        pendingPayment = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: product.id, type: product.get('type') },
@@ -245,6 +252,14 @@ module.exports = class MemberController {
         }
       }
 
+      // A change of plan waiting on its payment, such as one the member's bank asks them to
+      // authenticate, is answered with that payment, for Portal to have the member complete it.
+      // The plan changes once it's paid, when Stripe sends `customer.subscription.updated`.
+      if (pendingPayment) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ pendingPayment }));
+      }
+
       res.writeHead(204);
       res.end();
     } catch (err) {
@@ -278,6 +293,9 @@ module.exports = class MemberController {
    * @param {{id: string, type: string}} change.tier The tier they're changing to.
    * @param {string} change.price The Stripe price they're changing to.
    * @param {unknown} change.answers
+   * @returns {Promise<import('../../../stripe/stripe-api').PendingPayment | null>} The payment the
+   * change waits on, if it does. The answers are saved even then, as the change is made, once it's
+   * paid, without the member there to give them again.
    */
   async _changePlan({ email, subscriptionId, tier, price, answers }) {
     return this._tracking.tierChange({ answered: answers !== undefined }, async (attempt) => {
@@ -308,7 +326,7 @@ module.exports = class MemberController {
               throw err instanceof errors.ValidationError ? new AnswersRefused(err) : err;
             });
 
-      await changing();
+      const pendingPayment = await changing();
       await this._account.saveAnswers(member.id, plans).catch((err) => {
         attempt.answersNotSaved();
         logging.error({
@@ -318,6 +336,7 @@ module.exports = class MemberController {
           subscription_id: subscriptionId,
         });
       });
+      return pendingPayment;
     });
   }
 
@@ -340,8 +359,10 @@ module.exports = class MemberController {
 
       let email;
       try {
-        const claims = await this._tokenService.decodeToken(identity);
-        email = claims && claims.sub;
+        // Only the member stored under the token's address; the subscription lookups below
+        // use its stored address, which the database matches to that member alone.
+        const member = await this._memberRepository.getByToken(identity);
+        email = member ? member.get('email') : null;
       } catch (err) {
         res.writeHead(401);
         return res.end('Unauthorized');

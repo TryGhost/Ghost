@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { IncorrectUsageError, NotFoundError as UserNotFoundError } from '@tryghost/errors';
 import sinon from 'sinon';
+import { parseFilter } from '../../../../../core/server/lib/filters';
 
 // require, not import: the service and its endpoints are CommonJS and must share these
 // module instances so prototype stubs and instanceof checks observe the real composition.
@@ -423,7 +424,7 @@ describe('Users service', function () {
         'caller options now carry the new transaction',
       );
       sinon.assert.calledOnceWithExactly(fakes.PostRevision.findAll, {
-        filter: "author_id:'user-id'",
+        filter: sinon.match.has('node', parseFilter("author_id:'user-id'")),
         columns: ['id'],
         transacting: transaction,
       });

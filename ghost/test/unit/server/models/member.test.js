@@ -240,7 +240,7 @@ describe('Unit: models/member', function () {
 
       sinon.stub(memberModel, 'products').callsFake(() => {
         return {
-          updatePivot: updatePivot,
+          updatePivot,
         };
       });
       sinon.stub(labs, 'isSet').returns(true);

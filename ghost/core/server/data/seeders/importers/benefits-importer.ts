@@ -26,7 +26,7 @@ class BenefitsImporter extends TableImporter<Benefit> {
     sixMonthsLater.setMonth(sixMonthsLater.getMonth() + 6);
     return {
       id: this.fastFakeObjectId(),
-      name: name,
+      name,
       slug: `${slugify(name)}-${faker.string.numeric(3)}`,
       created_at: faker.date.between({ from: blogStartDate, to: sixMonthsLater }),
     };

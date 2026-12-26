@@ -27,12 +27,16 @@ const loadRequiredUrlRelations = async (model, urlService) => {
 module.exports =
   ({ urlService, readMemberMetafields }) =>
   async (event, model) => {
-    const _ = require('lodash');
+    const pick = require('lodash/pick');
     const api = require('../../api').endpoints;
     const apiFramework = require('@tryghost/api-framework');
 
     const resourceName = event.match(/(\w+)\./)[1];
     const docName = `${resourceName}s`;
+
+    // The API pipeline applies forReader after its response cache, so a direct call applies it here
+    const forReader = (frame) =>
+      api.serializers.output.all.forReader(frame.response, { docName, method: 'read' }, frame);
 
     const POST_FORMATS = ['html', 'plaintext'];
     const POST_WITH_RELATED = ['tags', 'authors'];
@@ -67,11 +71,11 @@ module.exports =
 
       await apiFramework.serializers.handle.output(
         model,
-        { docName: docName, method: 'read' },
+        { docName, method: 'read' },
         api.serializers.output,
         frame,
       );
-      current = frame.response[docName][0];
+      current = forReader(frame)[docName][0];
 
       // Metafields aren't on the member model, so they're read and shown the same way the
       // Admin API reads and shows them.
@@ -98,12 +102,12 @@ module.exports =
 
       await apiFramework.serializers.handle.output(
         model,
-        { docName: docName, method: 'read' },
+        { docName, method: 'read' },
         api.serializers.output,
         frame,
       );
-      previous = _.pick(
-        frame.response[docName][0],
+      previous = pick(
+        forReader(frame)[docName][0],
         changed.map((key) => SERIALIZED_KEYS[docName]?.[key] ?? key),
       );
     }

@@ -52,10 +52,10 @@ describe('Automation run selection and canvas transitions', () => {
     } finally {
       finish();
     }
-    await expect.element(canvas()).toHaveTextContent('Could not load run history');
+    await expect.element(canvas()).toMatchTextContent('Could not load run history');
     await expect
       .element(canvas().getByRole('button', { name: 'Back to editing' }))
-      .toHaveTextContent('Bea');
+      .toMatchTextContent('Bea');
   });
 
   it.each([390, 800])('switches between the full-width list and history at %spx', async (width) => {
@@ -118,10 +118,10 @@ describe('Automation run selection and canvas transitions', () => {
       expect(request.requests).toHaveLength(0);
       (selection.element() as HTMLElement).focus();
       await userEvent.keyboard('{Enter}');
-      await expect.element(canvas()).toHaveTextContent('1 recorded step');
+      await expect.element(canvas()).toMatchTextContent('1 recorded step');
       await expect
         .element(canvas().getByRole('button', { name: 'Back to editing' }))
-        .toHaveTextContent('Alex');
+        .toMatchTextContent('Alex');
       await expect.element(selection).toHaveAttribute('aria-pressed', 'true');
       await expect
         .element(document.querySelector<HTMLElement>('[aria-label="Editing canvas"]'))
@@ -130,7 +130,7 @@ describe('Automation run selection and canvas transitions', () => {
       await expect.poll(() => canvas().element().getBoundingClientRect().width).toBe(800);
       await page.getByRole('button', { name: 'Hide automation sidebar' }).click();
       await expect.poll(() => canvas().element().getBoundingClientRect().width).toBe(1280);
-      await expect.element(canvas()).toHaveTextContent('Alex');
+      await expect.element(canvas()).toMatchTextContent('Alex');
       await open();
       await expect.element(selection).toHaveAttribute('aria-pressed', 'true');
       await expect.poll(() => canvas().element().getBoundingClientRect().width).toBe(800);
@@ -142,12 +142,12 @@ describe('Automation run selection and canvas transitions', () => {
       await expect.element(editingCanvas()).toBeVisible();
       await expect.element(selection).toHaveAttribute('aria-pressed', 'false');
       await selection.click();
-      await expect.element(canvas()).toHaveTextContent('Alex');
+      await expect.element(canvas()).toMatchTextContent('Alex');
       await close();
       await expect.element(canvas()).not.toBeInTheDocument();
       const row = selection.element().closest('tr')!;
       await page.elementLocator(row.querySelectorAll('td')[1]).click();
-      await expect.element(canvas()).toHaveTextContent('Alex');
+      await expect.element(canvas()).toMatchTextContent('Alex');
     },
   );
 
@@ -161,12 +161,12 @@ describe('Automation run selection and canvas transitions', () => {
     await renderAdminApp('/automations/first', flags);
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     await page.getByRole('button', { name: 'Completed', exact: true }).click();
     await expect
       .element(page.getByRole('button', { name: /View run history for Alex,/ }))
       .not.toBeInTheDocument();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     expect(request.requests).toHaveLength(1);
     await page.getByRole('button', { name: 'Hide automation sidebar' }).click();
     await close();
@@ -191,13 +191,13 @@ describe('Automation run selection and canvas transitions', () => {
     await expect.poll(() => firstRequest.requests.length).toBe(1);
     await expect.element(page.getByRole('status', { name: 'Loading run history' })).toBeVisible();
     await selections.nth(0).click();
-    await expect.element(canvas()).toHaveTextContent('Second entry');
+    await expect.element(canvas()).toMatchTextContent('Second entry');
     const fresh = respond(history('a', 'Current'));
     await selections.nth(1).click();
-    await expect.element(canvas()).toHaveTextContent('Current');
+    await expect.element(canvas()).toMatchTextContent('Current');
     finish();
     await settleRequests();
-    await expect.element(canvas()).not.toHaveTextContent('Outdated');
+    await expect.element(canvas()).not.toMatchTextContent('Outdated');
     expect(fresh.requests).toHaveLength(1);
   });
 
@@ -234,7 +234,7 @@ describe('Automation run selection and canvas transitions', () => {
     await renderAdminApp('/automations/first', flags);
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     window.location.hash = '#/automations/second';
     await expect
       .element(page.getByRole('button', { name: 'Show automation sidebar' }))
@@ -247,7 +247,7 @@ describe('Automation run selection and canvas transitions', () => {
     await expect.element(canvas()).not.toBeInTheDocument();
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     expect(request.requests).toHaveLength(2);
   });
 
@@ -268,12 +268,12 @@ describe('Automation run selection and canvas transitions', () => {
     await select();
     await expect
       .element(canvas().getByRole('alert'))
-      .toHaveTextContent('Could not load run history');
+      .toMatchTextContent('Could not load run history');
     await page.getByRole('button', { name: 'Completed', exact: true }).click();
     await expect.element(page.getByText('No members match')).toBeVisible();
     const request = respond(history('a'));
     await canvas().getByRole('button', { name: 'Retry' }).click();
-    await expect.element(canvas()).toHaveTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('Alex');
     expect(request.requests).toHaveLength(1);
   });
 
@@ -288,7 +288,7 @@ describe('Automation run selection and canvas transitions', () => {
     await renderAdminApp('/automations/first', flags);
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Run not found');
+    await expect.element(canvas()).toMatchTextContent('Run not found');
     await expect.element(canvas().getByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     await close();
     await expect.element(editingCanvas()).toBeVisible();
@@ -302,7 +302,7 @@ describe('Automation run selection and canvas transitions', () => {
     await select('Deleted member');
     await expect
       .element(canvas().getByRole('button', { name: 'Back to editing' }))
-      .toHaveTextContent('Deleted member');
-    await expect.element(canvas()).toHaveTextContent('1 recorded step');
+      .toMatchTextContent('Deleted member');
+    await expect.element(canvas()).toMatchTextContent('1 recorded step');
   });
 });

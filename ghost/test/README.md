@@ -5,6 +5,9 @@ agents, fixtures, mocks, and snapshot matchers. These are Vitest suites which
 exercise Ghost directly; they are separate from the Playwright browser suite in
 the repository's `e2e/` directory.
 
+The unit and database setups register dependencies for Core files that still use
+the legacy registry. See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
+
 ```js
 const {agentProvider, fixtureManager, mockManager, matchers} =
     require('../utils/e2e-framework');

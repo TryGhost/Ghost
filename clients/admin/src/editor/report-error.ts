@@ -7,8 +7,9 @@ import {
   getErrorMessage,
 } from '@tryghost/admin-x-framework/errors';
 import { loadedKoenigVersion } from '@/settings/components/koenig-loader';
+import { COUNTED_TAG } from '@/sentry/counted';
 import type { PostType } from '@/editor/card-config';
-import type { SaveError } from '@/editor/engine/save-engine';
+import type { PostStatus, SaveError } from '@/editor/engine/save-engine';
 import type { EditorLeaveConfirmation, EditorSaveFailure } from '@/editor/session/editor-session';
 import { toSaveError } from '@/editor/session/error-mapping';
 
@@ -97,6 +98,148 @@ function collisionExtra(error: SaveError): { collision?: unknown } {
   return details ? { collision: details } : {};
 }
 
+/**
+ * How far the server's copy had moved past the one the save was built on, as a tag: Core's
+ * `behindS`, bucketed with the labels of Core's `sinceLastSave`, `negative` included.
+ */
+export function behindBucket(details: unknown): string | undefined {
+  const { clientUpdatedAt, serverUpdatedAt } = (details ?? {}) as Record<string, unknown>;
+  if (typeof clientUpdatedAt !== 'string' || typeof serverUpdatedAt !== 'string') {
+    return undefined;
+  }
+  const gap = Date.parse(serverUpdatedAt) - Date.parse(clientUpdatedAt);
+  if (!Number.isFinite(gap)) {
+    return undefined;
+  }
+  const seconds = Math.round(gap / 1000);
+  if (seconds < 0) {
+    return 'negative';
+  }
+  if (seconds < 15) {
+    return 'under-15s';
+  }
+  if (seconds < 60) {
+    return '15-60s';
+  }
+  if (seconds < 600) {
+    return '1-10min';
+  }
+  if (seconds < 3600) {
+    return '10-60min';
+  }
+  return seconds < 86_400 ? '1-24h' : 'over-24h';
+}
+
+/** How long work has been unsaved, as a tag; from one minute on, the same labels as `behind`. */
+export function unsavedAgeBucket(ms: number): string {
+  const seconds = ms / 1000;
+  if (seconds < 2) {
+    return 'under-2s';
+  }
+  if (seconds < 10) {
+    return '2-10s';
+  }
+  if (seconds < 60) {
+    return '10-60s';
+  }
+  if (seconds < 600) {
+    return '1-10min';
+  }
+  if (seconds < 3600) {
+    return '10-60min';
+  }
+  return seconds < 86_400 ? '1-24h' : 'over-24h';
+}
+
+/** How many characters a discard drops, as a tag. */
+export function discardSizeBucket(chars: number): string {
+  if (chars < 20) {
+    return 'under-20';
+  }
+  if (chars < 200) {
+    return '20-200';
+  }
+  return chars < 2000 ? '200-2000' : 'over-2000';
+}
+
+/** What asked for a reload of the document from the server. */
+export type ReloadSource =
+  | 'catch_up'
+  | 'race_fallback'
+  | 'outdated_notice'
+  | 'conflict_banner'
+  | 'newer_version'
+  | 'lapse'
+  | 'recheck';
+
+/** Only these reloads replace unsaved work after a confirm the writer answered. */
+const CONFIRMING_SOURCES: ReadonlySet<ReloadSource> = new Set([
+  'outdated_notice',
+  'conflict_banner',
+]);
+
+export interface ReloadReport {
+  source: ReloadSource;
+  /** `refused`: the session would not take the copy (a save out, unsaved work, the same version). */
+  outcome: 'reloaded' | 'superseded' | 'withdrawn' | 'refused';
+  postType: PostType;
+  postStatus: PostStatus;
+  /** The writer's own work was unsaved as the copy landed. */
+  unsaved: boolean;
+  /** How long the document had been unsaved as the copy landed; null while it is clean. */
+  unsavedMs: number | null;
+  /** The copy read is a later version than the one the document holds. */
+  newer: boolean;
+  /** A save of this tab's was out as the copy landed: the later version may be its own write. */
+  saveInFlight: boolean;
+  /** Characters in the document as the copy landed, and in the copy. */
+  charsBefore: number;
+  charsAfter: number;
+  readMs: number;
+}
+
+/**
+ * Reports a reload that met unsaved work, in both lease arms: one that replaced it,
+ * and one that kept it or was withdrawn, leaving a later version unread. Lengths and
+ * durations only, never content.
+ */
+export function reportReload(report: ReloadReport): void {
+  const replaced = report.outcome === 'reloaded';
+  // A copy that met nothing unsaved is news only when a withdrawn read leaves the tab behind it.
+  const left = report.newer && (report.unsaved || report.outcome === 'withdrawn');
+  if (replaced ? !report.unsaved : !left) {
+    return;
+  }
+  Sentry.captureMessage(
+    replaced ? 'Editor reload replaced unsaved work' : 'Editor reload left a newer version unread',
+    {
+      level: 'warning',
+      tags: definedTags({
+        [COUNTED_TAG]: true,
+        reload_source: report.source,
+        reload_outcome: report.outcome,
+        confirmed: replaced ? CONFIRMING_SOURCES.has(report.source) : undefined,
+        unsaved: report.unsaved,
+        save_in_flight: report.saveInFlight,
+        dirty_age: report.unsavedMs === null ? undefined : unsavedAgeBucket(report.unsavedMs),
+        discard_size: replaced
+          ? discardSizeBucket(Math.abs(report.charsBefore - report.charsAfter))
+          : undefined,
+        post_type: report.postType,
+        post_status: report.postStatus,
+      }),
+      contexts: {
+        reload: {
+          chars_before: report.charsBefore,
+          chars_after: report.charsAfter,
+          dirty_ms: report.unsavedMs,
+          read_ms: report.readMs,
+        },
+      },
+    },
+  );
+}
+
 /** Sentry titles and groups a failure by this error's name; the transport error is its cause. */
 function saveFailureError(error: SaveError): Error {
   const kind = error.kind.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase());
@@ -133,9 +276,14 @@ export function isExpectedFailure(error: unknown): boolean {
  * (`isExpectedSaveError()`): every other failure is reported once, with what the
  * request was. A forbidden save or an abandoned sign-in is noted as a message.
  */
-export function reportSaveFailure(failure: EditorSaveFailure, postType: PostType): void {
+export function reportSaveFailure(
+  failure: EditorSaveFailure,
+  postType: PostType,
+  editorTags: Record<string, TagValue> = {},
+): void {
   const { command, error, persisted, durationMs, postId, status } = failure;
   const tags = definedTags({
+    ...editorTags,
     savePostTask: true,
     post_type: postType,
     save_intent: command.kind,
@@ -178,9 +326,13 @@ export function reportSaveFailure(failure: EditorSaveFailure, postType: PostType
     return;
   }
 
+  const collision = collisionExtra(error);
   reportEditorError(saveFailureError(error), {
-    tags,
-    extra: { post_id: postId, duration_ms: durationMs, ...collisionExtra(error) },
+    tags:
+      error.kind === 'conflict'
+        ? definedTags({ ...tags, behind: behindBucket(collision.collision) })
+        : tags,
+    extra: { post_id: postId, duration_ms: durationMs, ...collision },
   });
 }
 

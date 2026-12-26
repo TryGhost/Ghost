@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import nock from 'nock';
 import { setImmediate } from 'node:timers/promises';
+import { parseFilter } from '../../../../../core/server/lib/filters';
 import type { EmailBouncedEvent as EmailBouncedEventType } from '../../../../../core/server/services/email-service/events/email-bounced-event';
 
 const SERVICE_DIR = require.resolve('../../../../../core/server/services/email-suppression-list');
@@ -139,9 +140,11 @@ describe('MailgunEmailSuppressionList', function () {
         'a@example.com',
       ]);
 
-      sinon.assert.calledOnceWithExactly(Suppression.findAll, {
-        filter: "email:['a@example.com','c@example.com','b@example.com','a@example.com']",
-      });
+      sinon.assert.calledOnce(Suppression.findAll);
+      assert.deepEqual(
+        Suppression.findAll.getCall(0).args[0].filter.node,
+        parseFilter("email:['a@example.com','c@example.com','b@example.com','a@example.com']"),
+      );
       assert.deepEqual(
         result.map((data: object) => ({ ...data })),
         [
@@ -164,12 +167,12 @@ describe('MailgunEmailSuppressionList', function () {
       assert.deepEqual({ ...result[0] }, unsuppressed);
     });
 
-    it('interpolates addresses into the filter without escaping quotes', async function () {
-      // Pinned as current behaviour: the address is quoted but not escaped.
+    it('looks up an address holding a quote as written', async function () {
       await list.getBulkSuppressionData(["o'neil@example.com"]);
 
-      sinon.assert.calledOnceWithExactly(Suppression.findAll, {
-        filter: "email:['o'neil@example.com']",
+      sinon.assert.calledOnce(Suppression.findAll);
+      assert.deepEqual(Suppression.findAll.getCall(0).args[0].filter.node, {
+        email: { $in: ["o'neil@example.com"] },
       });
     });
 

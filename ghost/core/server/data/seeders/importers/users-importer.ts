@@ -2,7 +2,7 @@ import { TableImporter } from './table-importer';
 import { faker } from '@faker-js/faker';
 import { slugify } from '@tryghost/string';
 import security from '@tryghost/security';
-import { toDatabaseDate } from '../../../lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 import type { Knex } from 'knex';
 
 type User = {
@@ -30,7 +30,7 @@ class UsersImporter extends TableImporter<User> {
     const name = `${firstName} ${lastName}`;
     return {
       id: this.fastFakeObjectId(),
-      name: name,
+      name,
       slug: slugify(name),
       password: await security.password.hash(faker.color.human()),
       email: faker.internet.email({ firstName, lastName }),

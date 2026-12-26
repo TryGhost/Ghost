@@ -3,8 +3,10 @@ import { page } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 
 import {
+  currentRoute,
   currentUserResponse,
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakeEmailPreview,
   fakeLabels,
   fakeNewsletters,
@@ -100,7 +102,7 @@ async function pickPreviewNewsletter(name: string) {
   await previewScreen.emailTab().click();
   await previewScreen.newsletterSelect().click();
   await previewScreen.option(name).click();
-  await expect.element(previewScreen.newsletterSelect()).toHaveTextContent(name);
+  await expect.element(previewScreen.newsletterSelect()).toMatchTextContent(name);
 }
 
 afterEach(() => {
@@ -119,21 +121,26 @@ describe('Remembered draft newsletter', () => {
     // Kept even though the flow closed without publishing.
     expect(readDraftNewsletter(localStorage, POST_ID)).toBe('monthly-roundup');
     await openFlowNewsletters();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
   });
 
   it('opens a draft on its remembered newsletter, and forgets it once sent', async () => {
     // As left by an earlier visit, so this one reads it from storage.
     writeDraftNewsletter(localStorage, POST_ID, 'monthly-roundup');
     const saveApi = fakeEmailDraft();
+    // Sending lands on the post's analytics.
+    fakeAdminStats.postReferrers(POST_ID, []);
+    fakeAdminStats.postGrowth(POST_ID);
+    fakeAdminStats.mrr();
     await renderAdminApp(`/editor/post/${POST_ID}`, editorOptions());
     await openFlowNewsletters();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
 
     await publishScreen.continueButton().click();
     await publishScreen.confirmButton().click();
-    await expect.poll(() => saveApi.lastRequest?.url).toContain('newsletter=monthly-roundup');
-    await expect.poll(() => readDraftNewsletter(localStorage, POST_ID)).toBeNull();
+    await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}`);
+    expect(saveApi.lastRequest?.url).toContain('newsletter=monthly-roundup');
+    expect(readDraftNewsletter(localStorage, POST_ID)).toBeNull();
   });
 
   it('opens the publish flow on the newsletter picked in the preview', async () => {
@@ -145,18 +152,18 @@ describe('Remembered draft newsletter', () => {
     await previewScreen.publishButton().click();
 
     await publishScreen.setting('email-recipients').click();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Daily brief');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Daily brief');
   });
 
   it('switches the open flow to a newsletter picked in the preview over it', async () => {
     fakeEmailDraft();
     await renderAdminApp(`/editor/post/${POST_ID}`, editorOptions());
     await openFlowNewsletters();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Weekly');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Weekly');
     await publishScreen.previewButton().click();
     await pickPreviewNewsletter('Monthly roundup');
     await previewScreen.publishButton().click();
 
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
   });
 });

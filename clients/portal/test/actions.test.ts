@@ -854,6 +854,95 @@ describe('updateSubscription action', () => {
     expect(result.action).toBe('updateSubscription:success');
   });
 
+  describe('when the change waits on a payment the member authenticates', () => {
+    const site = {
+      portal_plans: ['monthly', 'yearly'],
+      products: [
+        {
+          id: 'tier_1',
+          monthlyPrice: { id: 'price_1', amount: 500, currency: 'usd' },
+          yearlyPrice: { id: 'price_2', amount: 5000, currency: 'usd' },
+        },
+      ],
+    };
+    const pendingPayment = {
+      status: 'requires_action',
+      clientSecret: 'pi_123_secret_456',
+      publicKey: 'pk_test_123',
+    };
+    /** A member whose subscription is on `tierId`, paid for each `interval`. */
+    const memberOn = (tierId: string, interval: string) => ({
+      paid: true,
+      status: 'paid',
+      subscriptions: [
+        {
+          id: 'sub_123',
+          status: 'active',
+          tier: { id: tierId },
+          price: { id: `price_${tierId}_${interval}`, interval, amount: 500, currency: 'usd' },
+        },
+      ],
+    });
+
+    afterEach(() => {
+      delete window.Stripe;
+      vi.useRealTimers();
+    });
+
+    test('waits for the plan to change once the payment is made', async () => {
+      vi.useFakeTimers();
+      window.Stripe = vi.fn(() => ({
+        confirmCardPayment: vi.fn(() =>
+          Promise.resolve({ paymentIntent: { status: 'succeeded' } }),
+        ),
+        retrievePaymentIntent: vi.fn(),
+      }));
+      // Stripe tells the site the payment was made a moment after the member made it.
+      const sessionData = vi
+        .fn()
+        .mockResolvedValueOnce(memberOn('tier_0', 'month'))
+        .mockResolvedValue(memberOn('tier_1', 'month'));
+
+      const acting = ActionHandler({
+        action: 'updateSubscription',
+        data: { plan: 'Silver', planId: 'price_1', subscriptionId: 'sub_123' },
+        state: { site },
+        api: {
+          member: { updateSubscription: vi.fn(() => Promise.resolve(pendingPayment)), sessionData },
+        },
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      const result = await acting;
+
+      expect(result.action).toBe('updateSubscription:success');
+      expect(sessionData).toHaveBeenCalledTimes(2);
+      expect(result.member.subscriptions[0].tier.id).toBe('tier_1');
+    });
+
+    test('leaves the plan as it is when the payment is not made', async () => {
+      window.Stripe = vi.fn(() => ({
+        confirmCardPayment: vi.fn(() => Promise.resolve({})),
+        retrievePaymentIntent: vi.fn(() =>
+          Promise.resolve({ paymentIntent: { status: 'requires_payment_method' } }),
+        ),
+      }));
+      const sessionData = vi.fn();
+
+      const result = await ActionHandler({
+        action: 'updateSubscription',
+        data: { plan: 'Silver', planId: 'price_1', subscriptionId: 'sub_123' },
+        state: { site },
+        api: {
+          member: { updateSubscription: vi.fn(() => Promise.resolve(pendingPayment)), sessionData },
+        },
+      });
+
+      expect(result.action).toBe('updateSubscription:failed');
+      expect(result.popupNotification.message).toMatch(/your plan hasn't changed/);
+      expect(sessionData).not.toHaveBeenCalled();
+    });
+  });
+
   const SHIPPING = [
     {
       name: 'shipping',

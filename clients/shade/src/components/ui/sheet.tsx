@@ -7,6 +7,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
 
 import { overlayTint, useHostedModal, useModalOpen } from '@/lib/app-overlay';
+import { useHasSafeArea } from '@/lib/safe-area';
 import { cn } from '@/lib/utils';
 import { keepOpenOnToast } from '@/lib/toast-press';
 import { ShadeScope } from '@/shade-scope';
@@ -45,10 +46,10 @@ const sheetVariants = cva(
   {
     variants: {
       side: {
-        top: 'top-[var(--ghost-safe-area-inset-top,0px)] right-[var(--ghost-safe-area-inset-right,0px)] left-[var(--ghost-safe-area-inset-left,0px)] border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
+        top: 'inset-x-0 top-0 border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
         bottom:
           'right-[var(--ghost-safe-area-inset-right,0px)] bottom-[var(--ghost-safe-area-inset-bottom,0px)] left-[var(--ghost-safe-area-inset-left,0px)] border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
-        left: 'top-[var(--ghost-safe-area-inset-top,0px)] bottom-[var(--ghost-safe-area-inset-bottom,0px)] left-[var(--ghost-safe-area-inset-left,0px)] h-[calc(100%_-_var(--ghost-safe-area-inset-top,0px)_-_var(--ghost-safe-area-inset-bottom,0px))] w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm',
+        left: 'inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm',
         right:
           'top-[var(--ghost-safe-area-inset-top,0px)] right-[var(--ghost-safe-area-inset-right,0px)] bottom-[var(--ghost-safe-area-inset-bottom,0px)] h-[calc(100%_-_var(--ghost-safe-area-inset-top,0px)_-_var(--ghost-safe-area-inset-bottom,0px))] w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm',
       },
@@ -68,23 +69,43 @@ const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
 >(({ side = 'right', className, children, ...props }, ref) => {
-  const { container, inApp, overlayStyle, ref: contentRef, wrap } = useHostedModal('sheet', ref);
+  const { portalContainer, inApp, backdropStyle, contentRef, withPortalContainer } = useHostedModal(
+    'sheet',
+    ref,
+  );
+  // An app's frame sits right of Admin's navigation, so a left sheet would open against it, and
+  // a sheet from the top isn't a pattern Admin uses.
+  const hasAppSafeArea = useHasSafeArea();
+  const refused = (inApp || hasAppSafeArea) && (side === 'left' || side === 'top');
+  const reported = React.useRef(false);
+  React.useEffect(() => {
+    if (refused && !reported.current) {
+      reported.current = true;
+      // eslint-disable-next-line no-console
+      console.error(
+        `Shade: Sheet side="${side}" is unsupported in Ghost apps. Use side="right" or side="bottom".`,
+      );
+    }
+  }, [refused, side]);
+  if (refused) {
+    return null;
+  }
   return (
-    <SheetPortal container={container}>
+    <SheetPortal container={portalContainer}>
       <ShadeScope>
-        <SheetOverlay style={overlayStyle} />
-        {wrap(
+        <SheetOverlay style={backdropStyle} />
+        {withPortalContainer(
           <SheetPrimitive.Content
             ref={contentRef}
             className={cn(
               sheetVariants({ side }),
               inApp && 'overflow-y-auto',
               inApp &&
-                (side === 'top' || side === 'bottom') &&
+                side === 'bottom' &&
                 'max-h-[calc(100dvh_-_var(--ghost-safe-area-inset-top,0px)_-_var(--ghost-safe-area-inset-bottom,0px))]',
               // On the width, not max-width, so a caller's `max-w-*` only narrows it.
               inApp &&
-                (side === 'left' || side === 'right') &&
+                side === 'right' &&
                 'w-[min(75%,calc(100vw_-_var(--ghost-safe-area-inset-left,0px)_-_var(--ghost-safe-area-inset-right,0px)))]',
               className,
             )}

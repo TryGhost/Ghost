@@ -1,5 +1,6 @@
 import { AllOptions, BookshelfRepository, ModelClass, ModelInstance } from './bookshelf-repository';
 import type { Knex } from 'knex';
+import { parseCondition } from '../../../lib/filters';
 import { Recommendation } from './recommendation';
 import { RecommendationRepository } from './recommendation-repository';
 import type { GhostLogger } from '@tryghost/logging';
@@ -130,7 +131,7 @@ export class BookshelfRecommendationRepository
 
   async getByUrl(url: URL): Promise<Recommendation | null> {
     const urlFilter = `url:~'${url.host.replace('www.', '')}${url.pathname.replace(/\/$/, '')}'`;
-    const recommendations = await this.getAll({ filter: urlFilter });
+    const recommendations = await this.getAll({ filter: parseCondition(urlFilter) });
 
     if (!recommendations || recommendations.length === 0) {
       return null;

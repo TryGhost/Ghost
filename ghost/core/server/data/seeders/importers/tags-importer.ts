@@ -1,7 +1,7 @@
 import { faker } from '@faker-js/faker';
 import { slugify } from '@tryghost/string';
 import { TableImporter } from './table-importer';
-import { toDatabaseDate } from '../../../lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 import type { Knex } from 'knex';
 
 type Tag = {
@@ -40,7 +40,7 @@ class TagsImporter extends TableImporter<Tag> {
     twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
     return {
       id: this.fastFakeObjectId(),
-      name: name,
+      name,
       slug: slugify(name),
       description: faker.lorem.sentence(),
       created_at: toDatabaseDate(faker.date.between({ from: threeYearsAgo, to: twoYearsAgo })),

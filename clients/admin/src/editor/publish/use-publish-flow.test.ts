@@ -115,8 +115,8 @@ describe('publish option actions', () => {
     act(() => result.current.setNewsletter(DAILY));
     expect(result.current.state.newsletter?.slug).toBe('daily');
 
-    act(() => result.current.setRecipientFilter('label:vip'));
-    expect(result.current.state.recipientFilter).toBe('label:vip');
+    act(() => result.current.setRecipientFilter("label:'vip'"));
+    expect(result.current.state.recipientFilter).toBe("label:'vip'");
 
     act(() => result.current.setIsScheduled(true));
     expect(result.current.state.isScheduled).toBe(true);
@@ -134,7 +134,7 @@ describe('publish option actions', () => {
         publishedAt: SCHEDULED_AT,
         emailOnly: true,
         newsletter: 'daily',
-        emailSegment: 'label:vip',
+        emailSegment: "label:'vip'",
       },
     });
     expect(result.current.step).toBe('complete');

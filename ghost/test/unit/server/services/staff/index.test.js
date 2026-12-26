@@ -1,6 +1,6 @@
 const sinon = require('sinon');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 const staffService = require('../../../../../core/server/services/staff').default;
-const emailAddressService = require('../../../../../core/server/services/email-address');
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
 
 const DomainEvents = require('@tryghost/domain-events');
@@ -22,8 +22,6 @@ describe('Staff Service:', function () {
     mockManager.mockSlack();
     mockManager.mockSetting('title', 'The Weekly Roundup');
 
-    // GhostMailer's getFromAddress reads this singleton, normally set during boot.
-    emailAddressService.init();
     sinon.stub(memberAttribution, 'service').get(() => ({
       getMemberCreatedAttribution: async () => null,
       getSubscriptionCreatedAttribution: async () => null,
@@ -90,7 +88,7 @@ describe('Staff Service:', function () {
     };
 
     it('sends email for member source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         MemberCreatedEvent.create({
           source: 'member',
@@ -108,7 +106,7 @@ describe('Staff Service:', function () {
     });
 
     it('sends email for api source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         MemberCreatedEvent.create({
           source: 'api',
@@ -126,7 +124,7 @@ describe('Staff Service:', function () {
     });
 
     it('does not send email for importer source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         MemberCreatedEvent.create({
           source: 'import',
@@ -153,7 +151,7 @@ describe('Staff Service:', function () {
     });
 
     it('sends email for member source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         SubscriptionActivatedEvent.create({
           source: 'member',
@@ -171,7 +169,7 @@ describe('Staff Service:', function () {
     });
 
     it('sends email for api source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         SubscriptionActivatedEvent.create({
           source: 'api',
@@ -189,7 +187,7 @@ describe('Staff Service:', function () {
     });
 
     it('does not send email for importer source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         SubscriptionActivatedEvent.create({
           source: 'import',
@@ -211,7 +209,7 @@ describe('Staff Service:', function () {
     };
 
     it('sends email for member source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         SubscriptionCancelledEvent.create(
           {
@@ -232,7 +230,7 @@ describe('Staff Service:', function () {
     });
 
     it('sends email for api source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         SubscriptionCancelledEvent.create({
           source: 'api',
@@ -250,7 +248,7 @@ describe('Staff Service:', function () {
     });
 
     it('does not send email for importer source', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         SubscriptionCancelledEvent.create({
           source: 'import',
@@ -266,7 +264,7 @@ describe('Staff Service:', function () {
 
   describe('milestone created event:', function () {
     it('sends email for achieved milestone', async function () {
-      await staffService.init();
+      await staffService.init({ logging: createLoggingFake() });
       DomainEvents.dispatch(
         MilestoneCreatedEvent.create({
           milestone: {
