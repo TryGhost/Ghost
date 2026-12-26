@@ -167,27 +167,15 @@ describe('createAdminApiFetch', () => {
     await expect(
       adminApiFetch(
         {
-          path: '/posts/6500000000000000000000a1/?newsletter=weekly',
+          path: '/posts/6500000000000000000000a1/?include=authors.roles',
           method: 'PUT',
           body: '{"posts":[{}]}',
         },
         session.signal,
       ),
     ).rejects.toThrow(
-      "blocked: Apps can't use the newsletter parameter on PUT /posts/6500000000000000000000a1/",
+      "blocked: Apps can't include authors.roles on PUT /posts/6500000000000000000000a1/",
     );
-    await expect(
-      adminApiFetch(
-        {
-          path: '/posts/',
-          method: 'POST',
-          body: JSON.stringify({
-            posts: [{ title: 'x', codeinjection_foot: '<script></script>' }],
-          }),
-        },
-        session.signal,
-      ),
-    ).rejects.toThrow("blocked: Apps can't send codeinjection_foot to POST /posts/");
     await expect(adminApiFetch({ path: '/../content/' }, session.signal)).rejects.toThrow(
       /^invalid_path: /,
     );

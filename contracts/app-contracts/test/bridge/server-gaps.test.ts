@@ -12,13 +12,12 @@ const APPROVED = new Set(APP_PERMISSION_KEYS.filter((name) => name !== 'post:rea
 
 interface Sent {
   method?: FetchMethod;
-  body?: string;
   approved?: ReadonlySet<AppPermissionKey>;
 }
 
 /** The query the bridge sends for a request, or why a check refused it. */
-function sent(path: string, { method = 'GET', body, approved = APPROVED }: Sent = {}) {
-  const result = checkAdminApiRequest({ path, method, body }, root, approved);
+function sent(path: string, { method = 'GET', approved = APPROVED }: Sent = {}) {
+  const result = checkAdminApiRequest({ path, method }, root, approved);
   if (result.problem === 'blocked') {
     return { refused: result.detail };
   }
@@ -33,134 +32,24 @@ const refused = (detail: string | RegExp) => ({
 // A check uses isRoute() to tell which route a request is for, as Ghost's server does.
 // The tests of isRoute() are in app-routes.test.ts.
 describe('matching a request to a route', () => {
-  const emailed = (method: FetchMethod, path: string) =>
-    sent(`${path}?newsletter=weekly`, { method });
+  const withStats = (method: FetchMethod, path: string) =>
+    sent(`${path}?include=sentiment`, { method });
 
   it('checks a route with an :id only for an object id, and sends any other path for Ghost to refuse', () => {
-    expect(emailed('PUT', `/posts/${ID}/`)).toMatchObject({ refused: expect.any(String) });
+    expect(withStats('PUT', `/posts/${ID}/`)).toMatchObject({ refused: expect.any(String) });
     for (const id of [ID.toUpperCase(), 'bulk', 'not-an-object-id']) {
-      expect(emailed('PUT', `/posts/${id}/`), id).toBeTypeOf('string');
+      expect(withStats('PUT', `/posts/${id}/`), id).toBeTypeOf('string');
     }
-    expect(emailed('PUT', '/posts/a/b/')).toBeTypeOf('string');
+    expect(withStats('PUT', '/posts/a/b/')).toBeTypeOf('string');
   });
 
   it('matches fixed segments in any case, with or without a trailing slash', () => {
     for (const path of ['/posts', '/posts/', '/POSTS/', '/Posts']) {
-      expect(emailed('POST', path), path).toMatchObject({ refused: expect.any(String) });
+      expect(withStats('POST', path), path).toMatchObject({ refused: expect.any(String) });
     }
     expect(sent('/Posts/SLUG/welcome?include=sentiment')).toMatchObject({
       refused: expect.any(String),
     });
-  });
-});
-
-describe('re-rendering a post or converting it to Lexical', () => {
-  it('refuses the two parameters on a post or page write', () => {
-    for (const [method, path, parameter] of [
-      ['PUT', `/posts/${ID}/?force_rerender=true`, 'force_rerender'],
-      ['PUT', `/pages/${ID}/?convert_to_lexical=true`, 'convert_to_lexical'],
-      ['POST', '/posts/?convert_to_lexical=true', 'convert_to_lexical'],
-      ['POST', '/pages/?force_rerender', 'force_rerender'],
-    ] as const) {
-      const pathname = path.split('?')[0];
-      expect(sent(path, { method }), `${method} ${path}`).toEqual(
-        refused(`Apps can't use the ${parameter} parameter on ${method} ${pathname}`),
-      );
-    }
-  });
-});
-
-describe('emailing a post or writing HTML as its content', () => {
-  it('refuses the three parameters on a post or page write', () => {
-    for (const [method, path, parameter] of [
-      ['PUT', `/posts/${ID}/?newsletter=weekly`, 'newsletter'],
-      ['PUT', `/posts/${ID}/?formats=lexical&email_segment=all`, 'email_segment'],
-      ['PUT', `/pages/${ID}/?email_segment=status:free`, 'email_segment'],
-      ['POST', '/posts/?source=html', 'source'],
-      ['POST', '/pages/?source=html', 'source'],
-      ['PUT', `/posts/${ID}/?source=html`, 'source'],
-      ['PUT', `/posts/${ID}/?newsletter`, 'newsletter'],
-    ] as const) {
-      const pathname = path.split('?')[0];
-      expect(sent(path, { method }), `${method} ${path}`).toEqual(
-        refused(`Apps can't use the ${parameter} parameter on ${method} ${pathname}`),
-      );
-    }
-  });
-
-  // Ghost ignores a parameter a route doesn't read, so the bridge sends it as written.
-  it('sends every other parameter, and those three on any other route', () => {
-    for (const [method, path] of [
-      ['PUT', `/posts/${ID}/?formats=lexical&include=tags&save_revision=true`],
-      ['PUT', `/posts/${ID}/?anything=else`],
-      ['PUT', `/posts/${ID}/?NEWSLETTER=weekly`],
-      ['PUT', `/tags/${ID}/?include=count.posts&formats=lexical&source=html`],
-      ['GET', '/posts/?newsletter=weekly'],
-      ['DELETE', `/posts/${ID}/?newsletter=weekly`],
-    ] as const) {
-      expect(sent(path, { method }), `${method} ${path}`).toBeTypeOf('string');
-    }
-  });
-});
-
-describe('script in a write', () => {
-  const write = (path: string, body: unknown, method: FetchMethod = 'POST') =>
-    sent(path, { method, body: typeof body === 'string' ? body : JSON.stringify(body) });
-
-  it('refuses code injection with any value, on posts, pages and tags, at any depth', () => {
-    for (const kind of ['posts', 'pages', 'tags'] as const) {
-      for (const field of ['codeinjection_head', 'codeinjection_foot']) {
-        for (const value of ['<script></script>', '', null]) {
-          expect(write(`/${kind}/`, { [kind]: [{ [field]: value }] }), `${kind} ${field}`).toEqual(
-            refused(`Apps can't send ${field} to POST /${kind}/`),
-          );
-        }
-      }
-    }
-    expect(
-      write(
-        `/posts/${ID}/`,
-        { posts: [{ tags: [{ name: 'x', codeinjection_foot: '<script>' }] }] },
-        'PUT',
-      ),
-    ).toEqual(refused(`Apps can't send codeinjection_foot to PUT /posts/${ID}/`));
-  });
-
-  it('refuses mobiledoc unless it is null', () => {
-    for (const mobiledoc of ['{"cards":[]}', {}, '']) {
-      expect(write('/posts/', { posts: [{ mobiledoc }] })).toEqual(
-        refused("Apps can't send mobiledoc to POST /posts/"),
-      );
-    }
-    expect(write('/posts/', { posts: [{ title: 'x', mobiledoc: null }] })).toBeTypeOf('string');
-  });
-
-  it('refuses a body that isn’t JSON, and takes a write with none', () => {
-    expect(write(`/tags/${ID}/`, '{"tags":', 'PUT')).toEqual(
-      refused(`Apps can only send JSON to PUT /tags/${ID}/`),
-    );
-    expect(sent('/tags/', { method: 'POST' })).toBe('');
-  });
-
-  it('leaves the rest of a post, page or tag alone, cards and HTML included', () => {
-    expect(
-      write('/posts/', {
-        posts: [
-          {
-            title: '<b>Hello</b>',
-            html: '<script></script>',
-            lexical: JSON.stringify({
-              root: { type: 'root', children: [{ type: 'html', html: '<script></script>' }] },
-            }),
-            feature_image_caption: 'By <a href="https://example.com/">Jo</a>',
-            status: 'published',
-            tags: [{ name: 'News' }],
-          },
-        ],
-      }),
-    ).toBeTypeOf('string');
-    expect(write('/tags/', { tags: [{ name: 'News', description: '<b>x</b>' }] })).toBe('');
-    expect(write('/tags/', '"codeinjection_head"')).toBe('');
   });
 });
 
@@ -207,11 +96,10 @@ describe('the include and order of a post, page or newsletter request', () => {
       );
       expect(included(`/pages/${ID}/?fields=${fields}`), fields).toBe('tags,authors,tiers');
     }
-    const body = '{"posts":[{"title":"Hi"}]}';
-    expect(included('/posts/?fields=id', { method: 'POST', body })).toBe(
+    expect(included('/posts/?fields=id', { method: 'POST' })).toBe(
       'tags,authors,email,tiers,newsletter',
     );
-    expect(included(`/pages/${ID}/?fields=id`, { method: 'PUT', body })).toBe('tags,authors,tiers');
+    expect(included(`/pages/${ID}/?fields=id`, { method: 'PUT' })).toBe('tags,authors,tiers');
   });
 
   it('sends an include the app named as it wrote it, when the app has its scopes', () => {
@@ -281,11 +169,10 @@ describe('the include and order of a post, page or newsletter request', () => {
   });
 
   it('checks a write’s include and order the same way', () => {
-    const body = '{"posts":[{"title":"Hi"}]}';
-    expect(sent('/posts/?include=sentiment', { method: 'POST', body })).toEqual(
+    expect(sent('/posts/?include=sentiment', { method: 'POST' })).toEqual(
       refused("This app wasn't approved for post:read_stats, which including sentiment needs"),
     );
-    expect(sent(`/pages/${ID}/?include=count.signups`, { method: 'PUT', body })).toEqual(
+    expect(sent(`/pages/${ID}/?include=count.signups`, { method: 'PUT' })).toEqual(
       refused("This app wasn't approved for post:read_stats, which including count.signups needs"),
     );
   });

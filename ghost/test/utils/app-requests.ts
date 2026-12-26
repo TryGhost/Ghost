@@ -42,11 +42,7 @@ export function appRequests(agent: Agent, token: string, scopes: readonly AppPer
       path,
       body,
     }: AppRequest): Promise<AppAnswer | { refused: 'invalid_path' | 'blocked' }> {
-      const checked = checkAdminApiRequest(
-        { path, method, body: body === undefined ? undefined : JSON.stringify(body) },
-        API_ROOT,
-        new Set(scopes),
-      );
+      const checked = checkAdminApiRequest({ path, method }, API_ROOT, new Set(scopes));
       if (checked.problem) {
         return { refused: checked.problem };
       }

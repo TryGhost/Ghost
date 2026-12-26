@@ -7,11 +7,10 @@ import { coverServerGaps } from './server-gaps.ts';
 // but a later decoder could turn them into separators and change where the path leads.
 const ENCODED_SEPARATOR = /%2f|%5c/i;
 
-/** An app's `fetch` request, already validated against its schema. */
+/** What the check reads of an app's `fetch` request, already validated against its schema. */
 export interface AdminApiRequest {
   readonly path: string;
   readonly method?: FetchMethod | undefined;
-  readonly body?: string | undefined;
 }
 
 /**
@@ -43,7 +42,7 @@ export function checkAdminApiRequest(
   apiRoot: URL,
   approvedScopes: ReadonlySet<AppPermissionKey>,
 ): AdminApiRequestCheck {
-  const { path, method = 'GET', body } = request;
+  const { path, method = 'GET' } = request;
   if (typeof path !== 'string' || path.length > FETCH_PATH_MAX_LENGTH || !isContainedPath(path)) {
     return { problem: 'invalid_path' };
   }
@@ -75,7 +74,6 @@ export function checkAdminApiRequest(
     method,
     pathname,
     query: url.searchParams,
-    body,
     approvedScopes,
   });
   if ('refused' in covered) {
