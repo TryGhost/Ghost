@@ -53,7 +53,12 @@ function mergeConfigFields(body: unknown, fields: Record<string, unknown>): unkn
   if (!isRecord(body) || !isRecord(body.config)) {
     return body;
   }
-  return { ...body, config: { ...body.config, ...fields } };
+  const config: Record<string, unknown> = { ...body.config };
+  for (const [key, value] of Object.entries(fields)) {
+    const existing = config[key];
+    config[key] = isRecord(existing) && isRecord(value) ? { ...existing, ...value } : value;
+  }
+  return { ...body, config };
 }
 
 function withMergedResponse(
@@ -102,7 +107,8 @@ export function composeLabsBootOverrides(labs: LabsFlags, boot: BootOverrides = 
  * flags are: merged into a `browseConfig` override response if the test has
  * one, otherwise onto the canned test-data response. As with
  * `composeLabsBootOverrides`, the fields named here win over the same key in a
- * spec's own `browseConfig` response.
+ * spec's own `browseConfig` response; an object field merges into the
+ * response's object of that name.
  */
 export function composeConfigBootOverrides(
   fields: Record<string, unknown>,
