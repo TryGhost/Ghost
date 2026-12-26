@@ -17,6 +17,11 @@ export const APP_ROUTES = {
   ],
   'post:add': ['POST /posts', 'POST /pages'],
   'post:edit': ['PUT /posts/:id', 'PUT /pages/:id'],
+  // Finer scopes of the four routes above, with no route of their own
+  'post:set_status': [],
+  'post:send_newsletter': [],
+  'post:set_access': [],
+  'post:set_authors': [],
   'post:destroy': ['DELETE /posts/:id', 'DELETE /pages/:id'],
   // A finer scope. Ghost's permission check also needs `post:read` for these routes.
   'post:read_stats': [
