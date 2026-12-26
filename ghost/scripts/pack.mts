@@ -393,8 +393,8 @@ const tarballs = [
     args: ['-C', BUILD_DIR, '.'],
   },
   // npm layout: everything under a top-level package/ dir. Consumed by
-  // `npm publish` and by today's Ghost-CLI --archive. Drop this entry (and its
-  // CI jobs) when the npm publish goes away in 7.0.
+  // `npm publish` and by today's Ghost-CLI --archive.
+  // @TODO: Ghost 7.0 - drop this entry and its CI jobs with the npm publish
   {
     file: `ghost-${version}-npm.tgz`,
     args: ['-C', CORE_DIR, 'package'],

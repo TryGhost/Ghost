@@ -190,6 +190,18 @@ self-hosting, and to remove support for Mobiledoc and SQLite. Until then,
 preserve the existing contracts where they are still supported, but do not
 build new features around them.
 
+When a change has to wait for 7.0, usually because it would reject input or
+break behavior that 6.x supports, mark the code it touches with a comment in
+this form:
+
+```ts
+// @TODO: Ghost 7.0 - <what changes>
+```
+
+Use that exact prefix, in any comment syntax, so `git grep "@TODO: Ghost 7.0"`
+finds every one. Before 7.0, the markers are swept into issues, and each comment
+is removed when its change lands.
+
 ### SQLite
 
 Ghost currently supports SQLite through `better-sqlite3`, with the old
