@@ -116,8 +116,8 @@ export const postsListScreen = {
   emptyFiltered: () => page.getByTestId(postsEmptyFiltered),
   showAllButton: (plural: string) => page.getByRole('button', { name: `Show all ${plural}` }),
   filterBar: () => page.getByTestId(postsFilters),
-  addFilterButton: () =>
-    page.getByTestId(postsFilters).getByRole('button', { name: /^(Add filter|Filter)$/i }),
+  filterButton: () => page.getByRole('button', { name: 'Filter', exact: true }),
+  addFilterButton: () => page.getByRole('button', { name: 'Add filter', exact: true }),
   /** An applied chip's value, which opens its picker. */
   filterValueButton: (label: string) =>
     page.getByTestId(postsFilters).getByRole('button', { name: label, exact: true }),
@@ -144,7 +144,7 @@ export const postsListScreen = {
 
   /** Add a filter chip through the Filter button: pick the field, then its value. */
   async addFilter(field: string, value: string): Promise<void> {
-    await postsListScreen.addFilterButton().click();
+    await postsListScreen.filterButton().click();
     await postsListScreen.filterFieldOption(field).click();
     await page.getByRole('option', { name: value, exact: true }).click();
   },

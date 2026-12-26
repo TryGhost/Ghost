@@ -3,7 +3,6 @@ import { Locator, Page } from '@playwright/test';
 import {
   listPage,
   managePostView,
-  postsFilters,
   postsList,
   postsListItem,
 } from '@tryghost/test-data/selectors/posts';
@@ -15,7 +14,6 @@ export class PostsPage extends AdminPage {
   public readonly postTitles: Locator;
   public readonly newPostButton: Locator;
 
-  public readonly postsFilters: Locator;
   public readonly addFilterButton: Locator;
 
   public readonly saveViewButton: Locator;
@@ -35,9 +33,7 @@ export class PostsPage extends AdminPage {
     this.postTitles = this.postsListItem.getByRole('heading', { level: 3 });
     this.newPostButton = page.getByRole('link', { name: 'New post', exact: true });
 
-    this.postsFilters = page.getByTestId(postsFilters);
-    // "Filter" until a chip exists, then "Add filter" (icon-only under Admin 7).
-    this.addFilterButton = this.postsFilters.getByRole('button', { name: /^(add )?filter$/i });
+    this.addFilterButton = page.getByRole('button', { name: 'Filter', exact: true });
 
     // One trigger, labelled by whether the current filters match a saved view.
     // The popover's submit is also named "Save view", so match the trigger by testid.

@@ -41,14 +41,14 @@ If a screen resists `ListPage`, check whether it is a detail page, settings or a
 
 - **Header controls** follow the [PageHeader design contract](?path=/docs/patterns-page-header--design-contract): action order, the single primary, search, filters and tooltips.
 - **Pass `sticky={false}` and `blurredBackground={false}` to a `PageHeader` nested in a template header.** `ListPage.Header` owns stickiness and blur; a sticky `PageHeader` inside it stacks two sticky containers and breaks scrolling. `DetailPage.Header` is a non-sticky band and takes the same two props.
-- **Show `FilterBar` only while filters are active.** It hides itself only when it has no children, so a page that always passes its filter controls would show an empty row. Mount it when the page has active filters, as Comments does (`hasFilters && <FilterBar>…</FilterBar>`).
+- **Keep Filter in the header.** Pass a container below `PageHeader` to `Filters` so Shade can show the filter bar there when needed. See [List filters](?path=/docs/patterns-page-header--design-contract#list-filters).
 - **Keep data and state in the page.** Templates and patterns are layout contracts: fetching, routing and permissions belong to the feature. See [Patterns](?path=/docs/patterns-patterns-guide--docs).
 
 ## Example
 
 ```tsx
 import {ListPage} from '@tryghost/shade/page-templates';
-import {FilterBar, PageHeader, ViewBar} from '@tryghost/shade/patterns';
+import {PageHeader, ViewBar} from '@tryghost/shade/patterns';
 import {EmptyIndicator, Table} from '@tryghost/shade/components';
 import {LucideIcon} from '@tryghost/shade/utils';
 
@@ -61,6 +61,7 @@ import {LucideIcon} from '@tryghost/shade/utils';
       </PageHeader.Left>
       <PageHeader.Actions>
         <PageHeader.ActionGroup>
+          {/* optional Filters control */}
           <PageHeader.ActionGroup.Primary>
             <PageHeader.Action label="Add member"><LucideIcon.Plus />Add member</PageHeader.Action>
           </PageHeader.ActionGroup.Primary>
@@ -68,7 +69,7 @@ import {LucideIcon} from '@tryghost/shade/utils';
       </PageHeader.Actions>
     </PageHeader>
     <ViewBar>{/* optional */}</ViewBar>
-    {hasFilters && <FilterBar>{/* active filters and their actions */}</FilterBar>}
+    {/* optional filter bar container */}
   </ListPage.Header>
   <ListPage.Body>
     {items.length === 0 ? <EmptyIndicator title='No members yet' /> : <Table>...</Table>}

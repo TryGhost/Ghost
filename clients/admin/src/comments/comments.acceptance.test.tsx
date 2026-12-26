@@ -52,6 +52,36 @@ describe('Static comment rows', () => {
   );
 });
 
+it('switches between + and Filter without committing an unfinished comment filter', async () => {
+  fakeAdminStats.memberCount();
+  fakeAdminStats.mrr();
+  fakeComments([comment()]);
+  await renderAdminApp('/comments', { labs: { admin7Design: true } });
+  const header = commentsScreen.filterButton();
+  const add = page.getByRole('button', { name: 'Add filter', exact: true });
+
+  await header.click();
+  await commentsScreen.filterFieldOption('Status').click();
+  await commentsScreen.filterFieldOption('Published').click();
+  await add.click();
+  await commentsScreen.filterFieldOption('Reported').click();
+  await expect.element(commentsScreen.filterFieldOption('Yes')).toBeVisible();
+
+  await header.click();
+  await expect.element(commentsScreen.filterFieldOption('Reported')).toBeVisible();
+  await expect(commentsScreen.filterFieldOption('Status')).toHaveCount(0);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(header).toHaveFocus();
+
+  await add.click();
+  await expect.element(commentsScreen.filterFieldOption('Reported')).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(add).toHaveFocus();
+  await userEvent.keyboard('f');
+  await expect.element(header).toHaveAttribute('aria-expanded', 'true');
+  await expect.element(add).toHaveAttribute('aria-expanded', 'false');
+});
+
 describe('Comments deep linking', () => {
   it('filters to the linked comment and shows all comments on demand', async () => {
     const target = comment({ html: '<p>This is the target comment</p>' });

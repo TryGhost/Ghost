@@ -4,8 +4,10 @@ import type React from 'react';
 import { SheetFilters } from '@/components/patterns/filters-sheet';
 import { useMobileFilters } from '@/components/patterns/use-mobile-filters';
 import {
+  cloneElement,
   createContext,
   forwardRef,
+  isValidElement,
   useCallback,
   useContext,
   useEffect,
@@ -13,6 +15,8 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { FilterBar } from '@/components/patterns/filter-bar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/patterns/page-header';
@@ -140,6 +144,7 @@ export interface FilterI18nConfig {
 // Context for all Filter component props
 interface FilterContextValue {
   hasFilters: boolean;
+  separateBar: boolean;
   controlRadius: 'md' | 'full';
   keyboardShortcut?: string;
   variant: 'solid' | 'outline';
@@ -161,6 +166,7 @@ interface FilterContextValue {
 
 const FilterContext = createContext<FilterContextValue>({
   hasFilters: false,
+  separateBar: false,
   controlRadius: 'md',
   variant: 'outline',
   size: 'md',
@@ -818,7 +824,7 @@ export function FilterDatePicker<T = unknown>({
     <div
       className={cn(
         embedded
-          ? 'flex w-full min-w-0 items-center'
+          ? 'flex w-full min-w-0 items-center lg:w-29'
           : cn(
               'w-32',
               filterInputVariants({
@@ -2111,6 +2117,7 @@ function FilterValueSelector<T = unknown>({
             cursorPointer: field.staticValue ? false : context.cursorPointer,
             readOnly,
           }),
+          'has-[[data-slot=filters-suffix]]:pe-0',
           field.staticValue && 'pointer-events-none',
         )}
         data-slot="filters-value"
@@ -2733,9 +2740,9 @@ type FiltersTriggerProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const FiltersTrigger = forwardRef<HTMLButtonElement, FiltersTriggerProps>(
   ({ fallbackStyle = 'list', className, ...props }, ref) => {
-    const { hasFilters, keyboardShortcut } = useFilterContext();
+    const { hasFilters, separateBar, keyboardShortcut } = useFilterContext();
 
-    if (!hasFilters) {
+    if (!hasFilters || separateBar) {
       return (
         <PageHeader.FilterTrigger
           ref={ref}
@@ -2767,7 +2774,8 @@ export interface FiltersProps<T = unknown> {
   fields: FilterFieldsConfig<T>;
   onChange: (filters: Filter<T>[]) => void;
   className?: string;
-  /** Optional location for the active-filter summary outside the trigger. */
+  /** Keep the header trigger in place and render the active filter bar here.
+   * On mobile this holds the sheet's summary instead of editable chips. */
   barContainer?: HTMLElement | null;
   showAddButton?: boolean;
   addButtonText?: string;
@@ -2800,11 +2808,27 @@ export interface FiltersProps<T = unknown> {
   onActiveFieldChange?: (fieldKey: string | null) => void;
 }
 
+function FilterRow({
+  barContainer,
+  children,
+  className,
+}: React.PropsWithChildren<{ barContainer?: HTMLElement | null; className: string }>) {
+  const { hasFilters } = useFilterContext();
+  const row = <div className={className}>{children}</div>;
+  if (!barContainer) {
+    return row;
+  }
+  return hasFilters ? createPortal(<FilterBar>{row}</FilterBar>, barContainer) : null;
+}
+
+type PickerTrigger = 'primary' | 'bar';
+
 function InlineFilters<T = unknown>({
   filters,
   fields,
   onChange,
   className,
+  barContainer,
   showAddButton = true,
   addButtonText,
   addButtonIcon,
@@ -2834,8 +2858,8 @@ function InlineFilters<T = unknown>({
   onActiveFieldChange,
 }: FiltersProps<T>) {
   const { controlShape } = useShade();
-  const [addFilterOpen, setAddFilterOpen] = useState(false);
-  const pickerOpen = addFilterOpen || (inlinePicker && filters.length === 0);
+  const [activeTrigger, setActiveTrigger] = useState<PickerTrigger | null>(null);
+  const pickerOpen = activeTrigger !== null || (inlinePicker && filters.length === 0);
   const [previousFilterCount, setPreviousFilterCount] = useState(filters.length);
   const [selectedFieldKeyForOptions, setSelectedFieldKeyForOptions] = useState<string | null>(null);
   const [tempSelectedValues, setTempSelectedValues] = useState<unknown[]>([]);
@@ -2856,54 +2880,20 @@ function InlineFilters<T = unknown>({
     onActiveFieldChange?.(selectedFieldKeyForOptions);
   }, [selectedFieldKeyForOptions, onActiveFieldChange]);
 
-  // Keyboard shortcut handler
+  // Wait for the active popover to mount. Don't let a dismissed picker
+  // steal focus from the next picker or the new chip's value input.
   useEffect(() => {
-    if (!keyboardShortcut) {
+    if (!activeTrigger) {
       return;
     }
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if user is typing in an input field
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        return;
-      }
-
-      // Check if the pressed key matches the shortcut (case-insensitive)
-      if (
-        e.key.toLowerCase() === keyboardShortcut.toLowerCase() &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey
-      ) {
-        e.preventDefault();
-        setAddFilterOpen((prev) => !prev);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [keyboardShortcut]);
-
-  // Focus the appropriate element when the popover opens
-  useEffect(() => {
-    if (addFilterOpen) {
-      // Use setTimeout to ensure the popover is fully rendered
-      setTimeout(() => {
-        // Always try to focus the search input first (if available)
-        const input = document.querySelector('[cmdk-input]') as HTMLInputElement;
-        if (input) {
-          input.focus();
-        } else {
-          // If no search input, focus the Command component directly to enable keyboard navigation
-          const command = document.querySelector('[cmdk-root]') as HTMLElement;
-          if (command) {
-            command.focus();
-          }
-        }
-      }, 0);
-    }
-  }, [addFilterOpen, selectedFieldKeyForOptions, showSearchInput]);
+    const timer = setTimeout(() => {
+      const target =
+        document.querySelector<HTMLElement>('[cmdk-input]') ??
+        document.querySelector<HTMLElement>('[cmdk-root]');
+      target?.focus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [activeTrigger, selectedFieldKeyForOptions, showSearchInput]);
 
   // Merge provided i18n with defaults
   const mergedI18n: FilterI18nConfig = {
@@ -2958,13 +2948,16 @@ function InlineFilters<T = unknown>({
     [filters, onChange],
   );
 
-  const closeFilterPopover = useCallback(() => {
-    setAddFilterOpen(false);
+  // Switching triggers starts a fresh picker without touching the applied filters.
+  const changePicker = useCallback((next: PickerTrigger | null) => {
+    setActiveTrigger(next);
     setSelectedFieldKeyForOptions(null);
     setTempSelectedValues([]);
     setFieldSearch('');
     setExpandedGroups(new Set());
   }, []);
+
+  const closeFilterPopover = useCallback(() => changePicker(null), [changePicker]);
 
   if (previousFilterCount !== filters.length) {
     setPreviousFilterCount(filters.length);
@@ -3066,6 +3059,46 @@ function InlineFilters<T = unknown>({
       return isOfferable(field);
     });
   }, [fields, isOfferable]);
+
+  const customButton = isValidElement<{ disabled?: boolean }>(addButton) ? addButton : null;
+  const showRowButton = showAddButton && selectableFields.length > 0;
+  const canAdd = showRowButton && !customButton?.props.disabled;
+
+  // Navigation can remove an open picker's anchor or exhaust the fields.
+  // Discard the draft so it doesn't reappear when the button comes back.
+  const barRemoved = activeTrigger === 'bar' && (!barContainer || filters.length === 0);
+  if (!inlinePicker && activeTrigger && (!canAdd || barRemoved)) {
+    closeFilterPopover();
+  }
+
+  // Keyboard shortcut handler
+  useEffect(() => {
+    if (!keyboardShortcut || !canAdd) {
+      return;
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger if user is typing in an input field
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+        return;
+      }
+
+      // Check if the pressed key matches the shortcut (case-insensitive)
+      if (
+        e.key.toLowerCase() === keyboardShortcut.toLowerCase() &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        changePicker(activeTrigger === 'primary' ? null : 'primary');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [keyboardShortcut, canAdd, activeTrigger, changePicker]);
 
   // A group can preview a subset in the picker (previewLimit) while every field
   // stays resolvable — getFieldsMap flattens all of them, so named pills and saved
@@ -3231,12 +3264,51 @@ function InlineFilters<T = unknown>({
     </>
   );
 
+  // Radix asChild gives the child's explicit disabled={false} precedence over
+  // the trigger, so apply the exhausted state to the button itself.
+  const primaryButton =
+    customButton && !canAdd
+      ? cloneElement(customButton, { disabled: true })
+      : (addButton ?? <FilterAddButton />);
+
+  // Each anchor owns its Radix trigger and focus return. Only the active one
+  // opens the shared picker, so both buttons use the same fields and draft.
+  const renderPicker = (placement: PickerTrigger) => (
+    <Popover
+      open={activeTrigger === placement}
+      onOpenChange={(open) => changePicker(open ? placement : null)}
+    >
+      <PopoverTrigger disabled={!canAdd} asChild>
+        {placement === 'bar' ? <FilterAddButton label="Add filter" /> : primaryButton}
+      </PopoverTrigger>
+      <PopoverContent
+        align={placement === 'bar' ? 'start' : popoverAlign}
+        className={cn(
+          'data-[state=closed]:animation-none! p-0 data-[state=closed]:duration-0!',
+          selectedFieldForOptions?.className || popoverContentClassName || 'w-[220px]',
+        )}
+        onCloseAutoFocus={(event) => {
+          // A new chip's input or the other picker may already have taken focus.
+          if (document.activeElement !== document.body) {
+            event.preventDefault();
+          }
+        }}
+      >
+        {pickerContent}
+      </PopoverContent>
+    </Popover>
+  );
+
+  const goBack = () =>
+    selectedFieldForOptions ? setSelectedFieldKeyForOptions(null) : closeFilterPopover();
+
   return (
     <FilterContext.Provider
       value={{
         hasFilters: filters.length > 0,
+        separateBar: Boolean(barContainer),
         controlRadius,
-        keyboardShortcut,
+        keyboardShortcut: canAdd ? keyboardShortcut : undefined,
         variant,
         size,
         radius: filterRadius,
@@ -3254,7 +3326,9 @@ function InlineFilters<T = unknown>({
         allowMultiple,
       }}
     >
-      <div
+      {barContainer && showAddButton && renderPicker('primary')}
+      <FilterRow
+        barContainer={barContainer}
         className={cn(
           filtersContainerVariants({ variant, size }),
           filters.length > 0 && 'w-full',
@@ -3320,65 +3394,31 @@ function InlineFilters<T = unknown>({
             );
           })}
 
-        {showAddButton && selectableFields.length > 0 && (
-          <Popover
-            open={pickerOpen}
-            onOpenChange={(open) => {
-              setAddFilterOpen(open);
-              if (!open) {
-                setSelectedFieldKeyForOptions(null);
-                setTempSelectedValues([]);
-                setFieldSearch('');
-                setExpandedGroups(new Set());
-              }
-            }}
-          >
-            {(!inlinePicker || !pickerOpen) &&
-              (inlinePicker ? (
-                <div className="mt-1 flex w-full items-center justify-between gap-3">
-                  <PopoverTrigger asChild>{addButton ?? <FilterAddButton />}</PopoverTrigger>
-                  {inlineActions}
-                </div>
-              ) : (
-                <PopoverTrigger asChild>{addButton ?? <FilterAddButton />}</PopoverTrigger>
-              ))}
-            {inlinePicker ? (
-              pickerOpen && (
-                <div className="w-full min-w-0">
-                  {(filters.length > 0 || selectedFieldForOptions) &&
-                    (renderPickerBack ? (
-                      renderPickerBack(() =>
-                        selectedFieldForOptions
-                          ? setSelectedFieldKeyForOptions(null)
-                          : closeFilterPopover(),
-                      )
-                    ) : (
-                      <Button
-                        className="mb-3 px-0 [@media(hover:none)]:hover:bg-transparent"
-                        variant="ghost"
-                        onClick={() =>
-                          selectedFieldForOptions
-                            ? setSelectedFieldKeyForOptions(null)
-                            : closeFilterPopover()
-                        }
-                      >
-                        <ArrowLeft />
-                        {mergedI18n.back ?? 'Back'}
-                      </Button>
-                    ))}
-                  {pickerContent}
-                </div>
-              )
+        {showRowButton && !inlinePicker && renderPicker(barContainer ? 'bar' : 'primary')}
+        {showRowButton && inlinePicker && (
+          <Popover open={pickerOpen} onOpenChange={(open) => changePicker(open ? 'primary' : null)}>
+            {!pickerOpen ? (
+              <div className="mt-1 flex w-full items-center justify-between gap-3">
+                <PopoverTrigger asChild>{primaryButton}</PopoverTrigger>
+                {inlineActions}
+              </div>
             ) : (
-              <PopoverContent
-                align={popoverAlign}
-                className={cn(
-                  'data-[state=closed]:animation-none! p-0 data-[state=closed]:duration-0!',
-                  selectedFieldForOptions?.className || popoverContentClassName || 'w-[220px]',
-                )}
-              >
+              <div className="w-full min-w-0">
+                {(filters.length > 0 || selectedFieldForOptions) &&
+                  (renderPickerBack ? (
+                    renderPickerBack(goBack)
+                  ) : (
+                    <Button
+                      className="mb-3 px-0 [@media(hover:none)]:hover:bg-transparent"
+                      variant="ghost"
+                      onClick={goBack}
+                    >
+                      <ArrowLeft />
+                      {mergedI18n.back ?? 'Back'}
+                    </Button>
+                  ))}
                 {pickerContent}
-              </PopoverContent>
+              </div>
             )}
           </Popover>
         )}
@@ -3417,7 +3457,7 @@ function InlineFilters<T = unknown>({
               {clearButtonText || mergedI18n.clearFilters}
             </button>
           ))}
-      </div>
+      </FilterRow>
     </FilterContext.Provider>
   );
 }
