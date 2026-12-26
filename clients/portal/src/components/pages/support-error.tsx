@@ -57,7 +57,6 @@ const SupportError = ({ error }: SupportErrorProps) => {
         isRunning={false}
         label={buttonLabel}
         style={{ width: '100%' }}
-        tabIndex={3}
         onClick={() => doAction('closePopup')}
       />
     </div>

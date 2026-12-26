@@ -190,7 +190,6 @@ function ErrorPage({ error }) {
         brandColor="#000000"
         label={t('Close')}
         isRunning={false}
-        tabIndex={3}
         classes={'sticky bottom'}
       />
     </div>
@@ -254,7 +253,6 @@ const ConfirmDialog = ({ onConfirm, loading, initialScore }) => {
         brandColor={brandColor}
         label={t('Submit feedback')}
         isRunning={loading}
-        tabIndex={3}
       />
       <CloseButton close={() => close(false)} />
     </div>
@@ -293,7 +291,6 @@ const ConfirmFeedback = ({ positive }) => {
         brandColor={brandColor}
         label={t('Close')}
         isRunning={false}
-        tabIndex={3}
         classes={'sticky bottom'}
       />
     </div>

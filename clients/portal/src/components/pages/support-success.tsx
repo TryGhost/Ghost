@@ -65,7 +65,6 @@ const SupportSuccess = () => {
         isRunning={false}
         label={buttonLabel}
         style={{ width: '100%' }}
-        tabIndex={3}
         onClick={() => doAction('switchPage', { page: 'signup' })}
       />
 
