@@ -182,6 +182,19 @@ describe('preparePreviewDocument', () => {
     expect(prepared.startsWith('<!doctype html><base ')).toBe(true);
     expect(parse(prepared).compatMode).toBe('CSS1Compat');
   });
+
+  // Blocking and hiding frames keeps a plugin out in a browser too, so only the policy shows this
+  it('loads no plugins in a page that runs none of its own scripts', () => {
+    const policy = parse(
+      preparePreviewDocument('<html></html>', {
+        pageUrl: SITE_URL,
+        adminOrigin: ADMIN_ORIGIN,
+        withoutScripts: true,
+      }),
+    ).querySelector('meta[http-equiv="Content-Security-Policy"]');
+
+    expect(policy?.getAttribute('content')).toContain("object-src 'none'");
+  });
 });
 
 describe('getPreviewableUrl', () => {
@@ -289,6 +302,29 @@ describe('readPreviewMessage', () => {
         expected,
       ),
     ).toEqual({ type: 'navigate', url: 'https://example.com/about/' });
+    expect(
+      readPreviewMessage(
+        event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'height', height: 1200.5 }),
+        expected,
+      ),
+    ).toEqual({ type: 'height', height: 1201 });
+  });
+
+  it('clamps a height, and ignores one that is not a positive number', () => {
+    expect(
+      readPreviewMessage(
+        event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'height', height: 1e9 }),
+        expected,
+      ),
+    ).toEqual({ type: 'height', height: 100_000 });
+    for (const badHeight of [0, -5, '120', [120], Infinity, Number.NaN, undefined]) {
+      expect(
+        readPreviewMessage(
+          event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'height', height: badHeight }),
+          expected,
+        ),
+      ).toBeNull();
+    }
   });
 
   it('ignores messages from other windows and origins', () => {
