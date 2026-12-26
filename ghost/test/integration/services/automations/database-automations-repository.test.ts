@@ -8,6 +8,7 @@ import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
+import urlUtils from '../../../../core/shared/url-utils';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../../core/server/services/member-welcome-emails/constants';
 const dbUtils = require('../../../utils/db-utils');
 
@@ -21,8 +22,10 @@ describe('database automations repository', function () {
     createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex }),
       fakeWaitHoursMultiplier: null,
+      getTinybirdClient: () => null,
       labs: { isSet: () => true },
       domainEvents: { dispatch: () => {} },
+      urlUtils,
     });
 
   async function insertAutomation({
@@ -332,52 +335,6 @@ describe('database automations repository', function () {
         .where('automation_id', automationId)
         .whereIn('member_id', memberIds);
       assert.equal(runs.length, 2);
-    });
-  });
-
-  describe('fetchAndLockSteps', function () {
-    it("returns each step once with the automation's current selected tiers", async function () {
-      const selectedAutomationId = await insertAutomation({ triggerTierIds: selectedTierIds });
-      const repo = createDatabaseAutomationsRepository({ knex });
-      const api = createApi();
-      for (const memberId of [ObjectId().toHexString(), ObjectId().toHexString()]) {
-        await insertMember(memberId);
-        await api.notify({
-          eventName: 'membership_started',
-          source: 'member' as const,
-          memberId,
-          memberStatus: 'paid',
-          previousMemberStatus: null,
-          memberTierIds: selectedTierIds,
-        });
-      }
-      const runs = await knex('automation_runs').where({ automation_id: selectedAutomationId });
-      assert.equal(runs.length, 2);
-      await knex('automation_run_steps')
-        .whereIn(
-          'automation_run_id',
-          runs.map((run) => run.id),
-        )
-        .update({ ready_at: toDatabaseDate(new Date('2024-01-01')) });
-
-      const first = await repo.fetchAndLockSteps(1);
-      assert.equal(first.steps.length, 1);
-      assert.deepEqual(
-        [...first.steps[0].automation_trigger_rules.map((rule) => rule.product_id)].sort(),
-        [...selectedTierIds].sort(),
-      );
-
-      await api.finishStepAndEnqueueNext(first.steps[0]);
-      await knex('automation_trigger_rules')
-        .where({ automation_id: selectedAutomationId, product_id: selectedTierIds[0] })
-        .delete();
-      const second = await repo.fetchAndLockSteps(1);
-      assert.equal(second.steps.length, 1);
-      assert.notEqual(second.steps[0].id, first.steps[0].id);
-      assert.deepEqual(
-        second.steps[0].automation_trigger_rules.map((rule) => rule.product_id),
-        [selectedTierIds[1]],
-      );
     });
   });
 });

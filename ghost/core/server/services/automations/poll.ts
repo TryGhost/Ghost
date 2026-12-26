@@ -3,7 +3,7 @@ import type { Promisable } from 'type-fest';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { AutomationsApi2 } from './automations-api-2';
 import type { RecordEmailSentOptions } from './automations-repository-2';
-import type { AutomationStepToRun, AutomationsRepository } from './automations-repository';
+import type { AutomationStepToRun } from './automations-repository';
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
@@ -77,15 +77,15 @@ type MemberModel = {
 };
 
 type PollOptions = {
-  automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps'> &
-    Pick<
-      AutomationsApi2<unknown>,
-      | 'deferStep'
-      | 'finishStepAndEnqueueNext'
-      | 'markStepTerminal'
-      | 'recordEmailSent'
-      | 'retryStep'
-    >;
+  automationsApi: Pick<
+    AutomationsApi2<unknown>,
+    | 'deferStep'
+    | 'fetchAndLockSteps'
+    | 'finishStepAndEnqueueNext'
+    | 'markStepTerminal'
+    | 'recordEmailSent'
+    | 'retryStep'
+  >;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;

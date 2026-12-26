@@ -35,11 +35,6 @@ export type AutomationEmailStats = {
   clicked_rate: number | null;
 };
 
-export type AutomationActionLink = {
-  url: string;
-  clicked_count: number;
-};
-
 export type SendEmailAction = {
   id: string;
   type: 'send_email';
@@ -82,12 +77,6 @@ export type Automation = AutomationSummary & {
   actions: AutomationAction[];
   edges: AutomationEdge[];
   trigger_rules: AutomationTriggerRuleDefinition[];
-};
-
-export type AutomatedEmailRecipientWithMailgunId = {
-  id: string;
-  mailgun_message_id: string;
-  automation_action_revision_id: string;
 };
 
 type AutomationStepBase = {
@@ -160,7 +149,6 @@ export type AutomationRunMember = {
 
 export type AutomationsRepository = {
   browse(): Promise<Page<AutomationSummary>>;
-  exists(id: string): Promise<boolean>;
   getById(id: string): Promise<Automation | null>;
   getRunHistory(automationId: string, runId: string): Promise<AutomationRunHistory | null>;
   getRunMembers(
@@ -170,30 +158,6 @@ export type AutomationsRepository = {
   ): Promise<Map<string, AutomationRunMember | null>>;
   // Null requests candidate scanning; an empty array means no matches.
   probeMemberSearch(automationId: string, query: string): Promise<string[] | null>;
-  getAutomationActionLinks(
-    automationId: string,
-    actionId: string,
-  ): Promise<AutomationActionLink[] | null>;
   add(data: AddAutomationData): Promise<Automation>;
   edit(id: string, data: EditAutomationData): Promise<Automation | null>;
-  /**
-   * Select the steps we want to run and return the next time any remaining
-   * pending step should be polled, if any.
-   *
-   * If we could guarantee this function would only be called once ever, it'd
-   * be pretty simple! However, we want to handle cases where this function is
-   * called multiple times simultaneously (maybe in different processes
-   * querying the same database). That's why we implement a row-level locking
-   * mechanism, hence the word "lock" in the name of this function.
-   */
-  fetchAndLockSteps(limit: number): Promise<{
-    steps: AutomationStepToRun[];
-    nextStepReadyAt: Date | null;
-  }>;
-  /**
-   * Fetch sent emails by their Mailgun IDs.
-   */
-  getAutomatedEmailRecipientsByMailgunIds(
-    mailgunMessageIds: ReadonlyArray<string>,
-  ): Promise<AutomatedEmailRecipientWithMailgunId[]>;
 };
