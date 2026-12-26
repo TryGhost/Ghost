@@ -101,7 +101,7 @@ const rangeSchema = z
 export type CommentsStatsRange = z.output<typeof rangeSchema>;
 
 const topSchema = z.object({
-  limit: z.coerce.number().int().min(1).default(DEFAULT_TOP_LIMIT),
+  limit: z.number().int().min(1).default(DEFAULT_TOP_LIMIT),
 });
 
 const filterSchema = z.object({ filter: z.custom<Condition>(isCondition).optional() });

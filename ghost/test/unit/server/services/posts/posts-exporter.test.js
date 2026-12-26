@@ -530,39 +530,6 @@ describe('PostsExporter', function () {
         posts.slice(0, 15).map((data) => data.id),
       );
     });
-
-    it('Falls back to the default export limit when an invalid limit is supplied', async function () {
-      const posts = Array.from({ length: 20 }, (_, index) => ({
-        ...post,
-        id: `post-${index + 1}`,
-        title: `Post ${index + 1}`,
-        email: createModel({
-          feedback_enabled: true,
-          track_clicks: true,
-          email_count: 256,
-          opened_count: 128,
-        }),
-      }));
-
-      models.Post = {
-        findPage: async (options) => {
-          const start = (options.page - 1) * options.limit;
-          const pageData = posts.slice(start, start + options.limit);
-
-          return {
-            data: pageData.map((data) => createModel({ ...data, ...options })),
-          };
-        },
-      };
-
-      const exportedPosts = await Array.fromAsync(await exporter.export({ limit: 'invalid' }));
-
-      assert.equal(exportedPosts.length, 15);
-      assert.deepEqual(
-        exportedPosts.map((exportedPost) => exportedPost.id),
-        posts.slice(0, 15).map((data) => data.id),
-      );
-    });
   });
 
   describe('mapPostStatus', function () {

@@ -102,8 +102,7 @@ class PostsStatsService {
   async getTopPosts(options) {
     try {
       const order = options.order || 'free_members desc';
-      const limitRaw = Number.parseInt(String(options.limit ?? 20), 10);
-      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 20;
+      const limit = options.limit > 0 ? options.limit : 20;
       const [orderField, orderDirection = 'desc'] = order.split(' ');
       const { dateFrom, dateTo } = getDateBoundaries(options);
 
@@ -307,8 +306,7 @@ class PostsStatsService {
   async getReferrersForPost(postId, options = {}) {
     try {
       const order = options.order || 'free_members desc';
-      const limitRaw = Number.parseInt(String(options.limit ?? 20), 10);
-      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 20;
+      const limit = options.limit > 0 ? options.limit : 20;
       const [orderField, orderDirection = 'desc'] = order.split(' ');
 
       if (!['free_members', 'paid_members', 'mrr'].includes(orderField)) {
@@ -742,8 +740,7 @@ class PostsStatsService {
   async getNewsletterStats(newsletterId, options = {}) {
     try {
       const order = options.order || 'date desc';
-      const limitRaw = Number.parseInt(String(options.limit ?? 20), 10);
-      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 20;
+      const limit = options.limit > 0 ? options.limit : 20;
       const { dateFrom, dateTo } = getDateBoundaries(options);
 
       // Parse order field and direction
@@ -835,11 +832,9 @@ class PostsStatsService {
   async getNewsletterBasicStats(newsletterId, options = {}) {
     try {
       const order = options.order || 'date desc';
-      const limitRaw = Number.parseInt(String(options.limit ?? 20), 10);
-      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 20;
+      const limit = options.limit > 0 ? options.limit : 20;
       const paginated = options.page !== undefined;
-      const pageRaw = Number(options.page);
-      const page = Number.isSafeInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+      const page = options.page > 0 ? options.page : 1;
       const { dateFrom, dateTo } = getDateBoundaries(options);
       // Posts use database datetime strings rather than ISO strings in SQLite.
       const databaseDateFrom = dateFrom?.replace('T', ' ').replace('.000Z', '') ?? null;
@@ -1320,7 +1315,7 @@ class PostsStatsService {
    */
   async getTopPostsViews(options) {
     try {
-      const limit = options.limit || 5;
+      const limit = options.limit ?? 5;
       const timezone = options.timezone || 'UTC';
       let viewsData = [];
 

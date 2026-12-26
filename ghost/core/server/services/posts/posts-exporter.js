@@ -22,17 +22,11 @@ function parseExportLimit(limit) {
     return Infinity;
   }
 
-  if (limit === undefined || limit === null) {
+  if (limit === undefined) {
     return DEFAULT_EXPORT_LIMIT;
   }
 
-  const parsed = Number.parseInt(limit, 10);
-
-  if (!Number.isSafeInteger(parsed)) {
-    return DEFAULT_EXPORT_LIMIT;
-  }
-
-  return Math.max(parsed, 1);
+  return Math.max(limit, 1);
 }
 
 function hasIdOrder(order) {
