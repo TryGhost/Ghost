@@ -84,9 +84,12 @@ module.exports.prepareError = function prepareError(err, req, res, next) {
       err.sqlErrorCode = err.code;
 
       if (err.code === 'ER_WRONG_VALUE') {
+        // Do not put err.message in context: for a failed query it contains
+        // the generated SQL and the raw driver message, and context is
+        // returned to API clients. The original error is kept on `err`
+        // for logging.
         err = new errors.ValidationError({
           message: tpl(messages.invalidValue),
-          context: err.message,
           err,
         });
       } else {
@@ -262,3 +265,4 @@ module.exports.handleHTMLResponse = (sentry) => [
   // Format the stack for the user
   module.exports.prepareStack,
 ];
+
