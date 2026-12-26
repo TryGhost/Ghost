@@ -93,6 +93,23 @@ describe('Trial staff invitation limits', function () {
     return db.knex('actions').where({ resource_type: 'invite', event: 'added' });
   }
 
+  async function inviteWithFailedAudit(email: string) {
+    await db.knex.raw(`
+      CREATE TRIGGER fail_invitation_action
+      BEFORE INSERT ON actions FOR EACH ROW
+      BEGIN
+        IF NEW.resource_type = 'invite' AND NEW.event = 'added' THEN
+          SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invitation audit insert failed';
+        END IF;
+      END
+    `);
+    try {
+      await invite(email).expect(500);
+    } finally {
+      await db.knex.raw('DROP TRIGGER fail_invitation_action');
+    }
+  }
+
   describe('with a two-staff plan', function () {
     let originalPlanLimits: Record<string, LimitConfig> | undefined;
     let userStatuses: Array<{ id: string; status: string }>;
@@ -480,13 +497,12 @@ describe('Trial staff invitation limits', function () {
     sinon.assert.calledOnce(send);
   });
 
-  it('reserves allowance even if best-effort audit logging fails', async function () {
-    sinon
-      .stub(models.Action, 'add')
-      .rejects(new errors.InternalServerError({ message: 'Audit insert failed' }));
-    await invite('audit-failed@example.com').expect(201);
-    assert.equal(await savedCount(), 1);
-    sinon.assert.calledOnce(send);
+  it('rolls back the invitation and allowance and skips delivery when audit logging fails', async function () {
+    await inviteWithFailedAudit('audit-failed@example.com');
+    assert.equal(await savedCount(), 0);
+    assert.equal(await models.Invite.findOne({ email: 'audit-failed@example.com' }), null);
+    assert.deepEqual(await invitationActions(), []);
+    sinon.assert.notCalled(send);
   });
 
   it('preserves the original invitation and allowance when preparing a resend fails', async function () {
@@ -530,14 +546,17 @@ describe('Trial staff invitation limits', function () {
     sinon.assert.calledOnce(send);
   });
 
-  it('retains best-effort audit logging when the trial policy is absent', async function () {
+  it('retains an existing invitation if its replacement audit fails on an unrestricted plan', async function () {
     config.set('hostSettings:limits', undefined);
     await reloadHostLimits();
-    sinon
-      .stub(models.Action, 'add')
-      .rejects(new errors.InternalServerError({ message: 'Audit insert failed' }));
-    await invite('paid-audit@example.com').expect(201);
-    assert.deepEqual(await invitationActions(), []);
+    const email = 'paid-audit@example.com';
+    const original = await invite(email).expect(201);
+    await inviteWithFailedAudit(email);
+
+    const retained = await models.Invite.findOne({ email });
+    assert.equal(retained.id, original.body.invites[0].id);
+    const rows = await db.knex('actions').where({ resource_type: 'invite' });
+    assert.deepEqual(rows.map((row) => row.event).sort(), ['added', 'edited']);
     sinon.assert.calledOnce(send);
   });
 });

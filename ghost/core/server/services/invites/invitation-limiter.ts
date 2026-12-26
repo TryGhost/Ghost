@@ -26,11 +26,12 @@ export default class InvitationLimiter {
     );
   }
 
-  async run<T>(email: string, prepare: (transaction?: Knex.Transaction) => Promise<T>): Promise<T> {
-    if (!this.isLimited()) {
-      return prepare();
-    }
+  async run<T>(email: string, prepare: (transaction: Knex.Transaction) => Promise<T>): Promise<T> {
     return this.deps.transaction(async (transaction) => {
+      // Replacing an invitation and recording its History must commit together on every plan.
+      if (!this.isLimited()) {
+        return prepare(transaction);
+      }
       const counterValue = await this.getAndLockInviteEmailCounter(transaction);
       const options = { transacting: transaction };
       if (this.deps.limitService.isLimited('inviteEmails')) {
