@@ -59,7 +59,13 @@ class ImageUtils {
       probe,
     });
     this.cachedImageSizeFromUrl = new CachedImageSizeFromUrl({
-      getImageSizeFromUrl: this.imageSize.getImageSizeFromUrl.bind(this.imageSize),
+      getImageSizeFromUrl: async (url) => {
+        if (!settingsCache.get('icon') && url === this.blogIcon.getIconUrl({ absolute: true })) {
+          const dimensions = await this.blogIcon.getIconDimensions(this.blogIcon.getIconPath());
+          return { url, ...dimensions };
+        }
+        return await this.imageSize.getImageSizeFromUrl(url);
+      },
       cache: cacheStore,
     });
     this.gravatar = new Gravatar({ config, request });
