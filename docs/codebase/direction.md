@@ -199,8 +199,8 @@ assume SQLite will remain a supported production database.
 
 ### Node.js
 
-Ghost currently supports Node.js 22 and 24. CI tests both supported lines, and
-new code and dependencies must work on both. The longer-term direction is to
+Ghost currently supports Node.js 22, 24 and 26. CI tests all supported lines, 
+and new code and dependencies must work on all of them. The longer-term direction is to
 keep pace with Node Current, but dropping an existing version is an explicit
 compatibility and release decision.
 
