@@ -13,7 +13,7 @@ const END_EXAMPLE = new Date('Thu Feb 25 2021 14:00:00 GMT+0000');
 const MAILGUN_OPTIONS = {
   event: 'delivered OR opened OR failed OR unsubscribed OR complained',
   limit: 300,
-  tags: 'bulk-email',
+  tags: '(bulk-email) OR "ghost-email,bulk-email" OR "bulk-email,ghost-email"',
   begin: 1614254400,
   end: undefined,
   ascending: 'yes',
@@ -117,7 +117,7 @@ describe('fetchMailgunEvents', function () {
     );
   });
 
-  it('uses supplied tags', async function () {
+  it('matches supplied tags separately or comma-joined in any order', async function () {
     const { batchHandler, mailgunFetchEventsStub } = await fetchEvents({
       tags: ['bulk-email', 'custom-tag'],
       begin: LATEST_TIMESTAMP,
@@ -127,15 +127,24 @@ describe('fetchMailgunEvents', function () {
       mailgunFetchEventsStub,
       {
         ...MAILGUN_OPTIONS,
-        tags: 'bulk-email AND custom-tag',
+        tags: [
+          '(bulk-email AND custom-tag)',
+          '"ghost-email,bulk-email,custom-tag"',
+          '"ghost-email,custom-tag,bulk-email"',
+          '"bulk-email,ghost-email,custom-tag"',
+          '"bulk-email,custom-tag,ghost-email"',
+          '"custom-tag,ghost-email,bulk-email"',
+          '"custom-tag,bulk-email,ghost-email"',
+        ].join(' OR '),
       },
       batchHandler,
       { maxEvents: undefined, signal: undefined },
     );
   });
 
-  it('uses provided events when supplied', async function () {
+  it('only matches separate tags when complaints are not fetched', async function () {
     const { batchHandler, mailgunFetchEventsStub } = await fetchEvents({
+      tags: ['bulk-email', 'custom-tag'],
       events: ['delivered'],
       begin: LATEST_TIMESTAMP,
     });
@@ -145,6 +154,7 @@ describe('fetchMailgunEvents', function () {
       {
         ...MAILGUN_OPTIONS,
         event: 'delivered',
+        tags: 'bulk-email AND custom-tag',
       },
       batchHandler,
       { maxEvents: undefined, signal: undefined },

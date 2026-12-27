@@ -115,11 +115,14 @@ describe('Automation email analytics', function () {
       mailgunOptions,
       batchHandler,
     ) {
-      const wantedTags = mailgunOptions.tags ? mailgunOptions.tags.split(' AND ') : [];
+      const wantedTags = (mailgunOptions.tags ?? '')
+        .split(' OR ')
+        .map((clause) => clause.replace(/[()"]/g, '').split(' AND '));
       const wantedEventTypes = mailgunOptions.event.split(' OR ');
       const matching = mailgunEvents.filter((event) => {
         return (
-          wantedTags.every((tag) => event.tags.includes(tag)) &&
+          (!mailgunOptions.tags ||
+            wantedTags.some((tags) => tags.every((tag) => event.tags.includes(tag)))) &&
           wantedEventTypes.includes(event.event) &&
           (mailgunOptions.begin === undefined || event.timestamp >= mailgunOptions.begin) &&
           (mailgunOptions.end === undefined || event.timestamp <= mailgunOptions.end)

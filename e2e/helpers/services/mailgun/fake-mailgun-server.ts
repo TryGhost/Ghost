@@ -447,7 +447,15 @@ export class FakeMailgunServer extends FakeServer {
     const domain = req.params.domain;
     const query = req.query as Record<string, string | undefined>;
     const types = query.event ? query.event.split(' OR ').map((type) => type.trim()) : null;
-    const tags = query.tags ? query.tags.split(' AND ').map((tag) => tag.trim()) : [];
+    // Any clause may match: `(a AND b) OR "a,b"`. A quoted clause is one tag that contains commas.
+    const tagClauses = query.tags
+      ? query.tags.split(' OR ').map((clause) =>
+          clause
+            .replace(/[()"]/g, '')
+            .split(' AND ')
+            .map((tag) => tag.trim()),
+        )
+      : [[]];
     const begin = query.begin ? Number(query.begin) : -Infinity;
     const end = Math.min(query.end ? Number(query.end) : Infinity, Date.now() / 1000);
     const limit = Math.min(Math.max(Number(query.limit) || 100, 1), MAX_PAGE_SIZE);
@@ -477,7 +485,7 @@ export class FakeMailgunServer extends FakeServer {
       if (
         stored.domain === domain &&
         (!types || types.includes(stored.event.event)) &&
-        tags.every((tag) => stored.event.tags.includes(tag))
+        tagClauses.some((tags) => tags.every((tag) => stored.event.tags.includes(tag)))
       ) {
         items.push(stored.event);
       }
