@@ -2600,8 +2600,8 @@ importers:
         specifier: 4.22.3
         version: 4.22.3(supports-color@10.2.2)
       express-hbs:
-        specifier: 4.2.1
-        version: 4.2.1
+        specifier: 4.3.0
+        version: 4.3.0
       express-jwt:
         specifier: 8.5.1
         version: 8.5.1
@@ -11552,8 +11552,8 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
-  express-hbs@4.2.1:
-    resolution: {integrity: sha512-81H1E6bL5cRnnRJOgC5fGe0a4LMK9dr1TL6QgKs2ERZrNCnrSYuxz4Kct4d6VUYexvhYeSM2Jbxa5YzqAGr3uw==}
+  express-hbs@4.3.0:
+    resolution: {integrity: sha512-m87YAg5ngBcnOrDRdRI+t4H40tQEZjvqvCZJjDjjiy5lzup9lG7/LphfbM3f66+EzQOOOQ3qkfUSzRDOa+HZhA==}
     engines: {node: '>=22'}
 
   express-jwt@8.5.1:
@@ -23136,7 +23136,7 @@ snapshots:
 
   expect-type@1.4.0: {}
 
-  express-hbs@4.2.1:
+  express-hbs@4.3.0:
     dependencies:
       handlebars: 4.7.10
       lodash: 4.18.1
