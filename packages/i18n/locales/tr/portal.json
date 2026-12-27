@@ -306,6 +306,7 @@
     "Too many attempts try again in {number} days.": "Çok fazla deneme yapıldı, lütfen {number} gün sonra tekrar deneyin.",
     "Too many attempts try again in {number} hours.": "Çok fazla deneme yapıldı, lütfen {number} saat sonra tekrar deneyin.",
     "Too many attempts try again in {number} minutes.": "Çok fazla deneme yapıldı, lütfen {number} dakika sonra tekrar deneyin.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "Çok fazla farklı giriş denemesi yapıldı, lütfen {number} gün sonra tekrar deneyin",
     "Too many different sign-in attempts, try again in {number} hours": "Çok fazla farklı giriş denemesi yapıldı, lütfen {number} saat sonra tekrar deneyin",
     "Too many different sign-in attempts, try again in {number} minutes": "Çok fazla farklı giriş denemesi yapıldı, lütfen {number} dakika sonra tekrar deneyin",

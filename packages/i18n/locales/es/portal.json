@@ -307,6 +307,7 @@
     "Too many attempts try again in {number} days.": "Has alcanzado el límite de intentos en {number} días.",
     "Too many attempts try again in {number} hours.": "Has alcanzado el límite de intentos en {number} horas.",
     "Too many attempts try again in {number} minutes.": "Has alcanzado el límite de intentos en {number} minutos.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "Demasiados intentos de inicio de sesión, inténtalo de nuevo en {number} días",
     "Too many different sign-in attempts, try again in {number} hours": "Demasiados intentos de inicio de sesión, inténtalo de nuevo en {number} horas",
     "Too many different sign-in attempts, try again in {number} minutes": "Demasiados intentos de inicio de sesión, inténtalo de nuevo en {number} minutos",

@@ -2355,7 +2355,6 @@ describe('RouterController', function () {
       mockMagicLinkService = {
         tokenProvider: {
           verifyOTC: sinon.stub(),
-          getTokenByRef: sinon.stub(),
           createOTCVerificationHash: sinon.stub().returns(OTC_TEST_CONSTANTS.OTC_VERIFICATION_HASH),
         },
         getSigninURL: sinon.stub().returns(OTC_TEST_CONSTANTS.MEMBERS_URL),
@@ -2422,8 +2421,7 @@ describe('RouterController', function () {
 
         for (const invalid of invalidOtcs) {
           req.body.otc = invalid;
-          mockMagicLinkService.tokenProvider.getTokenByRef.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
-          mockMagicLinkService.tokenProvider.verifyOTC.resolves(false);
+          mockMagicLinkService.tokenProvider.verifyOTC.resolves(null);
 
           await assert.rejects(routerController.verifyOTC(req, res), { code: 'INVALID_OTC' });
         }
@@ -2432,8 +2430,7 @@ describe('RouterController', function () {
       it('should accept valid 6-digit OTC', async function () {
         req.body.otc = OTC_TEST_CONSTANTS.VALID_OTC;
 
-        mockMagicLinkService.tokenProvider.verifyOTC.resolves(true);
-        mockMagicLinkService.tokenProvider.getTokenByRef.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
+        mockMagicLinkService.tokenProvider.verifyOTC.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
 
         await routerController.verifyOTC(req, res);
 
@@ -2461,30 +2458,14 @@ describe('RouterController', function () {
         await assert.rejects(routerController.verifyOTC(req, res), { code: 'OTC_NOT_SUPPORTED' });
       });
 
-      it('should throw BadRequestError when verifyOTC returns false', async function () {
-        mockMagicLinkService.tokenProvider.getTokenByRef.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
-        mockMagicLinkService.tokenProvider.verifyOTC.resolves(false);
+      it('should throw BadRequestError when verifyOTC returns null', async function () {
+        mockMagicLinkService.tokenProvider.verifyOTC.resolves(null);
 
         await assert.rejects(routerController.verifyOTC(req, res), { code: 'INVALID_OTC' });
-      });
-
-      it('should throw BadRequestError when getTokenByRef returns null', async function () {
-        mockMagicLinkService.tokenProvider.verifyOTC.resolves(true);
-        mockMagicLinkService.tokenProvider.getTokenByRef.resolves(null);
-
-        await assert.rejects(routerController.verifyOTC(req, res), { code: 'INVALID_OTC' });
-      });
-
-      it('should handle tokenProvider.getTokenByRef throwing error', async function () {
-        mockMagicLinkService.tokenProvider.verifyOTC.resolves(true);
-        mockMagicLinkService.tokenProvider.getTokenByRef.rejects(new Error('Database error'));
-
-        await assert.rejects(routerController.verifyOTC(req, res), Error);
       });
 
       it('should throw BadRequestError when getSigninURL returns null', async function () {
-        mockMagicLinkService.tokenProvider.verifyOTC.resolves(true);
-        mockMagicLinkService.tokenProvider.getTokenByRef.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
+        mockMagicLinkService.tokenProvider.verifyOTC.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
         mockMagicLinkService.getSigninURL.returns(null);
 
         await assert.rejects(routerController.verifyOTC(req, res), {
@@ -2497,8 +2478,7 @@ describe('RouterController', function () {
       beforeEach(function () {
         req.body.otc = OTC_TEST_CONSTANTS.VALID_OTC;
         req.body.otcRef = OTC_TEST_CONSTANTS.TOKEN_ID;
-        mockMagicLinkService.tokenProvider.verifyOTC.resolves(true);
-        mockMagicLinkService.tokenProvider.getTokenByRef.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
+        mockMagicLinkService.tokenProvider.verifyOTC.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
       });
 
       it('should return success response with valid inputs', async function () {
@@ -2528,8 +2508,7 @@ describe('RouterController', function () {
       beforeEach(function () {
         req.body.otc = OTC_TEST_CONSTANTS.VALID_OTC;
         req.body.otcRef = OTC_TEST_CONSTANTS.TOKEN_ID;
-        mockMagicLinkService.tokenProvider.verifyOTC.resolves(true);
-        mockMagicLinkService.tokenProvider.getTokenByRef.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
+        mockMagicLinkService.tokenProvider.verifyOTC.resolves(OTC_TEST_CONSTANTS.TOKEN_VALUE);
         req.get = sinon.stub();
         sinon.useFakeTimers(new Date('2021-01-01'));
       });

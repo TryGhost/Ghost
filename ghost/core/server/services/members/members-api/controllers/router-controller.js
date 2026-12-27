@@ -1003,7 +1003,7 @@ module.exports = class RouterController {
   }
 
   async verifyOTC(req, res) {
-    const { otc, otcRef } = req.body;
+    const { otc, otcRef } = req.body ?? {};
 
     if (!otc || !otcRef) {
       throw new errors.BadRequestError({
@@ -1021,16 +1021,8 @@ module.exports = class RouterController {
       });
     }
 
-    const tokenValue = await tokenProvider.getTokenByRef(otcRef);
+    const tokenValue = await tokenProvider.verifyOTC(otcRef, otc);
     if (!tokenValue) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.invalidCode),
-        code: 'INVALID_OTC',
-      });
-    }
-
-    const isValidOTC = await tokenProvider.verifyOTC(otcRef, otc);
-    if (!isValidOTC) {
       throw new errors.BadRequestError({
         message: tpl(messages.invalidCode),
         code: 'INVALID_OTC',

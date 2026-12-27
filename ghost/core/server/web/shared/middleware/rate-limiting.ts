@@ -79,7 +79,6 @@ const rateLimiting = {
   },
 
   otcVerificationEnumeration: use('otcVerificationEnumeration'),
-  otcVerification: use('otcVerification'),
   webmentionsLimiter: use('webmentionsBlock'),
   previewEmailLimiter: use('emailPreviewBlock'),
 };

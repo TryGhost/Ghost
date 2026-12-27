@@ -306,6 +306,7 @@
     "Too many attempts try again in {number} days.": "Həddindən çox cəhd, {number} gün sonra yenidən cəhd edin.",
     "Too many attempts try again in {number} hours.": "Həddindən çox cəhd, {number} saat sonra yenidən cəhd edin.",
     "Too many attempts try again in {number} minutes.": "Həddindən çox cəhd, {number} dəqiqə sonra yenidən cəhd edin.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "Həddindən çox fərqli giriş cəhdi, {number} gün sonra yenidən cəhd edin",
     "Too many different sign-in attempts, try again in {number} hours": "Həddindən çox fərqli giriş cəhdi, {number} saat sonra yenidən cəhd edin",
     "Too many different sign-in attempts, try again in {number} minutes": "Həddindən çox fərqli giriş cəhdi, {number} dəqiqə sonra yenidən cəhd edin",
