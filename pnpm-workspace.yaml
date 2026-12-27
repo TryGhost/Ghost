@@ -113,8 +113,8 @@ catalog:
   '@tryghost/logging': 6.2.0
   '@tryghost/mg-clean-html': 0.13.14
   '@tryghost/metrics': 3.8.0
-  '@tryghost/mongo-knex': 0.13.1
-  '@tryghost/nql': 0.14.2
+  '@tryghost/mongo-knex': 0.13.2
+  '@tryghost/nql': 0.14.3
   '@tryghost/nql-lang': 0.8.2
   '@tryghost/pretty-cli': 3.4.4
   '@tryghost/promise': 2.4.0
