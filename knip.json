@@ -43,9 +43,6 @@
     "koenig/koenig-lexical": {
       "ignoreDependencies": ["@storybook/react", "prettier-plugin-organize-attributes"]
     },
-    "packages/app-sdk": {
-      "ignoreDependencies": ["zod"]
-    },
     "tools/gx": {
       "entry": ["*.ts"],
       "ignoreDependencies": ["@internal/cfg-oxlint", "@internal/scripts"]
