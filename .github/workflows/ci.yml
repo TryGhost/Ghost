@@ -686,7 +686,7 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1110,7 +1110,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1140,7 +1140,7 @@ jobs:
           FORCE_COLOR: 0
           NX_SKIP_LOG_GROUPING: true
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1262,7 +1262,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1388,7 +1388,7 @@ jobs:
           name: acceptance-coverage-${{ matrix.suite }}
           path: ghost/coverage-${{ matrix.suite }}/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1542,7 +1542,7 @@ jobs:
             exit 1
           fi
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1691,7 +1691,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1839,7 +1839,7 @@ jobs:
               --shard="${shard}/4" >> "$GITHUB_STEP_SUMMARY"
           done
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1933,7 +1933,7 @@ jobs:
         run: |
           [ -f ~/.ghost/logs/*.log ] && cat ~/.ghost/logs/*.log
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1961,7 +1961,7 @@ jobs:
       - name: Check Stripe fixtures
         run: pnpm nx run @tryghost/e2e:test:fixtures
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2035,7 +2035,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2175,7 +2175,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@d85b49c8297331792c3d7f54075ffc84a4898a7f # main
+      - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2763,7 +2763,7 @@ jobs:
 
       - name: Upload E2E test coverage
         if: contains(needs.job_acceptance-tests.result, 'success')
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           flags: e2e-tests
           files: ghost/acceptance-coverage-e2e/cobertura-coverage.xml,ghost/acceptance-coverage-integration/cobertura-coverage.xml
@@ -2780,7 +2780,7 @@ jobs:
 
       - name: Upload E2E (better-auth) test coverage
         if: contains(needs.job_better-auth-tests.result, 'success')
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           flags: e2e-better-auth-tests
           files: ghost/coverage-e2e-better-auth/cobertura-coverage.xml
@@ -2798,7 +2798,7 @@ jobs:
 
       - name: Upload Unit test coverage
         if: (contains(needs.job_unit-tests.result, 'success') || contains(needs.job_nx_cloud.result, 'success')) && hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           flags: unit-tests
           files: ghost/coverage-unit/cobertura-coverage.xml
