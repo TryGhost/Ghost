@@ -307,6 +307,7 @@
     "Too many attempts try again in {number} days.": "Превише покушаја, покушајте поново за {number} дана.",
     "Too many attempts try again in {number} hours.": "Превише покушаја, покушајте поново за {number} сати.",
     "Too many attempts try again in {number} minutes.": "Превише покушаја, покушајте поново за {number} минута.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "Превише различитих покушаја пријављивања, покушајте поново за {number} дана",
     "Too many different sign-in attempts, try again in {number} hours": "Превише различитих покушаја пријављивања, покушајте поново за {number} сати",
     "Too many different sign-in attempts, try again in {number} minutes": "Превише различитих покушаја пријављивања, покушајте поново за {number} минута",

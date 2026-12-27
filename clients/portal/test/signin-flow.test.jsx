@@ -2,6 +2,7 @@ import App from '../src/app';
 import { fireEvent, appRender, within, waitFor } from './utils/test-utils';
 import { site as FixtureSite } from './utils/test-fixtures';
 import setupGhostApi from '../src/utils/api.js';
+import { HumanReadableError } from '../src/utils/errors';
 
 const OTC_LABEL_REGEX = /Code/i;
 
@@ -612,6 +613,30 @@ describe('OTC Integration Flow', () => {
     const errorNotification =
       await within(popupIframeDocument).findByText(/Invalid verification code/i);
     expect(errorNotification).toBeInTheDocument();
+  });
+
+  test('an exhausted sign-in code points members to the email link or a new code', async () => {
+    const { ghostApi, popupIframeDocument } = await setupOTCFlow({
+      site: FixtureSite.singleTier.basic,
+    });
+    const response = new Response(
+      JSON.stringify({
+        errors: [{ code: 'OTC_CODE_ATTEMPTS_RATE_LIMITED', message: 'Rate limited' }],
+      }),
+      { status: 429 },
+    );
+    ghostApi.member.verifyOTC.mockRejectedValueOnce(
+      await HumanReadableError.fromApiResponse(response),
+    );
+
+    await submitSigninForm(popupIframeDocument, 'jamie@example.com');
+    submitOTCForm(popupIframeDocument, '000000');
+
+    expect(
+      await within(popupIframeDocument).findByText(
+        'Too many attempts. Use the link in your email or request a new code.',
+      ),
+    ).toBeInTheDocument();
   });
 
   test('OTC verification without redirectUrl shows default error', async () => {

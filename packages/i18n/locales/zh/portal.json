@@ -305,6 +305,7 @@
     "Too many attempts try again in {number} days.": "尝试次数过多，请在{number}天后重试。",
     "Too many attempts try again in {number} hours.": "尝试次数过多，请在{number}小时后重试。",
     "Too many attempts try again in {number} minutes.": "尝试次数过多，请在{number}分钟后重试。",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "登录尝试次数过多，请在{number}天后重试",
     "Too many different sign-in attempts, try again in {number} hours": "登录尝试次数过多，请在{number}小时后重试",
     "Too many different sign-in attempts, try again in {number} minutes": "登录尝试次数过多，请在{number}分钟后重试",

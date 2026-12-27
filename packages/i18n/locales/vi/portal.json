@@ -305,6 +305,7 @@
     "Too many attempts try again in {number} days.": "Thử quá nhiều, hãy thử lại sau {number} ngày.",
     "Too many attempts try again in {number} hours.": "Thử quá nhiều, hãy thử lại sau {number} giờ.",
     "Too many attempts try again in {number} minutes.": "Thử quá nhiều, hãy thử lại sau {number} phút.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "Thử đăng nhập quá nhiều, hãy thử lại sau {number} ngày.",
     "Too many different sign-in attempts, try again in {number} hours": "Thử đăng nhập quá nhiều, hãy thử lại sau {number} giờ.",
     "Too many different sign-in attempts, try again in {number} minutes": "Thử đăng nhập quá nhiều, hãy thử lại sau {number} phút.",

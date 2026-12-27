@@ -101,6 +101,17 @@ describe('error messages are set correctly', () => {
     );
   });
 
+  test('translates recovery instructions only for the per-code attempt limit', () => {
+    const fallback = 'Failed to verify code, please try again';
+    const error = { code: 'OTC_CODE_ATTEMPTS_RATE_LIMITED', message: 'Rate limited' };
+    expect(chooseBestErrorMessage(error, fallback)).toBe(
+      'translated Too many attempts. Use the link in your email or request a new code.',
+    );
+    expect(
+      chooseBestErrorMessage({ ...error, code: 'OTC_TOTAL_ATTEMPTS_RATE_LIMITED' }, fallback),
+    ).toBe(fallback);
+  });
+
   test('handles a 500 error', async () => {
     const error = new Response('{"errors":[{"message":"This is a 500 error"}]}', { status: 500 });
     const humanReadableError = await HumanReadableError.fromApiResponse(error);

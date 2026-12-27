@@ -32,7 +32,7 @@ const { stripeRefusalOf } = require('../stripe/stripe-refusals');
 const { stripeTracking } = require('../stripe/tracking');
 const { membersTracking } = require('./tracking');
 
-const MAGIC_LINK_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
+const { MAGIC_LINK_TOKEN_VALIDITY } = require('../../lib/magic-link/otc');
 const MAGIC_LINK_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
 const MAGIC_LINK_TOKEN_MAX_USAGE_COUNT = 7;
 
@@ -61,7 +61,7 @@ function trimLeadingWhitespace(strings, ...values) {
     .trim();
 }
 
-function createApiInstance(config) {
+function createApiInstance(config, consumeOTCAttempt) {
   const membersApiInstance = MembersApi({
     urlService,
     tokenConfig: {
@@ -77,6 +77,7 @@ function createApiInstance(config) {
         validityPeriodAfterUsage: MAGIC_LINK_TOKEN_VALIDITY_AFTER_USAGE,
         maxUsageCount: MAGIC_LINK_TOKEN_MAX_USAGE_COUNT,
         secret: settingsCache.get('members_otc_secret'),
+        consumeOTCAttempt,
       }),
     },
     mail: {

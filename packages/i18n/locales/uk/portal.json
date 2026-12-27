@@ -308,6 +308,7 @@
     "Too many attempts try again in {number} days.": "Забагато спроб, повторіть спробу через {number} днів.",
     "Too many attempts try again in {number} hours.": "Забагато спроб, повторіть спробу через {number} годин.",
     "Too many attempts try again in {number} minutes.": "Забагато спроб, повторіть спробу через {number} хвилин.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "Забагато різних спроб входу. Повторіть спробу через {number} днів",
     "Too many different sign-in attempts, try again in {number} hours": "Забагато різних спроб входу. Повторіть спробу через {number} годин",
     "Too many different sign-in attempts, try again in {number} minutes": "Забагато різних спроб входу. Повторіть спробу через {number} хвилин",

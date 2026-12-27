@@ -4,6 +4,8 @@ const tpl = require('@tryghost/tpl');
 const crypto = require('node:crypto');
 const { hotp } = require('otplib');
 
+const { isOTC, isOTCReference } = require('../../lib/magic-link/otc');
+
 const messages = {
   OTC_SECRET_NOT_CONFIGURED: 'OTC secret not configured',
   INVALID_OTC_VERIFICATION_HASH: 'Invalid OTC verification hash',
@@ -20,6 +22,7 @@ class SingleUseTokenProvider {
    * @param {number} dependencies.validityPeriod - How long a token is valid for from it's creation in milliseconds.
    * @param {number} dependencies.validityPeriodAfterUsage - How long a token is valid after first usage, in milliseconds.
    * @param {number} dependencies.maxUsageCount - How many times a token can be used.
+   * @param {(uuid: string) => Promise<void>} [dependencies.consumeOTCAttempt] - Required for OTC verification.
    * @param {string} [dependencies.secret] - Secret for generating and verifying OTP codes.
    */
   constructor({
@@ -28,12 +31,14 @@ class SingleUseTokenProvider {
     validityPeriodAfterUsage,
     maxUsageCount,
     secret,
+    consumeOTCAttempt,
   }) {
     this.model = SingleUseTokenModel;
     this.validityPeriod = validityPeriod;
     this.validityPeriodAfterUsage = validityPeriodAfterUsage;
     this.maxUsageCount = maxUsageCount;
     this.secret = secret;
+    this.consumeOTCAttempt = consumeOTCAttempt;
   }
 
   /**
@@ -178,25 +183,36 @@ class SingleUseTokenProvider {
    *
    * @param {string} otcRef - Reference for the one-time code
    * @param {string} otc - The one-time code to verify
-   * @returns {Promise<boolean>} Returns true if the OTC is valid, false otherwise
+   * @returns {Promise<string|null>} The verified token value, or null on failure.
    */
   async verifyOTC(otcRef, otc) {
-    if (!this.secret || !otcRef || !otc) {
-      return false;
+    if (!this.secret || !this.consumeOTCAttempt || !isOTCReference(otcRef) || !isOTC(otc)) {
+      return null;
     }
 
+    const model = await this.model.findOne({ uuid: otcRef });
+    if (!model) {
+      // Sign-in also issues synthetic references for unknown emails. Give
+      // them the same rate-limit response so a missing row reveals nothing.
+      await this.consumeOTCAttempt(otcRef);
+      return null;
+    }
+
+    const uuid = model.get('uuid');
+    if (uuid !== otcRef) {
+      return null;
+    }
+
+    // Let limiter errors propagate. No caller may verify without a slot.
+    await this.consumeOTCAttempt(uuid);
     try {
-      const model = await this.model.findOne({ uuid: otcRef });
-
-      if (!model) {
-        return false;
-      }
-
-      const tokenValue = model.get('token');
-      const counter = this.deriveCounter(otcRef, tokenValue);
-      return hotp.verify({ token: otc, secret: this.secret, counter });
+      this._validateTotalTokenLifetime(model);
+      this._validateOTCUsageCount(model);
+      const token = model.get('token');
+      const counter = this.deriveCounter(uuid, token);
+      return hotp.verify({ token: otc, secret: this.secret, counter }) ? token : null;
     } catch (err) {
-      return false;
+      return null;
     }
   }
 
@@ -211,22 +227,6 @@ class SingleUseTokenProvider {
     try {
       const model = await this.model.findOne({ token });
       return model ? model.get('uuid') : null;
-    } catch (err) {
-      return null;
-    }
-  }
-
-  /**
-   * @method getTokenByRef
-   * Retrieves the token associated with a given reference.
-   *
-   * @param {string} ref - The reference to look up.
-   * @returns {Promise<string|null>} The token if found, or null if not found or on error.
-   */
-  async getTokenByRef(ref) {
-    try {
-      const model = await this.model.findOne({ uuid: ref });
-      return model ? model.get('token') : null;
     } catch (err) {
       return null;
     }

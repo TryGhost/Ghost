@@ -205,7 +205,19 @@ module.exports = {
     }
 
     if (!membersApi) {
-      membersApi = createMembersApiInstance(membersConfig);
+      const spamPrevention = require('../../web/shared/middleware/api/spam-prevention');
+      membersApi = createMembersApiInstance(membersConfig, async (uuid) => {
+        // Separate lifetime budgets from short-lived counters created by older versions.
+        const result = await spamPrevention.otcVerification().consume({ key: `token:${uuid}` });
+        if (!result.allowed) {
+          throw new errors.TooManyRequestsError({
+            message: 'Too many attempts for this verification code. Please request a new code.',
+            context: 'Too many verification code attempts.',
+            help: 'Too many verification code attempts.',
+            code: 'OTC_CODE_ATTEMPTS_RATE_LIMITED',
+          });
+        }
+      });
     }
 
     module.exports.requestIntegrityTokenProvider = new RequestIntegrityTokenProvider({

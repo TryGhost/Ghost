@@ -427,6 +427,7 @@
     "Too many attempts try again in {number} days.": "Error message when a user has tried to sign in too many times",
     "Too many attempts try again in {number} hours.": "Error message when a user has tried to sign in too many times",
     "Too many attempts try again in {number} minutes.": "Error message when a user has tried to sign in too many times",
+    "Too many attempts. Use the link in your email or request a new code.": "Shown below the Portal sign-in code field after the attempt limit is reached. The current code can no longer be used, but the sign-in link in the same email still works.",
     "Too many different sign-in attempts, try again in {number} days": "Error message when a user has tried to sign in too many times",
     "Too many different sign-in attempts, try again in {number} hours": "Error message when a user has tried to sign in too many times",
     "Too many different sign-in attempts, try again in {number} minutes": "Error message when a user has tried to sign in too many times",

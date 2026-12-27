@@ -253,9 +253,9 @@
       "freeRetries": 8
     },
     "otc_verification": {
-      "minWait": 3600000,
-      "maxWait": 3600000,
-      "lifetime": 3600,
+      "minWait": 86401000,
+      "maxWait": 86401000,
+      "lifetime": 86401,
       "freeRetries": 4
     },
     "blocked_email_domains": []
