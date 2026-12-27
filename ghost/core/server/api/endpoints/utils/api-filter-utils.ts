@@ -6,6 +6,8 @@ const schema = require('../../../data/schema').tables;
 // Never filterable or orderable through the Content API, on any resource or relation.
 const CONTENT_API_RESTRICTED_FIELDS = new Set([
   'password',
+  'secret',
+  'client_secret',
   'email',
   'email_only',
   'html',

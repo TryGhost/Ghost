@@ -385,8 +385,8 @@ catalogs:
       specifier: 0.13.14
       version: 0.13.14
     '@tryghost/mongo-knex':
-      specifier: 0.13.1
-      version: 0.13.1
+      specifier: 0.13.2
+      version: 0.13.2
     '@tryghost/pretty-cli':
       specifier: 3.4.4
       version: 3.4.4
@@ -855,7 +855,7 @@ catalogs:
 overrides:
   '@tryghost/errors': 3.4.8
   '@tryghost/logging': 6.2.0
-  '@tryghost/nql': 0.14.2
+  '@tryghost/nql': 0.14.3
   '@tryghost/nql-lang': 0.8.2
   jackspeak: 4.2.3
   moment: 2.31.0
@@ -1138,8 +1138,8 @@ importers:
         specifier: workspace:*
         version: link:../../contracts/metafield-types
       '@tryghost/nql':
-        specifier: 0.14.2
-        version: 0.14.2(supports-color@10.2.2)
+        specifier: 0.14.3
+        version: 0.14.3(supports-color@10.2.2)
       '@tryghost/nql-lang':
         specifier: 0.8.2
         version: 0.8.2
@@ -1590,8 +1590,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/i18n
       '@tryghost/nql':
-        specifier: 0.14.2
-        version: 0.14.2(supports-color@10.2.2)
+        specifier: 0.14.3
+        version: 0.14.3(supports-color@10.2.2)
       '@types/react':
         specifier: catalog:react17
         version: 17.0.95
@@ -2454,7 +2454,7 @@ importers:
         version: 0.13.14
       '@tryghost/mongo-knex':
         specifier: 'catalog:'
-        version: 0.13.1(supports-color@10.2.2)
+        version: 0.13.2(supports-color@10.2.2)
       '@tryghost/mongo-utils':
         specifier: 0.7.1
         version: 0.7.1
@@ -2468,8 +2468,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@tryghost/nql':
-        specifier: 0.14.2
-        version: 0.14.2(supports-color@10.2.2)
+        specifier: 0.14.3
+        version: 0.14.3(supports-color@10.2.2)
       '@tryghost/nql-lang':
         specifier: 0.8.2
         version: 0.8.2
@@ -4557,8 +4557,8 @@ importers:
         specifier: workspace:*
         version: link:../../tools/configs/vitest
       '@tryghost/nql':
-        specifier: 0.14.2
-        version: 0.14.2(supports-color@10.2.2)
+        specifier: 0.14.3
+        version: 0.14.3(supports-color@10.2.2)
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.8
@@ -9019,8 +9019,8 @@ packages:
   '@tryghost/mg-utils@0.12.14':
     resolution: {integrity: sha512-QrOQQ0L/2U2U7RdWFVyuXgE2ieQ9CohMEthBc6t26c4Lb7uq1K8HH0r2ULhpk7VTMwyPqnCNKLJxrPbZpwLkAA==}
 
-  '@tryghost/mongo-knex@0.13.1':
-    resolution: {integrity: sha512-uSj14ye4wn0RjKtxcI8/gDECjK8cbRD7YxUl4+OP1GyyzhrUcGPpZcthW3tAQ7TUFS6r+03mjStw5Jrx7Yy2kA==}
+  '@tryghost/mongo-knex@0.13.2':
+    resolution: {integrity: sha512-Af1uOf1Cts76gpnTTKgYjPZ5BdLEHn6WkKABjqXTDGlVC1YMi3he+Jdmfxrxne+elTfOn9HWhAfvCWKBj1TI9w==}
     engines: {node: ^22.13.0 || ^24.0.0 || ^26.0.0}
 
   '@tryghost/mongo-utils@0.7.1':
@@ -9037,8 +9037,8 @@ packages:
     resolution: {integrity: sha512-8oMRGtLvjJveSUXmL2wLskvZ78puZOlS6Vdqu7CokuzjkCDyNECcEJSKOseAz9wWV5C8UOxucjrhBEfi/Z57rw==}
     engines: {node: ^22.13.0 || ^24.0.0 || ^26.0.0}
 
-  '@tryghost/nql@0.14.2':
-    resolution: {integrity: sha512-oQBtIxtvRy84NZxG4tiwQaebPEU9h2UBYL9STZKTNS4XE11BbL7TFnwMPJ0di8qeoeZJ8kaX7CM7GbyvWVIyVg==}
+  '@tryghost/nql@0.14.3':
+    resolution: {integrity: sha512-lS6H+zpgUD6/6M/SJbDFjfp1rykcEzRo3zFRQF9y74wXVd8p7K13+NFfKBvFW5ZoQY6E/jYi+34LlEmLtmbRDA==}
     engines: {node: ^22.13.0 || ^24.0.0 || ^26.0.0}
 
   '@tryghost/pretty-cli@3.4.4':
@@ -20068,7 +20068,7 @@ snapshots:
     dependencies:
       '@tryghost/debug': 2.3.23(supports-color@10.2.2)
       '@tryghost/errors': 3.4.8
-      '@tryghost/nql': 0.14.2(supports-color@10.2.2)
+      '@tryghost/nql': 0.14.3(supports-color@10.2.2)
       '@tryghost/tpl': 2.3.22
     transitivePeerDependencies:
       - supports-color
@@ -20223,7 +20223,7 @@ snapshots:
     transitivePeerDependencies:
       - canvas
 
-  '@tryghost/mongo-knex@0.13.1(supports-color@10.2.2)':
+  '@tryghost/mongo-knex@0.13.2(supports-color@10.2.2)':
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
       lodash: 4.18.1
@@ -20252,9 +20252,9 @@ snapshots:
     dependencies:
       luxon: 3.7.2
 
-  '@tryghost/nql@0.14.2(supports-color@10.2.2)':
+  '@tryghost/nql@0.14.3(supports-color@10.2.2)':
     dependencies:
-      '@tryghost/mongo-knex': 0.13.1(supports-color@10.2.2)
+      '@tryghost/mongo-knex': 0.13.2(supports-color@10.2.2)
       '@tryghost/mongo-utils': 0.7.1
       '@tryghost/nql-lang': 0.8.2
       lodash: 4.18.1
@@ -23590,7 +23590,7 @@ snapshots:
     dependencies:
       '@tryghost/debug': 2.3.23(supports-color@10.2.2)
       '@tryghost/errors': 3.4.8
-      '@tryghost/nql': 0.14.2(supports-color@10.2.2)
+      '@tryghost/nql': 0.14.3(supports-color@10.2.2)
       '@tryghost/pretty-cli': 3.4.4
       '@tryghost/zip': 4.1.0(bare-buffer@3.7.4)
       chalk: 6.0.1

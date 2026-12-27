@@ -18,6 +18,25 @@ import { type Step, parseCondition, refine } from '../../../../../core/server/li
 const kept = (without: Step, text: string) => refine(parseCondition(text), without)?.node;
 
 describe('API filter utils', function () {
+  it('removes secret fields from Content API filters and ordering at any depth', function () {
+    for (const field of [
+      'secret',
+      'keys.SECRET',
+      'authors.keys.secret',
+      'client_secret',
+      'apps.client_secret',
+    ]) {
+      assert.deepEqual(
+        kept(withoutPostsContentApiRestrictedFields, `slug:news+(${field}:hidden,title:public)`),
+        { $and: [{ slug: 'news' }, { $or: [{ title: 'public' }] }] },
+      );
+      assert.equal(
+        rejectPostsContentApiRestrictedOrderFields(`${field} desc,slug asc`),
+        'slug asc',
+      );
+    }
+  });
+
   describe('author restrictions', function () {
     it('removes role filters through both relation names', function () {
       assert.deepEqual(
