@@ -9,8 +9,15 @@ const tpl = require('@tryghost/tpl');
 
 const messages = {
   cannotDestroyComments: 'You cannot destroy comments.',
+  invalidHtml: 'Comment HTML must be a string.',
   memberNotFound: 'Unable to find member',
 };
+
+function validateCommentHtml(html) {
+  if (typeof html !== 'string') {
+    throw new errors.ValidationError({ message: tpl(messages.invalidHtml) });
+  }
+}
 
 module.exports = class CommentsController {
   /**
@@ -187,10 +194,15 @@ module.exports = class CommentsController {
         frame.options,
       );
     } else {
+      const { html } = frame.data.comments[0];
+      if (html !== undefined) {
+        validateCommentHtml(html);
+      }
+
       result = await this.service.editCommentContent(
         frame.options.id,
         frame?.options?.context?.member?.id,
-        frame.data.comments[0].html,
+        html,
         frame.options,
       );
     }
@@ -206,6 +218,7 @@ module.exports = class CommentsController {
   async add(frame) {
     this.#checkMember(frame);
     const data = frame.data.comments[0];
+    validateCommentHtml(data.html);
 
     let result;
     if (data.parent_id) {

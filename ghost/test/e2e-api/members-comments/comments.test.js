@@ -847,6 +847,31 @@ describe('Comments API', function () {
         sinon.restore();
       });
 
+      it('rejects non-string HTML on comments, replies and edits', async function () {
+        const comment = await dbFns.addComment({ member_id: loggedInMember.id });
+
+        const add = sinon.spy(models.Comment, 'add');
+        const edit = sinon.spy(models.Comment, 'edit');
+
+        await membersAgent
+          .post('/api/comments/')
+          .body({ comments: [{ post_id: postId, html: {} }] })
+          .expectStatus(422);
+
+        await membersAgent
+          .post('/api/comments/')
+          .body({ comments: [{ post_id: postId, parent_id: comment.id, html: ['reply'] }] })
+          .expectStatus(422);
+
+        await membersAgent
+          .put(`/api/comments/${comment.id}`)
+          .body({ comments: [{ html: {} }] })
+          .expectStatus(422);
+
+        sinon.assert.notCalled(add);
+        sinon.assert.notCalled(edit);
+      });
+
       it('Can comment on a post', async function () {
         await testCanCommentOnPost(loggedInMember);
       });
