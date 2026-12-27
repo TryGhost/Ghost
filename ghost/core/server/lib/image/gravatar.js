@@ -18,11 +18,16 @@ class Gravatar {
       _default: 'blank',
       rating: 'g',
     };
-    const emailHash = crypto.createHash('md5').update(email.toLowerCase().trim()).digest('hex');
+    const emailHash = crypto
+      .createHash('sha256')
+      .update(email.trim().toLowerCase(), 'utf8')
+      .digest('hex');
     const gravatarUrl = this.config.get('gravatar').url;
     return tpl(gravatarUrl, Object.assign(defaultOptions, options, { hash: emailHash }));
   }
 
+  // Members use url() on demand. Staff lookups can save the result as profile_image.
+  // Leave existing values alone because staff can also upload or import their own URLs.
   async lookup(userData, timeout) {
     if (this.config.isPrivacyDisabled('useGravatar')) {
       return Promise.resolve();
