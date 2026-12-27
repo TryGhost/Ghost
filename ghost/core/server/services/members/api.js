@@ -28,9 +28,7 @@ const signingKeys = require('../signing-keys').default;
 const { t } = require('../../../shared/i18n');
 const sentry = require('../../../shared/sentry');
 const { tracer, meter } = require('../../lib/tracing');
-const { stripeRefusalOf } = require('../stripe/stripe-refusals');
 const { stripeTracking } = require('../stripe/tracking');
-const { membersTracking } = require('./tracking');
 
 const MAGIC_LINK_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
 const MAGIC_LINK_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
@@ -61,7 +59,7 @@ function trimLeadingWhitespace(strings, ...values) {
     .trim();
 }
 
-function createApiInstance(config) {
+function createApiInstance(config, membersTracking) {
   const membersApiInstance = MembersApi({
     urlService,
     tokenConfig: {
@@ -302,7 +300,7 @@ function createApiInstance(config) {
     checkouts: stripeCheckoutConfig.service.checkouts,
     pendingCheckouts: stripeService.pendingCheckouts,
     tracking: stripeTracking({ tracer, meter }),
-    membersTracking: membersTracking({ tracer, stripeRefusalOf }),
+    membersTracking,
   });
 
   return membersApiInstance;

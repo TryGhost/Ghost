@@ -149,6 +149,7 @@ module.exports = class RouterController {
    * @param {Pick<CheckoutService, 'read'>} deps.checkouts Decides the checkout a card update opens.
    * @param {Pick<PendingCheckoutRepository, 'create'>} deps.pendingCheckouts
    * @param {import('../../../stripe/tracking').StripeTracking} deps.tracking
+   * @param {Pick<import('../../tracking').MembersTracking, 'authStart' | 'otcVerification'>} deps.membersTracking
    */
   constructor({
     offersAPI,
@@ -172,6 +173,7 @@ module.exports = class RouterController {
     checkouts,
     pendingCheckouts,
     tracking,
+    membersTracking,
   }) {
     this._offersAPI = offersAPI;
     this._paymentsService = paymentsService;
@@ -194,6 +196,7 @@ module.exports = class RouterController {
     this._checkouts = checkouts;
     this._pendingCheckouts = pendingCheckouts;
     this._tracking = tracking;
+    this._membersTracking = membersTracking;
   }
 
   async ensureStripe(_req, res, next) {
@@ -917,150 +920,174 @@ module.exports = class RouterController {
   }
 
   async sendMagicLink(req, res) {
-    const { email, honeypot } = req.body;
-    let { emailType } = req.body;
+    return this._membersTracking.authStart(async (attempt) => {
+      const { email, honeypot } = req.body;
+      let { emailType } = req.body;
 
-    const referrer = extractRefererOrRedirect(req);
-    const giftToken = extractGiftToken(req.body.giftToken);
+      const referrer = extractRefererOrRedirect(req);
+      const giftToken = extractGiftToken(req.body.giftToken);
 
-    if (!email) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.emailRequired),
-      });
-    }
-
-    if (!isEmail(email)) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.invalidEmail),
-      });
-    }
-
-    // Normalize email to avoid invalid addresses and mitigate homograph attacks
-    const normalizedEmail = normalizeEmail(email);
-    if (!normalizedEmail) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.invalidEmail),
-      });
-    }
-
-    if (honeypot) {
-      logging.warn('Honeypot field filled, this is likely a bot');
-
-      // Honeypot field is filled, this is a bot.
-      // Pretend that the email was sent successfully.
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      return res.end('{}');
-    }
-
-    if (!emailType) {
-      // Default to subscribe form that also allows to login (safe fallback for older clients)
-      emailType = 'subscribe';
-    }
-
-    if (!['signin', 'signup', 'subscribe'].includes(emailType)) {
-      res.writeHead(400);
-      return res.end('Bad Request.');
-    }
-
-    try {
-      /** @type {{inboxLinks?: {desktop: string; android: string; provider: string}; otc_ref?: string}} */
-      const resBody = {};
-
-      if (emailType === 'signup' || emailType === 'subscribe') {
-        await this._handleSignup(req, normalizedEmail, referrer, giftToken);
-      } else {
-        const signIn = await this._handleSignin(req, normalizedEmail, referrer, giftToken);
-        if (signIn.otcRef) {
-          resBody.otc_ref = signIn.otcRef;
-        }
+      if (!email) {
+        attempt.refusing('email_missing');
+        throw new errors.BadRequestError({
+          message: tpl(messages.emailRequired),
+        });
       }
 
-      const inboxLinks = await getInboxLinks({
-        recipient: normalizedEmail,
-        sender: this._senderPolicy.getMembersSupportAddress(),
-        dnsResolver: this.#inboxLinksDnsResolver,
-      });
-      if (inboxLinks) {
-        resBody.inboxLinks = inboxLinks;
-        logging.info(`[Inbox links] Found inbox links for provider ${inboxLinks.provider}`);
-      } else {
-        logging.info('[Inbox links] Found no inbox links');
+      if (!isEmail(email)) {
+        attempt.refusing('email_invalid');
+        throw new errors.BadRequestError({
+          message: tpl(messages.invalidEmail),
+        });
       }
 
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(resBody));
-    } catch (err) {
-      if (err.code === 'EENVELOPE') {
-        logging.error(err);
+      // Normalize email to avoid invalid addresses and mitigate homograph attacks
+      const normalizedEmail = normalizeEmail(email);
+      if (!normalizedEmail) {
+        attempt.refusing('email_invalid');
+        throw new errors.BadRequestError({
+          message: tpl(messages.invalidEmail),
+        });
+      }
+
+      if (honeypot) {
+        attempt.ignoring('honeypot');
+        logging.warn('Honeypot field filled, this is likely a bot');
+
+        // Honeypot field is filled, this is a bot.
+        // Pretend that the email was sent successfully.
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        return res.end('{}');
+      }
+
+      if (!emailType) {
+        // Default to subscribe form that also allows to login (safe fallback for older clients)
+        emailType = 'subscribe';
+      }
+
+      if (!['signin', 'signup', 'subscribe'].includes(emailType)) {
+        attempt.refusing('email_type_unknown');
         res.writeHead(400);
         return res.end('Bad Request.');
       }
-      logging.error(err);
+      attempt.requesting(emailType);
 
-      // Let the normal error middleware handle this error
-      throw err;
-    }
+      try {
+        /** @type {{inboxLinks?: {desktop: string; android: string; provider: string}; otc_ref?: string}} */
+        const resBody = {};
+
+        if (emailType === 'signup' || emailType === 'subscribe') {
+          await this._handleSignup(req, normalizedEmail, referrer, giftToken, attempt);
+        } else {
+          const signIn = await this._handleSignin(
+            req,
+            normalizedEmail,
+            referrer,
+            giftToken,
+            attempt,
+          );
+          if (signIn.otcRef) {
+            attempt.offeringCode();
+            resBody.otc_ref = signIn.otcRef;
+          }
+        }
+
+        const inboxLinks = await getInboxLinks({
+          recipient: normalizedEmail,
+          sender: this._senderPolicy.getMembersSupportAddress(),
+          dnsResolver: this.#inboxLinksDnsResolver,
+        });
+        if (inboxLinks) {
+          resBody.inboxLinks = inboxLinks;
+          logging.info(`[Inbox links] Found inbox links for provider ${inboxLinks.provider}`);
+        } else {
+          logging.info('[Inbox links] Found no inbox links');
+        }
+
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(resBody));
+      } catch (err) {
+        if (err.code === 'EENVELOPE') {
+          attempt.refusing('recipient_rejected');
+          logging.error(err);
+          res.writeHead(400);
+          return res.end('Bad Request.');
+        }
+        logging.error(err);
+
+        // Let the normal error middleware handle this error
+        throw err;
+      }
+    });
   }
 
   async verifyOTC(req, res) {
-    const { otc, otcRef } = req.body;
+    return this._membersTracking.otcVerification(async (attempt) => {
+      const { otc, otcRef } = req.body;
 
-    if (!otc || !otcRef) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.badRequest),
-        context: 'otc and otcRef are required',
-        code: 'OTC_VERIFICATION_MISSING_PARAMS',
-      });
-    }
+      if (!otc || !otcRef) {
+        attempt.refusing('otc_missing');
+        throw new errors.BadRequestError({
+          message: tpl(messages.badRequest),
+          context: 'otc and otcRef are required',
+          code: 'OTC_VERIFICATION_MISSING_PARAMS',
+        });
+      }
 
-    const tokenProvider = this._magicLinkService.tokenProvider;
-    if (!tokenProvider || typeof tokenProvider.verifyOTC !== 'function') {
-      throw new errors.BadRequestError({
-        message: tpl(messages.otcNotSupported),
-        code: 'OTC_NOT_SUPPORTED',
-      });
-    }
+      const tokenProvider = this._magicLinkService.tokenProvider;
+      if (!tokenProvider || typeof tokenProvider.verifyOTC !== 'function') {
+        attempt.refusing('otc_unsupported');
+        throw new errors.BadRequestError({
+          message: tpl(messages.otcNotSupported),
+          code: 'OTC_NOT_SUPPORTED',
+        });
+      }
 
-    const tokenValue = await tokenProvider.getTokenByRef(otcRef);
-    if (!tokenValue) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.invalidCode),
-        code: 'INVALID_OTC',
-      });
-    }
+      const tokenValue = await tokenProvider.getTokenByRef(otcRef);
+      if (!tokenValue) {
+        attempt.refusing('otc_invalid');
+        throw new errors.BadRequestError({
+          message: tpl(messages.invalidCode),
+          code: 'INVALID_OTC',
+        });
+      }
 
-    const isValidOTC = await tokenProvider.verifyOTC(otcRef, otc);
-    if (!isValidOTC) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.invalidCode),
-        code: 'INVALID_OTC',
-      });
-    }
+      const isValidOTC = await tokenProvider.verifyOTC(otcRef, otc);
+      if (!isValidOTC) {
+        attempt.refusing('otc_invalid');
+        throw new errors.BadRequestError({
+          message: tpl(messages.invalidCode),
+          code: 'INVALID_OTC',
+        });
+      }
 
-    const otcVerificationHash = await this._createHashFromOTCAndToken(otc, tokenValue);
-    if (!otcVerificationHash) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.failedToVerifyCode),
-        code: 'OTC_VERIFICATION_FAILED',
-      });
-    }
+      const otcVerificationHash = await this._createHashFromOTCAndToken(otc, tokenValue);
+      if (!otcVerificationHash) {
+        attempt.refusing('otc_verification_failed');
+        throw new errors.BadRequestError({
+          message: tpl(messages.failedToVerifyCode),
+          code: 'OTC_VERIFICATION_FAILED',
+        });
+      }
 
-    const referrer = extractRefererOrRedirect(req);
+      const referrer = extractRefererOrRedirect(req);
 
-    const redirectUrl = this._magicLinkService.getSigninURL(
-      tokenValue,
-      'signin',
-      referrer,
-      otcVerificationHash,
-    );
-    if (!redirectUrl) {
-      throw new errors.BadRequestError({
-        message: tpl(messages.failedToVerifyCode),
-        code: 'OTC_VERIFICATION_FAILED',
-      });
-    }
+      const redirectUrl = this._magicLinkService.getSigninURL(
+        tokenValue,
+        'signin',
+        referrer,
+        otcVerificationHash,
+      );
+      if (!redirectUrl) {
+        attempt.refusing('otc_verification_failed');
+        throw new errors.BadRequestError({
+          message: tpl(messages.failedToVerifyCode),
+          code: 'OTC_VERIFICATION_FAILED',
+        });
+      }
 
-    return res.json({ redirectUrl });
+      return res.json({ redirectUrl });
+    });
   }
 
   async _createHashFromOTCAndToken(otc, token) {
@@ -1076,7 +1103,7 @@ module.exports = class RouterController {
     return `${timestamp}:${hash}`;
   }
 
-  async _handleSignup(req, normalizedEmail, referrer = null, giftToken = null) {
+  async _handleSignup(req, normalizedEmail, referrer, giftToken, attempt) {
     const signupAccess = this._settingsCache.get('members_signup_access');
 
     // A gift is a paid membership, so paid-members-only sites accept new members redeeming one.
@@ -1084,10 +1111,12 @@ module.exports = class RouterController {
 
     if (!this._allowSelfSignup() && !isPaidGiftRedemption) {
       if (signupAccess === 'paid') {
+        attempt.refusing('signup_paid_only');
         throw new errors.BadRequestError({
           message: tpl(messages.paidOnly),
         });
       } else {
+        attempt.refusing('signup_invite_only');
         throw new errors.BadRequestError({
           message: tpl(messages.inviteOnly),
         });
@@ -1097,6 +1126,7 @@ module.exports = class RouterController {
     const blockedEmailDomains = this._settingsCache.get('all_blocked_email_domains');
     const emailDomain = normalizedEmail.split('@')[1]?.toLowerCase();
     if (emailDomain && blockedEmailDomains.includes(emailDomain)) {
+      attempt.refusing('email_domain_blocked');
       throw new errors.BadRequestError({
         message: tpl(messages.blockedEmailDomain),
       });
@@ -1126,7 +1156,7 @@ module.exports = class RouterController {
     });
   }
 
-  async _handleSignin(req, normalizedEmail, referrer = null, giftToken = null) {
+  async _handleSignin(req, normalizedEmail, referrer, giftToken, attempt) {
     const { emailType, includeOTC: reqIncludeOTC } = req.body;
 
     let includeOTC = false;
@@ -1138,6 +1168,7 @@ module.exports = class RouterController {
     const member = await this._memberRepository.getByEmail(normalizedEmail);
 
     if (!member) {
+      attempt.ignoring('member_not_found');
       // Return a fake otcRef when OTC was requested so the response
       // shape is identical regardless of whether a member exists
       return includeOTC ? { otcRef: crypto.randomUUID() } : {};
