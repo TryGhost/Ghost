@@ -187,6 +187,53 @@ describe('Account Plan Page', () => {
     expect(queryByRole('button', { name: 'Gift a membership' })).not.toBeInTheDocument();
   });
 
+  test('does not promise a free trial to a paid member changing plan', () => {
+    // Their new plan is charged from today, so the tiers' trials don't apply to them.
+    const products = [
+      getProductData({ name: 'Bronze', trialDays: 14 }),
+      getProductData({ name: 'Silver', trialDays: 7 }),
+    ];
+    const current = products[0].monthlyPrice;
+    const member = getMemberData({
+      paid: true,
+      subscriptions: [
+        getSubscriptionData({
+          priceId: current.id,
+          amount: current.amount,
+          currency: current.currency,
+          interval: 'month',
+        }),
+      ],
+    });
+    const { getByTestId, getAllByText, queryAllByText } = customSetup({
+      site: getSiteData({ products }),
+      member,
+    });
+
+    expect(queryAllByText(/days free/)).toHaveLength(0);
+
+    // Saving money by paying yearly does apply to them.
+    fireEvent.click(getByTestId('yearly-switch'));
+    expect(queryAllByText(/days free/)).toHaveLength(0);
+    expect(getAllByText(/% discount/)).toHaveLength(2);
+  });
+
+  test.each([
+    { status: 'free', paid: false },
+    { status: 'comped', paid: true },
+  ])('shows free trials to a $status member choosing a plan', ({ status, paid }) => {
+    const products = [getProductData({ name: 'Bronze', trialDays: 14 })];
+    const subscriptions = paid
+      ? [getSubscriptionData({ id: '', amount: 0, priceId: '', tier: products[0] })]
+      : [];
+    const { getByText } = customSetup({
+      site: getSiteData({ products }),
+      member: getMemberData({ status, paid, subscriptions }),
+    });
+
+    expect(getByText('14 days free')).toBeInTheDocument();
+  });
+
   /**
    * A paid member on the first of two tiers, the second of which requires `requirements`, holding
    * `metafields` on their own record.
