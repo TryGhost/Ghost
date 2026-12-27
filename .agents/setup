@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "$(uname -m)" in
+    x86_64) node_arch=x64 ;;
+    aarch64 | arm64) node_arch=arm64 ;;
+    *)
+        echo "Unsupported architecture for Ghost orb setup: $(uname -m) (expected x86_64, aarch64 or arm64)" >&2
+        exit 1
+        ;;
+esac
+
 node_version="$(cat .node-version)"
-node_dir="$HOME/.local/node-v${node_version}-linux-x64"
+node_name="node-v${node_version}-linux-${node_arch}"
+node_dir="$HOME/.local/$node_name"
 
 if [[ ! -x "$node_dir/bin/node" ]]; then
-    archive="/tmp/node-v${node_version}-linux-x64.tar.xz"
-    curl -fsSLo "$archive" "https://nodejs.org/dist/v${node_version}/node-v${node_version}-linux-x64.tar.xz"
+    archive="/tmp/$node_name.tar.xz"
+    curl -fsSLo "$archive" "https://nodejs.org/dist/v${node_version}/$node_name.tar.xz"
     mkdir -p "$HOME/.local"
     tar -xJf "$archive" -C "$HOME/.local"
     rm -f "$archive"

@@ -4,7 +4,15 @@ services:
 
   ghost:
     command: |
-      export PATH="$PWD/.agents/bin:$HOME/.local/node-v$(cat .node-version)-linux-x64/bin:$PATH"
+      case "$(uname -m)" in
+        x86_64) node_arch=x64 ;;
+        aarch64 | arm64) node_arch=arm64 ;;
+        *)
+          echo "Unsupported architecture for the Ghost service: $(uname -m) (expected x86_64, aarch64 or arm64)" >&2
+          exit 1
+          ;;
+      esac
+      export PATH="$PWD/.agents/bin:$HOME/.local/node-v$(cat .node-version)-linux-$node_arch/bin:$PATH"
       attempts=0
       until docker info >/dev/null 2>&1; do
         attempts=$((attempts + 1))
