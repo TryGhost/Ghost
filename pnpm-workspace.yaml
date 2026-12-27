@@ -75,7 +75,7 @@ catalog:
   '@eslint/js': 9.39.5
   '@extractus/oembed-extractor': 6.0.1
   '@faker-js/faker': 10.6.0
-  '@playwright/test': 1.66.0
+  '@playwright/test': 1.66.1
   '@radix-ui/react-avatar': 1.2.1
   '@radix-ui/react-checkbox': 1.3.6
   '@radix-ui/react-context-menu': 2.3.2
@@ -178,7 +178,7 @@ catalog:
   flexsearch: 0.7.43
   fs-extra: 11.4.1
   glob: 15.0.10
-  globals: 17.15.0
+  globals: 17.15.1
   got: 16.3.2
   highlight.js: 11.13.0
   html-minifier-next: 9.1.4
@@ -203,13 +203,13 @@ catalog:
   mingo: 2.5.3
   moment: 2.31.0
   moment-timezone: 0.6.6
-  msw: 3.0.11
+  msw: 3.0.13
   nock: 14.0.17
   node-html-markdown: 2.0.0
   nx: 24.2.1
-  oxfmt: 0.83.0
-  '@oxlint/plugins': 1.98.0
-  oxlint: 1.98.0
+  oxfmt: 0.84.0
+  '@oxlint/plugins': 1.99.0
+  oxlint: 1.99.0
   postcss: 8.5.35
   preact: ^10.29.2
   prettier: 3.10.3
@@ -226,7 +226,7 @@ catalog:
   snakecase-keys: 9.1.0
   sonner: 2.0.8
   storybook: 10.6.11
-  stylelint: 18.2.0
+  stylelint: 18.3.0
   supertest: 7.3.2
   tailwindcss: 4.3.5
   temporal-polyfill: 0.3.2
@@ -243,7 +243,7 @@ catalog:
   # `typescript: <7.x>` entry once typescript-eslint supports the TS7.1 API.
   typescript: 'npm:@typescript/typescript6@6.0.2'
   '@typescript/native': 'npm:typescript@7.1.2'
-  typescript-eslint: 8.76.0
+  typescript-eslint: 8.77.0
   undici: 8.14.1
   validator: 13.15.35
   vite: 8.4.5
@@ -267,13 +267,13 @@ catalog:
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
-  knip: 6.56.2
-  lint-staged: 17.7.0
+  knip: 6.58.0
+  lint-staged: 17.7.1
   secretlint: 14.1.0
   execa: 10.2.1
   remark-cli: 12.0.1
   remark-validate-links: 13.1.0
-  markdownlint-cli2: 0.24.2
+  markdownlint-cli2: 0.25.0
   parse-email-address: 0.0.5
   nodemailer: 10.6.11
   '@types/nodemailer': 8.0.2
