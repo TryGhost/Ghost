@@ -668,6 +668,10 @@ jobs:
           path: ghost/**/.eslintcache
           key: eslint-cache
 
+      # Run Knip before Nx can build or restore the app SDK bundles that import zod.
+      - name: Lint dependencies
+        run: pnpm lint:dependencies
+
       - name: Lint projects
         run: pnpm nx run-many -t lint -p "${{ needs.job_setup.outputs.affected_projects_str }}"
         env:
@@ -682,9 +686,6 @@ jobs:
 
       - name: Lint framework
         run: pnpm lint:framework
-
-      - name: Lint dependencies
-        run: pnpm lint:dependencies
 
       - uses: tryghost/actions/actions/slack-build@bd150db80201d28051e7f6508764a26d8f08ba8d # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
