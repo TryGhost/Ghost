@@ -382,8 +382,8 @@ catalogs:
       specifier: 3.8.0
       version: 3.8.0
     '@tryghost/mg-clean-html':
-      specifier: 0.13.14
-      version: 0.13.14
+      specifier: 0.13.15
+      version: 0.13.15
     '@tryghost/mongo-knex':
       specifier: 0.13.2
       version: 0.13.2
@@ -2451,7 +2451,7 @@ importers:
         version: 3.8.0(supports-color@10.2.2)
       '@tryghost/mg-clean-html':
         specifier: 'catalog:'
-        version: 0.13.14
+        version: 0.13.15
       '@tryghost/mongo-knex':
         specifier: 'catalog:'
         version: 0.13.2(supports-color@10.2.2)
@@ -9013,11 +9013,11 @@ packages:
   '@tryghost/metrics@3.8.0':
     resolution: {integrity: sha512-QORjylKYizLDMZXn3xQJxWp8NpmQOSUp9np6ik85ihK8N0Ymt4vHMwDO/OuZkdtxRfJw7da7SzozYaBIczXYtA==}
 
-  '@tryghost/mg-clean-html@0.13.14':
-    resolution: {integrity: sha512-I/AwDFtKuBcQ7ZdSrPVDXFPUyGdLQX2KrO3Iim1JXCGTrWs+S466recQL5KBJZqx2mIkTjgu+IC32FTxxkMedQ==}
+  '@tryghost/mg-clean-html@0.13.15':
+    resolution: {integrity: sha512-oY6jtaZmPbEkb8AeHf5czyMc2PD6YxvJp5QVcUjGuu+/OR7Sin09TYhrydKZiESwI7lWVlLnOJvJSxstcI0s0Q==}
 
-  '@tryghost/mg-utils@0.12.14':
-    resolution: {integrity: sha512-QrOQQ0L/2U2U7RdWFVyuXgE2ieQ9CohMEthBc6t26c4Lb7uq1K8HH0r2ULhpk7VTMwyPqnCNKLJxrPbZpwLkAA==}
+  '@tryghost/mg-utils@0.12.15':
+    resolution: {integrity: sha512-fWbWAybHidSLpyDqgrtVewypXWpiV9S6qqSAzKe3+kc0sSqAK/RFPoOZYEg1jd7tSBj2Sll0oKjzQF+rlG5KTw==}
 
   '@tryghost/mongo-knex@0.13.2':
     resolution: {integrity: sha512-Af1uOf1Cts76gpnTTKgYjPZ5BdLEHn6WkKABjqXTDGlVC1YMi3he+Jdmfxrxne+elTfOn9HWhAfvCWKBj1TI9w==}
@@ -20214,15 +20214,15 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tryghost/mg-clean-html@0.13.14':
+  '@tryghost/mg-clean-html@0.13.15':
     dependencies:
-      '@tryghost/mg-utils': 0.12.14
+      '@tryghost/mg-utils': 0.12.15
       escape-string-regexp: 5.0.0
       style-to-object: 2.0.3
     transitivePeerDependencies:
       - canvas
 
-  '@tryghost/mg-utils@0.12.14':
+  '@tryghost/mg-utils@0.12.15':
     dependencies:
       '@tryghost/kg-default-cards': link:koenig/kg-default-cards
       fast-xml-parser: 5.12.2
