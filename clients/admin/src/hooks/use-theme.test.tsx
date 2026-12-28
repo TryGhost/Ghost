@@ -103,8 +103,12 @@ describe('useTheme (standalone)', () => {
       const { result } = renderHook(() => useTheme(), { wrapper });
 
       expect(result.current.isThemeReady).toBe(false);
-      await waitFor(() => expect(result.current.isThemeReady).toBe(true));
-      expect(result.current.resolvedTheme).toBe('dark');
+      // The theme controller resolves the theme in an effect after the render
+      // that makes the theme ready, so wait for both.
+      await waitFor(() => {
+        expect(result.current.isThemeReady).toBe(true);
+        expect(result.current.resolvedTheme).toBe('dark');
+      });
       flushAnimationFrames(animationFrames);
     },
   );
