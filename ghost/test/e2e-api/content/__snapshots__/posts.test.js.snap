@@ -624,7 +624,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -702,7 +702,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -768,7 +768,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -2242,7 +2242,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -2621,7 +2621,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -4040,7 +4040,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -4096,7 +4096,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -4165,7 +4165,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -5019,7 +5019,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -5873,7 +5873,7 @@ Object {
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
-  "vary": "Accept-Encoding",
+  "vary": "Authorization, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -6778,6 +6778,7 @@ Object {
       "codeinjection_head": null,
       "comment_id": "6194d3ce51e2700162531a77",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": "We've crammed the most important information to help you get started with Ghost into this one post. It's your cheat-sheet to get started, and your shortcut to advanced features.",
       "custom_template": null,
@@ -6813,6 +6814,7 @@ Object {
       "codeinjection_head": null,
       "comment_id": "6194d3ce51e2700162531a76",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": "How to tweak a few settings in Ghost to transform your site from a generic template to a custom brand with style and personality.",
       "custom_template": null,
@@ -6848,6 +6850,7 @@ Object {
       "codeinjection_head": null,
       "comment_id": "6194d3ce51e2700162531a75",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": "A full overview of all the features built into the Ghost editor, including powerful workflow automations to speed up your creative process.",
       "custom_template": null,
@@ -6883,6 +6886,7 @@ Object {
       "codeinjection_head": null,
       "comment_id": "6194d3ce51e2700162531a74",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": "How Ghost allows you to turn anonymous readers into an audience of active subscribers, so you know what's working and what isn't.",
       "custom_template": null,
@@ -6918,6 +6922,7 @@ Object {
       "codeinjection_head": null,
       "comment_id": "6194d3ce51e2700162531a73",
       "comments": false,
+      "content_access": "preview",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": null,
       "custom_template": null,
@@ -6959,6 +6964,7 @@ Using subscrip",
       "codeinjection_head": null,
       "comment_id": "6194d3ce51e2700162531a72",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": "A guide to collaborating with other staff users to publish, and some resources to help you with the next steps of growing your business",
       "custom_template": null,
@@ -6994,6 +7000,7 @@ Using subscrip",
       "codeinjection_head": null,
       "comment_id": "6194d3ce51e2700162531a71",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": "Work with all your favorite apps and tools or create your own custom integrations using the Ghost API.",
       "custom_template": null,
@@ -7029,6 +7036,7 @@ Using subscrip",
       "codeinjection_head": null,
       "comment_id": "618ba1ffbe2896088840a6f1",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": null,
       "custom_template": null,
@@ -7130,6 +7138,7 @@ Snippet Docume",
       "codeinjection_head": null,
       "comment_id": "618ba1ffbe2896088840a700",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": null,
       "custom_template": null,
@@ -7231,6 +7240,7 @@ Image car",
       "codeinjection_head": null,
       "comment_id": "618ba1ffbe2896088840a6e7",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": null,
       "custom_template": null,
@@ -7277,6 +7287,7 @@ Definition listConsectetur adipisicing elit, sed do eiusmod tempor incididunt ut
       "codeinjection_head": null,
       "comment_id": "618ba1ffbe2896088840a6e3",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": null,
       "custom_template": null,
@@ -7321,6 +7332,7 @@ mctesters
       "codeinjection_head": null,
       "comment_id": "618ba1ffbe2896088840a6e1",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": null,
       "custom_template": null,
@@ -7358,6 +7370,7 @@ Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac tu
       "codeinjection_head": null,
       "comment_id": "618ba1ffbe2896088840a6df",
       "comments": true,
+      "content_access": "full",
       "created_at": StringMatching /\\\\d\\{4\\}-\\\\d\\{2\\}-\\\\d\\{2\\}T\\\\d\\{2\\}:\\\\d\\{2\\}:\\\\d\\{2\\}\\\\\\.000\\\\\\+\\\\d\\{2\\}:\\\\d\\{2\\}/,
       "custom_excerpt": "This is my custom excerpt!",
       "custom_template": null,

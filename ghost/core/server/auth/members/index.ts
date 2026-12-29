@@ -3,6 +3,8 @@ import { expressjwt as jwt } from 'express-jwt';
 import { UnauthorizedError } from '@tryghost/errors';
 import membersService from '../../services/members';
 import config from '../../../shared/config';
+// labs is untyped JavaScript
+const labs = require('../../../shared/labs') as { isSet(flag: string): boolean };
 
 type Next = (err?: unknown, ...rest: unknown[]) => void;
 
@@ -38,7 +40,52 @@ async function createMiddleware() {
   });
 }
 
+function getGhostMembersCredentials(req: Request): string | null {
+  const authorization = req.get('authorization');
+  if (!authorization) {
+    return null;
+  }
+  const [scheme, credentials] = authorization.split(/\s+/);
+  // Schemes are case-insensitive (RFC 9110), so a mis-cased one isn't read as a guest
+  return scheme.toLowerCase() === 'ghostmembers' ? (credentials ?? '') : null;
+}
+
+/**
+ * Under `contentApiMemberReads`, a `GhostMembers` header carries a content token
+ * from `GET /members/api/session/content-token/`. The member is loaded on every
+ * request, so their current status and tiers gate the response, and a token from
+ * a session signed out everywhere is refused. A bad token is always a 401, never
+ * a guest response. The token only accompanies a Content API key: without one,
+ * no member is attached and the request is refused like any unkeyed request.
+ */
+async function authenticateMemberContentToken(req: Request, res: Response, next: Next) {
+  // A cache may only reuse a response for requests with the same credentials
+  res.vary('Authorization');
+
+  const token = getGhostMembersCredentials(req);
+  if (token === null) {
+    return next();
+  }
+
+  // Also for the 401, so no cache keeps either answer
+  res.set('Cache-Control', 'private, no-store');
+  if (!(req as Request & { api_key?: unknown }).api_key) {
+    return next();
+  }
+  try {
+    const member = await membersService.api.getMemberDataFromContentToken(token);
+    Object.assign(req, { member });
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function authenticateMembersToken(req: Request, res: Response, next: Next) {
+  if (labs.isSet('contentApiMemberReads')) {
+    return authenticateMemberContentToken(req, res, next);
+  }
+
   if (!UNO_MEMBERINO) {
     UNO_MEMBERINO = await createMiddleware();
   }

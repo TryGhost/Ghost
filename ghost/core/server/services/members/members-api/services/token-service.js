@@ -5,6 +5,20 @@ const crypto = require('crypto');
 // member; entitlement tokens are read-only and handed to integrations.
 const IDENTITY_TOKEN_SCOPE = 'members:identity';
 const ENTITLEMENT_TOKEN_SCOPE = 'members:entitlements:read';
+// Content tokens let a client read gated content from the Content API as
+// a member. They can't act as the member, and they carry a hash of the session
+// they came from, so signing out everywhere revokes them at once.
+const CONTENT_TOKEN_SCOPE = 'members:content:read';
+const CONTENT_TOKEN_AUDIENCE = 'content';
+
+/**
+ * Hash of a member's session id (`transient_id`), so a token can be checked
+ * against the current session without carrying the session id itself.
+ * @param {string} transientId
+ */
+function hashSessionId(transientId) {
+  return crypto.createHash('sha256').update(transientId).digest('base64url');
+}
 
 module.exports = class TokenService {
   /**
@@ -60,6 +74,66 @@ module.exports = class TokenService {
         issuer: this._issuer,
       },
     );
+  }
+
+  async encodeContentToken({ sub, transientId }) {
+    const { privateKey, kid, legacy } = await this._signingKeys.getSigningKey();
+
+    return jwt.sign(
+      {
+        sub,
+        kid,
+        scope: CONTENT_TOKEN_SCOPE,
+        sid: hashSessionId(transientId),
+      },
+      privateKey,
+      {
+        keyid: kid,
+        algorithm: 'RS512',
+        allowInsecureKeySizes: legacy,
+        audience: CONTENT_TOKEN_AUDIENCE,
+        expiresIn: '5m',
+        issuer: this._issuer,
+      },
+    );
+  }
+
+  /**
+   * Decode and verify a member *content* token. Throws jsonwebtoken's errors,
+   * so callers can tell an expired token (`TokenExpiredError`) from a bad one.
+   *
+   * @param {string} token
+   * @returns {Promise<{sub: string, sid: string}>}
+   */
+  async decodeContentToken(token) {
+    const kid = jwt.decode(token, { complete: true })?.header?.kid;
+    const result = jwt.verify(token, await this._signingKeys.getVerificationKey(kid), {
+      algorithms: ['RS512'],
+      issuer: this._issuer,
+      audience: CONTENT_TOKEN_AUDIENCE,
+    });
+
+    if (
+      typeof result === 'string' ||
+      result.scope !== CONTENT_TOKEN_SCOPE ||
+      typeof result.sub !== 'string' ||
+      typeof result.sid !== 'string'
+    ) {
+      throw new jwt.JsonWebTokenError('Only content tokens can read content as a member');
+    }
+
+    return { sub: result.sub, sid: result.sid };
+  }
+
+  /**
+   * Whether a content token's `sid` names this session id.
+   * @param {string} sid
+   * @param {string} transientId
+   */
+  isSameSession(sid, transientId) {
+    const expected = Buffer.from(hashSessionId(transientId));
+    const actual = Buffer.from(sid);
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
   }
 
   /**

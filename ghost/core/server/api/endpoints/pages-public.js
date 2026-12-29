@@ -2,6 +2,7 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const pick = require('lodash/pick');
 const models = require('../../models');
+const labs = require('../../../shared/labs');
 const { withoutPagesContentApiRestrictedFields } = require('./utils/api-filter-utils');
 const { builder: f, narrow, refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
@@ -68,6 +69,8 @@ const controller = {
       return {
         options: generateOptionsData(frame, ['include', 'fields', 'formats', 'absolute_urls']),
         auth: generateAuthData(frame),
+        // Changes what a formats=lexical request returns, see post-gating
+        gatedLexical: labs.isSet('contentApiMemberReads') || undefined,
         gift: await generateGiftKeyData(frame),
         method: 'read',
         identifier: {

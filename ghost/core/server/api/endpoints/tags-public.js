@@ -1,6 +1,7 @@
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const pick = require('lodash/pick');
+const omit = require('lodash/omit');
 const models = require('../../models');
 const tagsPublicService = require('../../services/tags-public').default;
 const { withoutTagsContentApiRestrictedFields } = require('./utils/api-filter-utils');
@@ -23,6 +24,11 @@ const controller = {
       cacheInvalidate: false,
     },
     cache: tagsPublicService.service.cache,
+    // Tags read the same for every reader, so the member stays out of the key
+    generateCacheKeyData(frame) {
+      const { context, ...options } = frame.options;
+      return { ...options, context: omit(context, ['member', 'principal']) };
+    },
     options: ['include', 'filter', 'fields', 'limit', 'order', 'page', 'debug'],
     validation: {
       options: {

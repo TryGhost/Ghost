@@ -31,6 +31,8 @@ interface MembersApi {
     tokenData?: Record<string, unknown>,
   ): Promise<string>;
   getMemberDataFromMagicLinkToken(token: string, otcVerification?: unknown): Promise<unknown>;
+  /** Throws an UnauthorizedError for a content token Ghost doesn't accept. */
+  getMemberDataFromContentToken(token: string): Promise<unknown>;
   memberBREADService: MemberBREADService;
   members: MemberRepository;
 }

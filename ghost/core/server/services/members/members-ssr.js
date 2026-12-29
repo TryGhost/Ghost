@@ -351,6 +351,19 @@ class MembersSSR {
     return token;
   }
 
+  async getContentTokenForMemberFromSession(req, res) {
+    const transientId = this._getSessionCookies(req, res);
+    const api = await this._getMembersApi();
+    const token = await api.getMemberContentToken(transientId);
+    if (!token) {
+      await this.deleteSession(req, res);
+      throw new BadRequestError({
+        message: 'Invalid session, could not get content token',
+      });
+    }
+    return token;
+  }
+
   async getEntitlementTokenForMemberFromSession(req, res) {
     const transientId = this._getSessionCookies(req, res);
     const token = await this._getMemberEntitlementToken(transientId);

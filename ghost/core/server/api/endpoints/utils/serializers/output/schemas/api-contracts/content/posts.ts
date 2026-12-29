@@ -42,6 +42,16 @@ export const record = z.strictObject({
   excerpt: text,
   reading_time: z.number().int().nonnegative().optional(),
   access: z.boolean(),
+  /**
+   * Under the `contentApiMemberReads` Labs flag, when `formats` includes `lexical`: how much of
+   * the post this reader may read. `preview` means the body stops at the paywall.
+   */
+  content_access: z.enum(['full', 'preview', 'none']).optional(),
+  /**
+   * Under the `contentApiMemberReads` Labs flag, when a read's `formats` includes `lexical`: the
+   * post's Lexical gated for this reader, or null when they may read none of it.
+   */
+  lexical: text.optional(),
   comments: z.boolean(),
   og_image: text,
   og_title: text,

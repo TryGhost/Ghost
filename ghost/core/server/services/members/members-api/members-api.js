@@ -435,6 +435,52 @@ module.exports = function MembersAPI({
     return tokenService.encodeIdentityToken({ sub: member.email });
   }
 
+  async function getMemberContentToken(transientId) {
+    const member = await getMemberIdentity(transientId);
+    if (!member) {
+      return null;
+    }
+    return tokenService.encodeContentToken({ sub: member.email, transientId });
+  }
+
+  /**
+   * The member a content token reads as, loaded now so their current status and
+   * tiers decide access. Refuses a token whose session has been signed out
+   * everywhere since it was issued.
+   *
+   * @param {string} token
+   */
+  async function getMemberDataFromContentToken(token) {
+    let claims;
+    try {
+      claims = await tokenService.decodeContentToken(token);
+    } catch (err) {
+      const expired = err?.name === 'TokenExpiredError';
+      throw new errors.UnauthorizedError({
+        message: expired ? 'Member token has expired.' : 'Invalid member token.',
+        code: expired ? 'MEMBER_TOKEN_EXPIRED' : 'MEMBER_TOKEN_INVALID',
+      });
+    }
+
+    const model = await users.get({ email: claims.sub });
+    if (!model || !isSameEmailAddress(model.get('email'), claims.sub)) {
+      throw new errors.UnauthorizedError({
+        message: 'Invalid member token.',
+        code: 'MEMBER_TOKEN_INVALID',
+      });
+    }
+
+    if (!tokenService.isSameSession(claims.sid, model.get('transient_id'))) {
+      throw new errors.UnauthorizedError({
+        message: 'Member session has been signed out.',
+        code: 'MEMBER_SESSION_REVOKED',
+      });
+    }
+
+    // The same read a themed page renders from, see getMemberDataFromSession
+    return memberBREADService.read({ id: model.id }, { metafieldsFor: null });
+  }
+
   async function getMemberEntitlementToken(transientId) {
     const member = await getMemberIdentityDataFromTransientId(transientId);
     if (!member) {
@@ -543,6 +589,8 @@ module.exports = function MembersAPI({
     middleware,
     getMemberDataFromMagicLinkToken,
     getMemberIdentityToken,
+    getMemberContentToken,
+    getMemberDataFromContentToken,
     getMemberEntitlementToken,
     getMemberIdentityDataFromTransientId,
     getMemberIdentity,
