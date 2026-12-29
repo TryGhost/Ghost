@@ -505,8 +505,8 @@ catalogs:
       specifier: 2.34.0
       version: 2.34.0
     ajv:
-      specifier: 8.20.0
-      version: 8.20.0
+      specifier: 8.21.0
+      version: 8.21.0
     ajv-formats:
       specifier: 3.0.1
       version: 3.0.1
@@ -955,7 +955,7 @@ importers:
     dependencies:
       '@hookform/resolvers':
         specifier: 'catalog:'
-        version: 7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
+        version: 7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
       '@radix-ui/react-form':
         specifier: 'catalog:'
         version: 0.1.11(@types/react-dom@18.3.7(@types/react@18.3.33))(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1742,7 +1742,7 @@ importers:
         version: 3.2.2(@types/react@18.3.33)(react@18.3.1)
       '@hookform/resolvers':
         specifier: 'catalog:'
-        version: 7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
+        version: 7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
       '@number-flow/react':
         specifier: 0.6.2
         version: 0.6.2(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -4094,10 +4094,10 @@ importers:
         version: 3.4.8
       ajv:
         specifier: 'catalog:'
-        version: 8.20.0
+        version: 8.21.0
       ajv-formats:
         specifier: 'catalog:'
-        version: 3.0.1(ajv@8.20.0)
+        version: 3.0.1(ajv@8.21.0)
     devDependencies:
       '@internal/cfg-eslint':
         specifier: workspace:*
@@ -9929,8 +9929,8 @@ packages:
   ajv@6.15.1:
     resolution: {integrity: sha512-mKs4JNcB+u0Oc33E0AWfBgLCy4SCWKhJHBgpwxem9SwAR4x7AOPWdz/3qhAOQdyNMDMgyE6TttQD7uacwzYj3w==}
 
-  ajv@8.20.0:
-    resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+  ajv@8.21.0:
+    resolution: {integrity: sha512-Eyl0v5TPG03C86vR1zCZ0FWzVkgnLBKhjRcw9UgatB4nKgQtjdyJkfz2ZZtELcr8Mi/8hYgaHs8dDN5vRkwgTA==}
 
   ansi-colors@4.1.3:
     resolution: {integrity: sha512-/6w/C21Pm1A7aZitlI5Ni/2J6FFQN8i1Cvz3kHABAAbw93v/NlvKdVOqz7CCWz/3iv/JplRSEEZ83XION15ovw==}
@@ -11590,8 +11590,8 @@ packages:
     resolution: {integrity: sha512-Kj5b8mS4aSm19XLX0jMewF+uixh57G8Uw2kE5vhjXETUuJzAQ6r3j3c3intUplKjbw4q8nq9UkBHeSHw4gw5tA==}
     engines: {node: '>=12.17.0'}
 
-  fast-deep-equal@3.1.3:
-    resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
+  fast-deep-equal@3.1.5:
+    resolution: {integrity: sha512-FtbypQDYF6ec2oKHa0VSv9i/6OLyorn5YhL0q72e4VVu8Inec6UaCbRBhvEVluXXr6JO3Y/612ajh9VnS1N2wQ==}
 
   fast-equals@5.4.8:
     resolution: {integrity: sha512-aQ2OHUgvlAydFy2mKLcUMWZNcFo4zUTBv2s+76hzCGfcYH0s+ZKEDUWTe21eEYBLlxbJBm8QOP77LV0YqZdNsg==}
@@ -17367,14 +17367,14 @@ snapshots:
       react: 17.0.2
       react-dom: 17.0.2(react@17.0.2)
 
-  '@hookform/resolvers@7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))':
+  '@hookform/resolvers@7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@18.3.33)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.94.0(@types/react@18.3.33)(react@18.3.1)
     optionalDependencies:
       '@standard-schema/spec': 1.1.0
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv: 8.21.0
+      ajv-formats: 3.0.1(ajv@8.21.0)
       yup: 1.7.1
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
 
@@ -19538,9 +19538,9 @@ snapshots:
       - supports-color
       - webpack
 
-  '@sidvind/better-ajv-errors@7.0.0(ajv@8.20.0)':
+  '@sidvind/better-ajv-errors@7.0.0(ajv@8.21.0)':
     dependencies:
-      ajv: 8.20.0
+      ajv: 8.21.0
 
   '@signinwithethereum/siwe-parser@4.2.2':
     dependencies:
@@ -20043,7 +20043,7 @@ snapshots:
       '@tiptap/extension-floating-menu': 2.27.3(@tiptap/core@2.27.3(@tiptap/pm@2.27.3))(@tiptap/pm@2.27.3)
       '@tiptap/pm': 2.27.3
       '@types/use-sync-external-store': 0.0.6
-      fast-deep-equal: 3.1.3
+      fast-deep-equal: 3.1.5
       react: 17.0.2
       react-dom: 17.0.2(react@17.0.2)
       use-sync-external-store: 1.7.0(react@17.0.2)
@@ -21097,7 +21097,7 @@ snapshots:
       '@scure/base': 1.2.6
       '@signinwithethereum/siwe': 4.2.2(viem@2.58.15)
       '@x402/core': 2.34.0
-      ajv: 8.20.0
+      ajv: 8.21.0
       jose: 5.10.0
       tweetnacl: 1.0.3
       viem: 2.58.15(mppx@0.22.10)
@@ -21236,20 +21236,20 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ajv-formats@3.0.1(ajv@8.20.0):
+  ajv-formats@3.0.1(ajv@8.21.0):
     optionalDependencies:
-      ajv: 8.20.0
+      ajv: 8.21.0
 
   ajv@6.15.1:
     dependencies:
-      fast-deep-equal: 3.1.3
+      fast-deep-equal: 3.1.5
       fast-json-stable-stringify: 2.1.0
       json-schema-traverse: 0.4.1
       uri-js: 4.4.1
 
-  ajv@8.20.0:
+  ajv@8.21.0:
     dependencies:
-      fast-deep-equal: 3.1.3
+      fast-deep-equal: 3.1.5
       fast-uri: 3.1.9
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
@@ -23031,7 +23031,7 @@ snapshots:
       espree: 10.4.0
       esquery: 1.7.0
       esutils: 2.0.3
-      fast-deep-equal: 3.1.3
+      fast-deep-equal: 3.1.5
       file-entry-cache: 8.0.0
       find-up: 5.0.0
       glob-parent: 6.0.2
@@ -23221,7 +23221,7 @@ snapshots:
     dependencies:
       pure-rand: 8.4.2
 
-  fast-deep-equal@3.1.3: {}
+  fast-deep-equal@3.1.5: {}
 
   fast-equals@5.4.8: {}
 
@@ -23763,8 +23763,8 @@ snapshots:
   html-validate@11.30.0(@vitest/expect@5.1.2)(vitest@5.1.2):
     dependencies:
       '@html-validate/stylish': 6.2.0
-      '@sidvind/better-ajv-errors': 7.0.0(ajv@8.20.0)
-      ajv: 8.20.0
+      '@sidvind/better-ajv-errors': 7.0.0(ajv@8.21.0)
+      ajv: 8.21.0
       prompts: 2.4.2
       semver: 7.8.6
     optionalDependencies:
