@@ -39,19 +39,7 @@ export default class LexicalHTMLRenderer {
         };
         const options: RendererOptions = Object.assign({}, defaultOptions, userOptions);
 
-        const DEFAULT_NODES: Array<Klass<LexicalNode>> = [
-            HeadingNode,
-            ListNode,
-            ListItemNode,
-            QuoteNode,
-            LinkNode,
-            ...this.nodes
-        ];
-
-        const editor: LexicalEditor = createHeadlessEditor({
-            nodes: DEFAULT_NODES,
-            onError: this.onError
-        });
+        const editor = this._createEditor();
 
         const editorState = editor.parseEditorState(lexicalState);
 
@@ -84,6 +72,37 @@ export default class LexicalHTMLRenderer {
         });
 
         return html;
+    }
+
+    /**
+     * The document as the renderer's nodes read it: every node re-serialised by
+     * its own class, so only registered node types and their declared fields
+     * remain, with the defaults the renderer would apply. Throws on a node type
+     * the renderer doesn't know.
+     */
+    serialize(lexicalState: SerializedEditorState | string): SerializedEditorState {
+        // Unlike render, a node that fails to load must fail the whole document,
+        // rather than drop that node and whatever follows it
+        const editor = this._createEditor((error) => {
+            throw error;
+        });
+        return editor.parseEditorState(lexicalState).toJSON();
+    }
+
+    private _createEditor(onError = this.onError): LexicalEditor {
+        const nodes: Array<Klass<LexicalNode>> = [
+            HeadingNode,
+            ListNode,
+            ListItemNode,
+            QuoteNode,
+            LinkNode,
+            ...this.nodes
+        ];
+
+        return createHeadlessEditor({
+            nodes,
+            onError
+        });
     }
 
     private async _getDefaultDom(dom?: ExportDOMDom): Promise<ExportDOMDom> {
