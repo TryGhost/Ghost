@@ -238,8 +238,7 @@ describe('Members export -> import round-trip', function () {
     }
 
     // No row carries a Stripe customer id, so the import runs inline.
-    async function exportAndReimport(label) {
-      const csv = await exportSet(label.get('slug'));
+    async function importInline(csv) {
       const res = await request
         .post(localUtils.API.getApiQuery('members/upload/'))
         .attach('membersfile', Buffer.from(csv), 'members.csv')
@@ -268,7 +267,7 @@ describe('Members export -> import round-trip', function () {
       assert.equal(before.status, 'comped');
       assert.equal(before.tiers[0].expiry_at, endsOn);
 
-      await exportAndReimport(label);
+      await importInline(await exportSet(label.get('slug')));
 
       const after = await readMember(before);
       assert.equal(after.status, 'comped');
@@ -284,11 +283,36 @@ describe('Members export -> import round-trip', function () {
         labels: [{ name: label.get('name') }],
       });
 
-      await exportAndReimport(label);
+      await importInline(await exportSet(label.get('slug')));
 
       const after = await readMember(member);
       assert.equal(after.status, 'comped');
-      assert.equal(after.tiers.length, 1);
+      assert.deepEqual(
+        after.tiers.map(({ slug }) => slug),
+        ['default-product'],
+      );
+    });
+
+    it('moves a complimentary member to the tier the row names', async function () {
+      const email = 'rtcomp-named-tier@example.com';
+      const member = await models.Member.add({
+        email_disabled: false,
+        email,
+        status: 'comped',
+        products: [{ id: tier.id }],
+      });
+      const defaultTier = await models.Product.findOne({ slug: 'default-product' });
+
+      await importInline(
+        `email,complimentary_plan,import_tier\n${email},true,${defaultTier.get('name')}`,
+      );
+
+      const after = await readMember(member);
+      assert.equal(after.status, 'comped');
+      assert.deepEqual(
+        after.tiers.map(({ slug }) => slug),
+        ['default-product'],
+      );
     });
   });
 
