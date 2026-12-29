@@ -47,6 +47,7 @@ interface MemberModel {
   id: string;
   name: string;
   note: string;
+  get(attribute: 'status'): string;
   related(relation: string): { toJSON(): Array<{ name: string }>; length: number };
 }
 
@@ -584,7 +585,7 @@ class MembersCSVImporter<Plan> {
           existingMember = await findByEmail({
             transacting: trx,
             context: IMPORT_CONTEXT,
-            withRelated: ['labels', 'newsletters'],
+            withRelated: ['labels', 'newsletters', 'products'],
           });
           if (existingMember?.id === found?.id) {
             break;
@@ -677,10 +678,16 @@ class MembersCSVImporter<Plan> {
           const products = [];
           if (row.import_tier) {
             products.push({ id: importTierId });
-          } else {
+          } else if (
+            existingMember?.get('status') !== 'comped' ||
+            existingMember.related('products').length === 0
+          ) {
             products.push({ id: defaultTier.id.toString() });
           }
-          await this._members.update({ products }, { ...options, id: member.id });
+          // The file has no end date, so an update would remove the one a complimentary member has.
+          if (products.length > 0) {
+            await this._members.update({ products }, { ...options, id: member.id });
+          }
         } else if (row.import_tier) {
           throw new errors.DataImportError({
             message: tpl(messages.freeMemberNotAllowedImportTier),
