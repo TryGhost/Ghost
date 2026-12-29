@@ -615,6 +615,21 @@ describe('Unit: endpoints/utils/serializers/output/utils/post-gating', function 
       assert.doesNotMatch(paid, /kg-gated-block/);
     });
 
+    it('ignores a paywall comment inside an email-only card when finding the preview', function () {
+      const lexical = doc(
+        paragraph('BEFORE'),
+        { type: 'email', version: 1, html: '<p>EMAIL_ONLY</p><!--members-only-->' },
+        paragraph('STILL_PREVIEW'),
+        paywall,
+        paragraph('AFTER'),
+      );
+
+      assert.deepEqual(readable(gating.gateLexical(lexical, free, 'preview')), [
+        'BEFORE',
+        'STILL_PREVIEW',
+      ]);
+    });
+
     it('returns nothing when a hand-written gated block spans several cards', function () {
       const lexical = doc(
         paragraph('OPEN'),

@@ -7,6 +7,7 @@ const localUtils = require('./utils');
 const configUtils = require('../../../utils/config-utils');
 const urlUtils = require('../../../utils/url-utils');
 const config = require('../../../../core/shared/config');
+const mockManager = require('../../../utils/e2e-framework-mock-manager');
 
 describe('api/endpoints/content/posts', function () {
   let request;
@@ -17,7 +18,14 @@ describe('api/endpoints/content/posts', function () {
     await testUtils.initFixtures('users', 'user:inactive', 'posts', 'tags:extra', 'api_keys');
   });
 
+  // Pinned, so the Vary header these tests check doesn't depend on which
+  // fixtures ran before them
+  beforeEach(function () {
+    mockManager.mockLabsEnabled('contentApiMemberReads');
+  });
+
   afterEach(async function () {
+    mockManager.restore();
     await configUtils.restore();
     await urlUtils.restore();
   });
@@ -160,7 +168,7 @@ describe('api/endpoints/content/posts', function () {
       .expect('Cache-Control', testUtils.cacheRules.public)
       .expect(200)
       .expect(function (res) {
-        assert.equal(res.headers.vary, 'Accept-Encoding');
+        assert.equal(res.headers.vary, 'Authorization, Accept-Encoding');
         assertExists(res.headers['access-control-allow-origin']);
         assert.equal(res.headers['x-cache-invalidate'], undefined);
 
@@ -196,7 +204,7 @@ describe('api/endpoints/content/posts', function () {
       .expect('Cache-Control', testUtils.cacheRules.public)
       .expect(200)
       .expect(function (res) {
-        assert.equal(res.headers.vary, 'Accept-Encoding');
+        assert.equal(res.headers.vary, 'Authorization, Accept-Encoding');
         assertExists(res.headers['access-control-allow-origin']);
         assert.equal(res.headers['x-cache-invalidate'], undefined);
 
@@ -308,7 +316,7 @@ describe('api/endpoints/content/posts', function () {
       .expect('Cache-Control', testUtils.cacheRules.year)
       .expect(301)
       .expect(function (res) {
-        assert.equal(res.headers.vary, 'Accept, Accept-Encoding');
+        assert.equal(res.headers.vary, 'Authorization, Accept, Accept-Encoding');
         assert.equal(
           res.headers.location,
           `http://localhost:9999/ghost/api/content/posts/?key=${validKey}`,
@@ -521,7 +529,7 @@ describe('api/endpoints/content/posts', function () {
         .expect('Cache-Control', testUtils.cacheRules.public)
         .expect(200)
         .then((res) => {
-          assert.equal(res.headers.vary, 'Accept-Encoding');
+          assert.equal(res.headers.vary, 'Authorization, Accept-Encoding');
           assertExists(res.headers['access-control-allow-origin']);
           assert.equal(res.headers['x-cache-invalidate'], undefined);
 

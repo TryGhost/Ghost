@@ -90,3 +90,23 @@ describe('Transforms',function () {
         output: '<p>Testing Before After</p>'
     }));
 });
+
+describe('serialize()', function () {
+    const doc = (children: unknown[]) => JSON.stringify({root: {children, direction: 'ltr', format: '', indent: 0, type: 'root', version: 1}});
+    const paragraph = (text: string, extra = {}) => ({children: [{detail: 0, format: 0, mode: 'normal', style: '', text, type: 'text', version: 1}], direction: 'ltr', format: '', indent: 0, type: 'paragraph', version: 1, ...extra});
+
+    it('keeps only the fields each node declares', function () {
+        const renderer = new Renderer();
+
+        const serialized = renderer.serialize(doc([paragraph('Kept', {editorNote: 'private'})]));
+
+        expect(JSON.stringify(serialized)).toContain('Kept');
+        expect(JSON.stringify(serialized)).not.toContain('editorNote');
+    });
+
+    it('throws for a node type it does not know, instead of dropping it', function () {
+        const renderer = new Renderer();
+
+        expect(() => renderer.serialize(doc([paragraph('Before'), {type: 'unknown-card', version: 1}]))).toThrow();
+    });
+});

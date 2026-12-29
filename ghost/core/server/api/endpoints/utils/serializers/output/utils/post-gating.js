@@ -121,6 +121,10 @@ function startsPaidContent(node) {
   if (node.type === 'paywall') {
     return true;
   }
+  // The web never renders these, so a marker inside them cuts nothing there
+  if (OMITTED_NODE_TYPES.includes(node.type)) {
+    return false;
+  }
   if (Array.isArray(node.children)) {
     return node.children.some(startsPaidContent);
   }
