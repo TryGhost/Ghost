@@ -88,6 +88,21 @@ describe('Content API member reads', function () {
     goldTierId = body.tiers[0].id;
 
     await adminAgent
+      .post('pages/')
+      .body({
+        pages: [
+          {
+            title: 'Gold page',
+            slug: `${slug}-page`,
+            lexical,
+            status: 'published',
+            visibility: 'tiers',
+            tiers: [{ id: goldTierId }],
+          },
+        ],
+      })
+      .expectStatus(201);
+    await adminAgent
       .post('posts/')
       .body({
         posts: [
@@ -143,6 +158,41 @@ describe('Content API member reads', function () {
     }
   });
 
+  it('gates pages on the member tiers as well', async function () {
+    const readPage = async (email: string) => {
+      const token = await contentToken(await signIn(email));
+      const res = await contentAPIAgent
+        .get(`pages/slug/${slug}-page/?formats=lexical`)
+        .header('Authorization', `GhostMembers ${token}`)
+        .expectStatus(200);
+      return res.body.pages[0];
+    };
+
+    const gold = await readPage('gold-reader@example.com');
+    assert.equal(gold.content_access, 'full');
+    assert.match(gold.lexical, /GOLD_TAIL/);
+
+    const free = await readPage('free-reader@example.com');
+    assert.equal(free.content_access, 'preview');
+    assert.doesNotMatch(free.lexical, /PAID_CARD|GOLD_TAIL/);
+  });
+
+  it('checks the token on routes without gated content', async function () {
+    const token = await contentToken(await signIn('gold-reader@example.com'));
+
+    const res = await contentAPIAgent
+      .get('tags/')
+      .header('Authorization', `GhostMembers ${token}`)
+      .expectStatus(200);
+    assert.equal(res.headers['cache-control'], 'private, no-store');
+
+    const refused = await contentAPIAgent
+      .get('tags/')
+      .header('Authorization', 'GhostMembers not-a-jwt')
+      .expectStatus(401);
+    assert.equal(refused.body.errors[0].code, 'MEMBER_TOKEN_INVALID');
+  });
+
   it('never returns a body in a list', async function () {
     const token = await contentToken(await signIn('gold-reader@example.com'));
 
@@ -180,6 +230,11 @@ describe('Content API member reads', function () {
     const res = await read(token).expectStatus(401);
     assert.equal(res.body.errors[0].code, 'MEMBER_SESSION_REVOKED');
     assert.equal(res.body.posts, undefined);
+    const tags = await contentAPIAgent
+      .get('tags/')
+      .header('Authorization', `GhostMembers ${token}`)
+      .expectStatus(401);
+    assert.equal(tags.body.errors[0].code, 'MEMBER_SESSION_REVOKED');
     await device.get('/api/session/content-token/').expectStatus(204);
   });
 

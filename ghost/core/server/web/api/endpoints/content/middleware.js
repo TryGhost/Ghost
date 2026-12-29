@@ -1,5 +1,6 @@
 const cors = require('cors');
 const auth = require('../../../../auth');
+const { loadMemberTiers } = require('../../../../auth/members');
 const shared = require('../../../shared');
 
 /**
@@ -15,7 +16,7 @@ const shared = require('../../../shared');
  *
  * @type {import('express').RequestHandler[]}
  */
-module.exports.authenticatePublic = [
+const authenticatePublic = [
   shared.middleware.rateLimiting.contentApiKey,
   auth.authenticate.authenticateContentApi,
   auth.authorize.authorizeContentApi,
@@ -23,3 +24,12 @@ module.exports.authenticatePublic = [
   shared.middleware.urlRedirects.adminSSLAndHostRedirect,
   shared.middleware.prettyUrls,
 ];
+
+module.exports.authenticatePublic = authenticatePublic;
+
+/**
+ * Authentication for posts and pages, whose content is gated on a member's tiers
+ *
+ * @type {import('express').RequestHandler[]}
+ */
+module.exports.authenticatePublicGated = [...authenticatePublic, loadMemberTiers];

@@ -444,11 +444,13 @@ module.exports = function MembersAPI({
   }
 
   /**
-   * The member a content token reads as, loaded now so their current status and
-   * tiers decide access. Refuses a token whose session has been signed out
-   * everywhere since it was issued.
+   * The member a content token reads as, looked up now so their current status
+   * decides access. Refuses a token whose session has been signed out everywhere
+   * since it was issued. Returns only what gating reads; their tiers come from
+   * getMemberTiers, for the reads that need them.
    *
    * @param {string} token
+   * @returns {Promise<{id: string, uuid: string, status: string}>}
    */
   async function getMemberDataFromContentToken(token) {
     let claims;
@@ -462,7 +464,10 @@ module.exports = function MembersAPI({
       });
     }
 
-    const model = await users.get({ email: claims.sub });
+    const model = await users.get(
+      { email: claims.sub },
+      { columns: ['id', 'uuid', 'email', 'status', 'transient_id'] },
+    );
     if (!model || !isSameEmailAddress(model.get('email'), claims.sub)) {
       throw new errors.UnauthorizedError({
         message: 'Invalid member token.',
@@ -477,8 +482,19 @@ module.exports = function MembersAPI({
       });
     }
 
-    // The same read a themed page renders from, see getMemberDataFromSession
-    return memberBREADService.read({ id: model.id }, { metafieldsFor: null });
+    return { id: model.id, uuid: model.get('uuid'), status: model.get('status') };
+  }
+
+  /**
+   * The tiers a member holds, through the relation a themed page's member is
+   * read with (see getMemberDataFromSession), so both gate alike.
+   *
+   * @param {string} memberId
+   * @returns {Promise<Array<{id: string, slug: string}>>}
+   */
+  async function getMemberTiers(memberId) {
+    const products = await Member.forge({ id: memberId }).related('products').fetch();
+    return products.map((product) => ({ id: product.id, slug: product.get('slug') }));
   }
 
   async function getMemberEntitlementToken(transientId) {
@@ -591,6 +607,7 @@ module.exports = function MembersAPI({
     getMemberIdentityToken,
     getMemberContentToken,
     getMemberDataFromContentToken,
+    getMemberTiers,
     getMemberEntitlementToken,
     getMemberIdentityDataFromTransientId,
     getMemberIdentity,

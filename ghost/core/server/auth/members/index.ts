@@ -52,9 +52,10 @@ function getGhostMembersCredentials(req: Request): string | null {
 
 /**
  * Under `contentApiMemberReads`, a `GhostMembers` header carries a content token
- * from `GET /members/api/session/content-token/`. The member is loaded on every
- * request, so their current status and tiers gate the response, and a token from
- * a session signed out everywhere is refused. A bad token is always a 401, never
+ * from `GET /members/api/session/content-token/`. The member is looked up on
+ * every request, so their current status gates the response, and a token from a
+ * session signed out everywhere is refused. Routes gated on tiers add them with
+ * loadMemberTiers. A bad token is always a 401, never
  * a guest response. The token only accompanies a Content API key: without one,
  * no member is attached and the request is refused like any unkeyed request.
  */
@@ -75,6 +76,24 @@ async function authenticateMemberContentToken(req: Request, res: Response, next:
   try {
     const member = await membersService.api.getMemberDataFromContentToken(token);
     Object.assign(req, { member });
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * Under `contentApiMemberReads`, loads the tiers of the member a content token
+ * reads as, for the routes whose content is gated on them. Other routes only
+ * check the token, so they skip this load.
+ */
+export async function loadMemberTiers(req: Request, res: Response, next: Next) {
+  const member = (req as Request & { member?: { id: string; products?: unknown } }).member;
+  if (!labs.isSet('contentApiMemberReads') || !member) {
+    return next();
+  }
+  try {
+    member.products = await membersService.api.getMemberTiers(member.id);
     return next();
   } catch (err) {
     return next(err);
