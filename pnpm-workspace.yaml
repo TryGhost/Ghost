@@ -146,7 +146,7 @@ catalog:
   '@vitest/browser-playwright': 5.1.2
   '@vitest/coverage-v8': 5.1.2
   '@vitest/ui': 5.1.2
-  ajv: 8.20.0
+  ajv: 8.21.0
   ajv-formats: 3.0.1
   aria-hidden: 1.2.6
   better-auth: 1.7.32
