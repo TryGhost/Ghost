@@ -8722,13 +8722,12 @@ followUps:
       - >-
         Same-process reboot remains untested. The initializer retains the same map after
         successful init and shutdown still leaves its contents intact. Actual-root units cover
-        slug/type mapping, shared pending lookups, rejection retention until invalidation and
+        slug/type mapping, shared pending lookups, a new query after a failed lookup and
         the retained frontend consumer. Cold-boot HTTP covers real key availability and rotation.
       - >-
         Settle cache ownership and invalidation before introducing restart/replacement or
-        external key refresh. This initializer migration preserves the existing policy: no
-        automatic expiry, failure eviction or shutdown clear. TypeScript slug types do not
-        enforce valid keys at runtime.
+        external key refresh. Failed lookups are dropped from the map; there is no automatic
+        expiry or shutdown clear. TypeScript slug types do not enforce valid keys at runtime.
   invites:
     lifecycle:
       - >-

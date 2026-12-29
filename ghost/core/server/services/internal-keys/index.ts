@@ -27,7 +27,7 @@ export type ApiKeyType = (typeof SLUG_KEY_TYPE)[InternalIntegrationSlug];
  * (the override drops the `| undefined` from the structural `Map.get`
  * signature). Rotation orchestration uses the inherited `Map` surface
  * (`.clear()`, `.delete()`) to invalidate after rotating the underlying
- * api_keys row.
+ * api_keys row. A failed lookup is dropped, so the next `get` queries again.
  */
 export type InternalKeys = AutoFillingMap<InternalIntegrationSlug, Promise<InternalApiKey>>;
 
@@ -43,7 +43,16 @@ export default defineService('Internal Keys', () => {
     };
   };
 
-  return new AutoFillingMap<InternalIntegrationSlug, Promise<InternalApiKey>>((slug) =>
-    models.Integration.getApiKeyBySlug(slug, SLUG_KEY_TYPE[slug]),
-  );
+  const internalKeys: InternalKeys = new AutoFillingMap((slug) => {
+    const lookup = models.Integration.getApiKeyBySlug(slug, SLUG_KEY_TYPE[slug]);
+    lookup.catch(() => {
+      // A rotation may have replaced this lookup while it was pending.
+      if (internalKeys.has(slug) && internalKeys.get(slug) === lookup) {
+        internalKeys.delete(slug);
+      }
+    });
+    return lookup;
+  });
+
+  return internalKeys;
 });
