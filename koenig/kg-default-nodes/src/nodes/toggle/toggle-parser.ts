@@ -55,6 +55,7 @@ const DROP_WITH_CONTENT_TAGS = new Set([
     'NOSCRIPT',
     'OBJECT',
     'PARAM',
+    'PLAINTEXT',
     'SCRIPT',
     'SELECT',
     'STYLE',
@@ -175,9 +176,18 @@ function sanitizeToggleHtml(node: Element | null, allowedTags: ReadonlySet<strin
         return '';
     }
 
-    const clone = node.cloneNode(true) as HTMLElement;
-    sanitizeChildren(clone, allowedTags);
-    return clone.innerHTML.trim();
+    const wrapperTag = node.tagName.toUpperCase();
+    if ((node.namespaceURI && node.namespaceURI !== XHTML_NAMESPACE) || DROP_WITH_CONTENT_TAGS.has(wrapperTag)) {
+        return '';
+    }
+
+    const container = node.ownerDocument.createElement('div');
+    for (const child of Array.from(node.childNodes)) {
+        container.appendChild(child.cloneNode(true));
+    }
+
+    sanitizeChildren(container, allowedTags);
+    return container.innerHTML.trim();
 }
 
 export function parseToggleNode(ToggleNode: new (data: Record<string, unknown>) => LexicalNode) {

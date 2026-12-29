@@ -274,6 +274,40 @@ describe('ToggleNode', function () {
             expect(nodes.length).toBe(1);
             expect(nodes[0].content).toBe('<p><a href="/docs">Rel</a> <a href="__GHOST_URL__/post">Ghost</a> <a href="mailto:test@example.com">Mail</a> <a>Data</a> <a>ProtoRel</a></p>');
         }));
+
+        it('drops raw-text and executable heading and content wrappers', editorTest(function () {
+            const scriptDocument = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <script class="kg-toggle-heading-text"><img src=x onerror=alert(1)></script>
+                    <script class="kg-toggle-content"><img src=x onerror=alert(1)></script>
+                </div>
+            `);
+            const scriptNodes = $generateNodesFromDOM(editor, scriptDocument) as ToggleNode[];
+            expect(scriptNodes.length).toBe(1);
+            expect(scriptNodes[0].heading).toBe('');
+            expect(scriptNodes[0].content).toBe('');
+
+            const rawTextDocument = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <style class="kg-toggle-heading-text"><img src=x onerror=alert(1)></style>
+                    <textarea class="kg-toggle-content"><img src=x onerror=alert(1)></textarea>
+                </div>
+            `);
+            const rawTextNodes = $generateNodesFromDOM(editor, rawTextDocument) as ToggleNode[];
+            expect(rawTextNodes.length).toBe(1);
+            expect(rawTextNodes[0].heading).toBe('');
+            expect(rawTextNodes[0].content).toBe('');
+
+            const foreignDocument = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <svg><text class="kg-toggle-heading-text">Heading</text><text class="kg-toggle-content"><img src=x onerror=alert(1)></text></svg>
+                </div>
+            `);
+            const foreignNodes = $generateNodesFromDOM(editor, foreignDocument) as ToggleNode[];
+            expect(foreignNodes.length).toBe(1);
+            expect(foreignNodes[0].heading).toBe('');
+            expect(foreignNodes[0].content).toBe('');
+        }));
     });
 
     describe('getTextContent', function () {
