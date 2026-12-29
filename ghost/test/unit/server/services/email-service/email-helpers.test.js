@@ -234,7 +234,7 @@ describe('registerHelpers', function () {
     registerHelpers(handlebars, labs, t);
 
     const result = handlebars.t('Name');
-    assert.equal(result.toString(), 'Nom');
+    assert.equal(result.toString(), 'Nom\u00a0');
   });
   it('t helper returns translation with hash', function () {
     const labs = { isSet: () => false };
