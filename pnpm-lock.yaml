@@ -607,8 +607,8 @@ catalogs:
       specifier: 11.4.1
       version: 11.4.1
     glob:
-      specifier: 15.0.14
-      version: 15.0.14
+      specifier: 15.0.15
+      version: 15.0.15
     globals:
       specifier: 17.15.1
       version: 17.15.1
@@ -1457,7 +1457,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 15.0.14
+        version: 15.0.15
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@2.5.1)
@@ -1896,7 +1896,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 15.0.14
+        version: 15.0.15
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@2.5.1)
@@ -2628,7 +2628,7 @@ importers:
         version: link:../packages/adapters/storage-base
       glob:
         specifier: 'catalog:'
-        version: 15.0.14
+        version: 15.0.15
       got:
         specifier: 'catalog:'
         version: 16.3.2
@@ -4355,7 +4355,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 15.0.14
+        version: 15.0.15
       i18next-parser:
         specifier: 9.4.0
         version: 9.4.0(supports-color@10.2.2)
@@ -11854,8 +11854,8 @@ packages:
     resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
     engines: {node: 18 || 20 || >=22}
 
-  glob@15.0.14:
-    resolution: {integrity: sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==}
+  glob@15.0.15:
+    resolution: {integrity: sha512-pCsvw1D5SH+xXpdQlJvTeWpC7KaiRK0B5odOKqhtRa5UgOOWlsfdT62vjwNqALiNhRpsy9EY9WhlkTmdtE2lZg==}
     engines: {node: 20 || >=22}
 
   global-directory@4.0.1:
@@ -13259,8 +13259,8 @@ packages:
   mingo@2.5.3:
     resolution: {integrity: sha512-Wb98QEQ/DaT+xPQFAX08mzM/Zz2eW1UIpKH132gXglakl2SKYBCQFzeiFygS/Hgzc9j9MDDjgouB9W7BMaLyaQ==}
 
-  minimatch@11.0.26:
-    resolution: {integrity: sha512-WI2868MTC3bkfoY/6xWsokxhcQe6vELiVHGqdC2u2d1trdIbSk3+fX9gVBkY84RXBP1zVntpcqySanCH9LzhJA==}
+  minimatch@11.0.27:
+    resolution: {integrity: sha512-HQaSFmoT5Cy7s1cXEk2XeYHHywac41rzs7TKboATQgUyaXmgEt+V+MEBknUdMkDTSaEdjUm4UPmOCrWUafR9/Q==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -13914,8 +13914,8 @@ packages:
     resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==}
     engines: {node: 18 || 20 || >=22}
 
-  path-scurry@4.1.5:
-    resolution: {integrity: sha512-yVN2n74Tx+DidAeKDI3u4qjpzNdlbCKQOYZD9pXJ1AD2FiT/ND3t6Mgvh+bMob/wmJMvY3W2dxHHA39EYmx0NA==}
+  path-scurry@4.1.6:
+    resolution: {integrity: sha512-s/ShmLvkGuw2IJ86bTLN+/CdttmMGWtmRjpgeaWCgisossA+iAxvIGuwaQvmTjNap7GXDgoN6Dan+X9G7z8I1g==}
     engines: {node: 20 || >=22}
 
   path-to-regexp@0.1.13:
@@ -17928,7 +17928,7 @@ snapshots:
     dependencies:
       '@npmcli/name-from-folder': 2.0.0
       glob: 14.0.9
-      minimatch: 11.0.26
+      minimatch: 11.0.27
       read-package-json-fast: 3.0.2
 
   '@npmcli/name-from-folder@2.0.0': {}
@@ -20798,7 +20798,7 @@ snapshots:
       '@typescript-eslint/types': 8.77.0
       '@typescript-eslint/visitor-keys': 8.77.0
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 11.0.26
+      minimatch: 11.0.27
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(@typescript/typescript6@6.0.2)
@@ -22577,7 +22577,7 @@ snapshots:
     dependencies:
       '@one-ini/wasm': 0.2.1
       commander: 14.0.3
-      minimatch: 11.0.26
+      minimatch: 11.0.27
       semver: 7.8.6
     optional: true
 
@@ -23526,14 +23526,14 @@ snapshots:
 
   glob@14.0.9:
     dependencies:
-      minimatch: 11.0.26
+      minimatch: 11.0.27
       minipass: 7.1.3
       path-scurry: 3.0.3
 
-  glob@15.0.14:
+  glob@15.0.15:
     dependencies:
-      minimatch: 11.0.26
-      path-scurry: 4.1.5
+      minimatch: 11.0.27
+      path-scurry: 4.1.6
 
   global-directory@4.0.1:
     dependencies:
@@ -25230,7 +25230,7 @@ snapshots:
 
   mingo@2.5.3: {}
 
-  minimatch@11.0.26:
+  minimatch@11.0.27:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.13
       brace-expansion: 5.1.6
@@ -25417,7 +25417,7 @@ snapshots:
       chokidar: 3.6.0
       debug: 4.4.3(supports-color@10.2.2)
       ignore-by-default: 1.0.1
-      minimatch: 11.0.26
+      minimatch: 11.0.27
       pstree.remy: 1.1.8
       semver: 7.8.6
       simple-update-notifier: 2.0.0
@@ -25535,7 +25535,7 @@ snapshots:
       json5: 2.2.3
       jsonc-parser: 3.3.1
       lines-and-columns: 2.0.3
-      minimatch: 11.0.26
+      minimatch: 11.0.27
       minimist: 1.2.8
       npm-run-path: 4.0.1
       once: 1.4.0
@@ -25936,7 +25936,7 @@ snapshots:
       lru-cache: 11.6.8
       minipass: 7.1.3
 
-  path-scurry@4.1.5: {}
+  path-scurry@4.1.6: {}
 
   path-to-regexp@0.1.13: {}
 
@@ -26710,7 +26710,7 @@ snapshots:
 
   readdir-glob@4.0.1:
     dependencies:
-      minimatch: 11.0.26
+      minimatch: 11.0.27
 
   readdirp@3.6.0:
     dependencies:
@@ -26950,7 +26950,7 @@ snapshots:
 
   rimraf@6.1.6:
     dependencies:
-      glob: 15.0.14
+      glob: 15.0.15
       package-json-from-dist: 1.0.1
 
   rolldown-plugin-dts@0.28.8(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.36(@typescript/typescript6@6.0.2))(oxc-resolver@11.25.0)(rolldown@1.6.0):
