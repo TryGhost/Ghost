@@ -607,8 +607,8 @@ catalogs:
       specifier: 11.4.1
       version: 11.4.1
     glob:
-      specifier: 15.0.16
-      version: 15.0.16
+      specifier: 15.0.17
+      version: 15.0.17
     globals:
       specifier: 17.15.1
       version: 17.15.1
@@ -1457,7 +1457,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 15.0.16
+        version: 15.0.17
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@2.5.1)
@@ -1896,7 +1896,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 15.0.16
+        version: 15.0.17
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@2.5.1)
@@ -2628,7 +2628,7 @@ importers:
         version: link:../packages/adapters/storage-base
       glob:
         specifier: 'catalog:'
-        version: 15.0.16
+        version: 15.0.17
       got:
         specifier: 'catalog:'
         version: 16.3.2
@@ -4355,7 +4355,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 15.0.16
+        version: 15.0.17
       i18next-parser:
         specifier: 9.4.0
         version: 9.4.0(supports-color@10.2.2)
@@ -11854,8 +11854,8 @@ packages:
     resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
     engines: {node: 18 || 20 || >=22}
 
-  glob@15.0.16:
-    resolution: {integrity: sha512-+3WQYWXYbqfr0veqoOS5ll0bdV6FFGNG+b6uIyhQJvgt4h2z0bhuvwtO3G5TwlmTdNN2whINgJEr2cgqFkSSYw==}
+  glob@15.0.17:
+    resolution: {integrity: sha512-ZClFXPgIQl/n2mIs2fLmWdbzqW73zXTxz3woo0+UkRHC+eN3HqP/y52rWgDtjjXdTJr/lG8gbExvZBAQKWvLHw==}
     engines: {node: 20 || >=22}
 
   global-directory@4.0.1:
@@ -23530,7 +23530,7 @@ snapshots:
       minipass: 7.1.3
       path-scurry: 3.0.3
 
-  glob@15.0.16:
+  glob@15.0.17:
     dependencies:
       minimatch: 11.0.28
       path-scurry: 4.1.6
@@ -26950,7 +26950,7 @@ snapshots:
 
   rimraf@6.1.6:
     dependencies:
-      glob: 15.0.16
+      glob: 15.0.17
       package-json-from-dist: 1.0.1
 
   rolldown-plugin-dts@0.28.8(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.36(@typescript/typescript6@6.0.2))(oxc-resolver@11.25.0)(rolldown@1.6.0):
