@@ -433,7 +433,7 @@ describe('renderers/call-to-action-renderer', function () {
                 <table class="btn" border="0" cellspacing="0" cellpadding="0">
                     <tbody>
                         <tr>
-                            <td align="center" style="background-color: white;">
+                            <td align="center" style="background-color: #ffffff;">
                                 <a href="http://blog.com/post1" style="color: #000000 !important;">
                                     click me
                                 </a>
@@ -458,7 +458,7 @@ describe('renderers/call-to-action-renderer', function () {
                 <table class="btn" border="0" cellspacing="0" cellpadding="0">
                     <tbody>
                         <tr>
-                            <td align="center" style="background-color: white;">
+                            <td align="center" style="background-color: #ffffff;">
                                 <a href="http://blog.com/post1" style="color: #000000 !important;">
                                     click me
                                 </a>
@@ -508,7 +508,7 @@ describe('renderers/call-to-action-renderer', function () {
                 <table class="btn" border="0" cellspacing="0" cellpadding="0">
                     <tbody>
                         <tr>
-                            <td align="center" style="background-color: white;">
+                            <td align="center" style="background-color: #ffffff;">
                                 <a href="http://blog.com/post1" style="color: #000000 !important;">
                                     click me
                                 </a>
@@ -533,7 +533,7 @@ describe('renderers/call-to-action-renderer', function () {
                 <table class="btn" border="0" cellspacing="0" cellpadding="0">
                     <tbody>
                         <tr>
-                            <td align="center" style="background-color: white;">
+                            <td align="center" style="background-color: #ffffff;">
                                 <a href="http://blog.com/post1" style="color: #000000 !important;">
                                     click me
                                 </a>
