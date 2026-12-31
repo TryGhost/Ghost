@@ -1,6 +1,7 @@
 import Blockquote from '@tiptap/extension-blockquote';
 import Document from '@tiptap/extension-document';
 import HardBreak from '@tiptap/extension-hard-break';
+import History from '@tiptap/extension-history';
 import Link from '@tiptap/extension-link';
 import Paragraph from '@tiptap/extension-paragraph';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -30,6 +31,7 @@ export function getEditorConfig({
         showOnlyWhenEditable: false,
       }),
       Blockquote.configure({}),
+      History,
 
       // Enable shift + enter to insert <br> tags
       HardBreak.configure({}),

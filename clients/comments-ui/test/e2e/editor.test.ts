@@ -1,5 +1,6 @@
 import {
   MockedApi,
+  getEditorModifierKey,
   getModifierKey,
   initialize,
   selectText,
@@ -127,6 +128,62 @@ test.describe('Editor', async () => {
 
     await expect(frame.getByText('This is comment 1')).toBeVisible();
     await expect(frame.getByText('Newly added comment')).toBeVisible();
+  });
+
+  test('Can undo and redo with the keyboard', async ({ page }) => {
+    const mockedApi = new MockedApi({});
+    mockedApi.setMember({});
+
+    const { frame } = await initialize({
+      mockedApi,
+      page,
+      publication: 'Publisher Weekly',
+    });
+
+    const editor = frame.getByTestId('form-editor');
+    const editorEditable = frame.getByTestId('editor');
+
+    await editor.click({ force: true });
+    await waitEditorFocused(editor);
+
+    await page.keyboard.insertText('Some text');
+    await expect(editorEditable).toHaveText('Some text');
+
+    const modifier = await getEditorModifierKey(page);
+    await page.keyboard.press(`${modifier}+KeyZ`);
+    await expect(editorEditable).toHaveText('');
+
+    await page.keyboard.press(`${modifier}+Shift+KeyZ`);
+    await expect(editorEditable).toHaveText('Some text');
+  });
+
+  test('Does not bring back a posted comment on undo', async ({ page }) => {
+    const mockedApi = new MockedApi({});
+    mockedApi.setMember({});
+
+    const { frame } = await initialize({
+      mockedApi,
+      page,
+      publication: 'Publisher Weekly',
+    });
+
+    const editor = frame.getByTestId('form-editor');
+    const editorEditable = frame.getByTestId('editor');
+
+    await editor.click({ force: true });
+    await waitEditorFocused(editor);
+    await page.keyboard.insertText('Newly added comment');
+
+    mockedApi.setDelay(600); // outlast the editor's 500ms undo grouping
+    await frame.getByTestId('submit-form-button').click();
+
+    await expect(frame.getByTestId('comment-component')).toHaveCount(1);
+    await expect(editorEditable).toHaveText('');
+
+    await editor.click({ force: true });
+    await waitEditorFocused(editor);
+    await page.keyboard.press(`${await getEditorModifierKey(page)}+KeyZ`);
+    await expect(editorEditable).toHaveText('');
   });
 
   test('Start the conversation changes to Join the Discussion if more 0 comments. ', async ({

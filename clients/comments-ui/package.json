@@ -40,6 +40,7 @@
     "@tiptap/extension-blockquote": "2.27.3",
     "@tiptap/extension-document": "2.27.3",
     "@tiptap/extension-hard-break": "2.27.3",
+    "@tiptap/extension-history": "2.27.3",
     "@tiptap/extension-link": "2.27.3",
     "@tiptap/extension-paragraph": "2.27.3",
     "@tiptap/extension-placeholder": "2.27.3",
