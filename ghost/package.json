@@ -192,7 +192,7 @@
     "hono": "catalog:",
     "html-to-text": "catalog:",
     "html5parser": "2.0.2",
-    "iconv-lite": "0.7.3",
+    "iconv-lite": "0.7.4",
     "image-size": "2.4.0",
     "intl-messageformat": "5.4.3",
     "ipaddr.js": "catalog:",
