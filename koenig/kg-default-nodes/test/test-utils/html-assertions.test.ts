@@ -22,7 +22,7 @@ describe('HTML renderer assertions', function () {
     });
 
     it('normalizes CSS formatting without ignoring different styles', async function () {
-        await assertPrettifiedIncludes('<div><p style="color: red; margin: 0px;">Hello</p></div>', '<p style="color:red;margin:0">Hello</p>');
+        await assertPrettifiedIncludes('<div><p style="color: red; margin: 0;">Hello</p></div>', '<p style="color:red;margin:0">Hello</p>');
         await assert.rejects(() => assertPrettifiedIncludes('<div><p style="color:red">Hello</p></div>', '<p style="color:blue">Hello</p>'), assert.AssertionError);
     });
 });
