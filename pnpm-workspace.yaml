@@ -354,8 +354,11 @@ overrides:
   'css-select@5>css-what': ^8.1.0
   'css-select@6>css-what': ^8.1.0
   'svgo@4>css-what': ^8.1.0
-  # GHSA-37g9-w4hg-h9qr; viem pins ws 8.21.0 exactly
-  'ws@>=8.0.0 <8.23.0': ^8.23.1
+  # GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr,
+  # GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w; viem pins ws exactly
+  'ws@>=8.0.0 <8.23.4': ^8.23.4
+  # GHSA-69rp-mmxg-f33g; nx pins 1.1.0 exactly
+  'nx>@isaacs/nonrecursive-glob-match': 1.1.13
   # GHSA-6jcc-5g8w-32mx; i18next-parser (deprecated) caps at ^24 but extracts the same keys on 26
   'i18next-parser>i18next': 'catalog:'
   # GHSA-c6wh-w8c3-cv3g has no glob 7 fix; broccoli-plugin (via i18next-parser)
