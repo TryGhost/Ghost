@@ -10,17 +10,17 @@ const TOKENS = /<(pre|textarea|script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]
  * formatTag, which leaves them as written by default.
  */
 export function collapseWhitespace(html: string, formatTag: (tag: string) => string = tag => tag): string {
-    return html
-        .replace(TOKENS, (token, preservedElement?: string) => {
-            if (preservedElement) {
-                return token;
-            }
-            if (token.length > 1 && token.startsWith('<')) {
-                return formatTag(token);
-            }
-            return token.trim() ? token.replace(/\s+/g, ' ') : '';
-        })
-        .trim();
+    let output = '';
+    for (const [token, preservedElement] of html.matchAll(TOKENS)) {
+        if (preservedElement) {
+            output += token;
+        } else if (token.length > 1 && token.startsWith('<')) {
+            output += formatTag(token);
+        } else if (token.trim()) {
+            output += token.replace(/\s+/g, ' ');
+        }
+    }
+    return output.trim();
 }
 
 export async function prettifyHTML(html: string): Promise<string> {
