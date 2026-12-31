@@ -2,24 +2,37 @@ import assert from 'node:assert/strict';
 import {collapseWhitespace, prettifyHTML} from './prettify-html.js';
 
 /**
- * Prettier wraps tags and style attributes differently at different nesting
- * depths, so a fragment is compared with tag and CSS formatting removed.
+ * Splits a style attribute into declarations at semicolons outside CSS strings
+ * and parentheses, and drops the spacing Prettier adds around them.
  */
-function normalizeFormatting(html: string): string {
-    return collapseWhitespace(html)
-        .replace(/\s+(\/?>)/g, '$1')
-        .replace(/style="([^"]*)"/g, (_match, css: string) => {
-            const declarations = css.split(';').map(declaration => declaration.trim().replace(/\s*:\s*/, ':')).filter(Boolean);
-            return `style="${declarations.join(';')}"`;
-        });
+function normalizeStyle(css: string): string {
+    // Prettier writes double quotes in a style attribute as &quot;.
+    const declarations = css.match(/(?:&quot;[\s\S]*?&quot;|'[^']*'|\([^)]*\)|&(?!quot;)|[^;'(&])+/g) ?? [];
+    return declarations
+        .map(declaration => declaration.trim().replace(/\s*:\s*/, ':'))
+        .filter(Boolean)
+        .join(';');
+}
+
+/**
+ * Prettier wraps tags differently at different nesting depths, and reflows the
+ * attributes it formats (class, srcset, sizes and style). Other attribute
+ * values are compared exactly as written.
+ */
+function normalizeTag(tag: string): string {
+    return tag
+        .replace(/("[^"]*"|'[^']*')|\s+/g, (_whitespace, quoted?: string) => quoted ?? ' ')
+        .replace(/\s+(\/?>)$/, '$1')
+        .replace(/(\s)(class|srcset|sizes)="([^"]*)"/g, (_match, space: string, name: string, value: string) => `${space}${name}="${value.trim().replace(/\s+/g, ' ')}"`)
+        .replace(/(\s)style="([^"]*)"/g, (_match, space: string, css: string) => `${space}style="${normalizeStyle(css)}"`);
 }
 
 export async function assertPrettifiedIncludes(actual: string, expected: string): Promise<void> {
     const actualPrettified = await prettifyHTML(actual);
     const expectedPrettified = await prettifyHTML(expected);
 
-    const normalizedActual = normalizeFormatting(actualPrettified);
-    const normalizedExpected = normalizeFormatting(expectedPrettified);
+    const normalizedActual = collapseWhitespace(actualPrettified, normalizeTag);
+    const normalizedExpected = collapseWhitespace(expectedPrettified, normalizeTag);
 
     const message = [
         'Expected HTML to include substring:',

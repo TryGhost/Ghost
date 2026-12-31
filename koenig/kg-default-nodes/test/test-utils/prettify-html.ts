@@ -1,23 +1,25 @@
 import Prettier from 'prettier';
 
-// Whitespace inside these elements is significant, so it is left as written.
-const PRESERVED_ELEMENTS = /(<(pre|textarea|script|style)\b[\s\S]*?<\/\2>)/i;
+// A pre, textarea, script or style element (kept as written), a tag, or text.
+const TOKENS = /<(pre|textarea|script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/\1\s*>|<(?:[^>"']|"[^"]*"|'[^']*')*>|[^<]+|</gi;
 
 /**
- * Collapses layout whitespace so renderer comparisons ignore indentation,
- * blank lines and whitespace between tags.
+ * Collapses layout whitespace in text so renderer comparisons ignore
+ * indentation, blank lines and whitespace between tags. Whitespace inside
+ * preserved elements is significant and is left alone; tags are passed to
+ * formatTag, which leaves them as written by default.
  */
-export function collapseWhitespace(html: string): string {
+export function collapseWhitespace(html: string, formatTag: (tag: string) => string = tag => tag): string {
     return html
-        .split(PRESERVED_ELEMENTS)
-        .map((part, index) => {
-            // split() with two capture groups yields [text, element, tagName, text, ...].
-            if (index % 3 !== 0) {
-                return index % 3 === 1 ? part : '';
+        .replace(TOKENS, (token, preservedElement?: string) => {
+            if (preservedElement) {
+                return token;
             }
-            return part.replace(/\s+/g, ' ').replace(/> </g, '><');
+            if (token.length > 1 && token.startsWith('<')) {
+                return formatTag(token);
+            }
+            return token.trim() ? token.replace(/\s+/g, ' ') : '';
         })
-        .join('')
         .trim();
 }
 
