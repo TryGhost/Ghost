@@ -230,6 +230,87 @@ describe('ToggleNode', function () {
             expect(nodes[0].heading).toBe('Heading');
             expect(nodes[0].content).toBe('Content');
         }));
+
+        it('parses toggle card with rich content and links', editorTest(function () {
+            const document = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <div class="kg-toggle-heading">
+                        <h4 class="kg-toggle-heading-text">Rich <strong>Heading</strong></h4>
+                        <button class="kg-toggle-card-icon" aria-label="Expand toggle to read content">
+                            <svg id="Regular" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path class="cls-1" d="M23.25,7.311,12.53,18.03a.749.749,0,0,1-1.06,0L.75,7.311"></path></svg>
+                        </button>
+                    </div>
+                    <div class="kg-toggle-content"><p>Read <a href="https://example.com/doc">documentation</a></p><p>Second paragraph</p></div>
+                </div>
+            `);
+            const nodes = $generateNodesFromDOM(editor, document) as ToggleNode[];
+            expect(nodes.length).toBe(1);
+            expect(nodes[0].heading).toBe('Rich <strong>Heading</strong>');
+            expect(nodes[0].content).toBe('<p>Read <a href="https://example.com/doc">documentation</a></p><p>Second paragraph</p>');
+        }));
+
+        it('sanitizes executable markup, event handlers, and unsafe URLs', editorTest(function () {
+            const document = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <div class="kg-toggle-heading">
+                        <h4 class="kg-toggle-heading-text"><script>alert(1)</script><strong onclick="alert(1)">Safe</strong><a href="javascript:alert(1)" onmouseover="alert(2)">Bad link</a><a href="https://example.com/safe" rel="noopener">Good link</a><img src="x" onerror="alert(1)"></h4>
+                    </div>
+                    <div class="kg-toggle-content"><p onclick="alert(1)">Text <a href="  java&#x09;script:alert(1)">unsafe</a> and <a href="https://example.com/ok" target="_blank">safe</a></p><script>evil()</script><iframe src="https://evil.example">fallback</iframe><object data="evil.swf"></object><style>body{display:none}</style><svg onload="alert(1)"><script>x()</script></svg><ul><li>Item 1</li></ul></div>
+                </div>
+            `);
+            const nodes = $generateNodesFromDOM(editor, document) as ToggleNode[];
+            expect(nodes.length).toBe(1);
+            expect(nodes[0].heading).toBe('<strong>Safe</strong><a>Bad link</a><a href="https://example.com/safe" rel="noopener">Good link</a>');
+            expect(nodes[0].content).toBe('<p>Text <a>unsafe</a> and <a href="https://example.com/ok" target="_blank">safe</a></p><ul><li>Item 1</li></ul>');
+        }));
+
+        it('preserves safe relative and mailto URLs while stripping data and protocol-relative URLs', editorTest(function () {
+            const document = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <div class="kg-toggle-heading">
+                        <h4 class="kg-toggle-heading-text">Links</h4>
+                    </div>
+                    <div class="kg-toggle-content"><p><a href="/docs">Rel</a> <a href="__GHOST_URL__/post">Ghost</a> <a href="mailto:test@example.com">Mail</a> <a href="data:text/html,evil">Data</a> <a href="//evil.example/x">ProtoRel</a></p></div>
+                </div>
+            `);
+            const nodes = $generateNodesFromDOM(editor, document) as ToggleNode[];
+            expect(nodes.length).toBe(1);
+            expect(nodes[0].content).toBe('<p><a href="/docs">Rel</a> <a href="__GHOST_URL__/post">Ghost</a> <a href="mailto:test@example.com">Mail</a> <a>Data</a> <a>ProtoRel</a></p>');
+        }));
+
+        it('drops raw-text and executable heading and content wrappers', editorTest(function () {
+            const scriptDocument = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <script class="kg-toggle-heading-text"><img src=x onerror=alert(1)></script>
+                    <script class="kg-toggle-content"><img src=x onerror=alert(1)></script>
+                </div>
+            `);
+            const scriptNodes = $generateNodesFromDOM(editor, scriptDocument) as ToggleNode[];
+            expect(scriptNodes.length).toBe(1);
+            expect(scriptNodes[0].heading).toBe('');
+            expect(scriptNodes[0].content).toBe('');
+
+            const rawTextDocument = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <style class="kg-toggle-heading-text"><img src=x onerror=alert(1)></style>
+                    <textarea class="kg-toggle-content"><img src=x onerror=alert(1)></textarea>
+                </div>
+            `);
+            const rawTextNodes = $generateNodesFromDOM(editor, rawTextDocument) as ToggleNode[];
+            expect(rawTextNodes.length).toBe(1);
+            expect(rawTextNodes[0].heading).toBe('');
+            expect(rawTextNodes[0].content).toBe('');
+
+            const foreignDocument = createDocument(html`
+                <div class="kg-card kg-toggle-card" data-kg-toggle-state="close">
+                    <svg><text class="kg-toggle-heading-text">Heading</text><text class="kg-toggle-content"><img src=x onerror=alert(1)></text></svg>
+                </div>
+            `);
+            const foreignNodes = $generateNodesFromDOM(editor, foreignDocument) as ToggleNode[];
+            expect(foreignNodes.length).toBe(1);
+            expect(foreignNodes[0].heading).toBe('');
+            expect(foreignNodes[0].content).toBe('');
+        }));
     });
 
     describe('getTextContent', function () {
