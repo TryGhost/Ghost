@@ -282,7 +282,7 @@
     "globals": "17.15.1",
     "html-validate": "11.30.0",
     "nock": "catalog:",
-    "nodemon": "3.1.14",
+    "nodemon": "3.1.15",
     "postcss": "catalog:",
     "postcss-cli": "11.0.1",
     "qs": "catalog:",
