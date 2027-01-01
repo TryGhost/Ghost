@@ -35,6 +35,40 @@ describe.skip('App', () => {
 });
 
 describe('Frame', () => {
+  const loadFrame = (frame: HTMLElement) => {
+    if (!(frame instanceof HTMLIFrameElement)) {
+      throw new Error('Expected an iframe');
+    }
+    fireEvent.load(frame);
+    return frame;
+  };
+
+  test('sets the language of the frame document', () => {
+    const content = 'Frame content';
+    const { getByTitle, rerender } = render(
+      <Frame dataLang="fr" title="Test frame">
+        {content}
+      </Frame>,
+    );
+    const frame = loadFrame(getByTitle('Test frame'));
+    expect(frame.contentDocument?.documentElement).toHaveAttribute('lang', 'fr');
+
+    rerender(
+      <Frame dataLang="de" title="Test frame">
+        {content}
+      </Frame>,
+    );
+    expect(frame.contentDocument?.documentElement).toHaveAttribute('lang', 'de');
+  });
+
+  test('does not set a language when none is given', () => {
+    const content = 'Frame content';
+    const { getByTitle } = render(<Frame title="Test frame">{content}</Frame>);
+    const frame = loadFrame(getByTitle('Test frame'));
+    expect(frame.contentDocument?.documentElement).not.toHaveAttribute('lang');
+    expect(frame).not.toHaveAttribute('lang');
+  });
+
   test('ignores late load events after unmount', () => {
     const content = 'Frame content';
     const { getByTitle, unmount } = render(<Frame title="Test frame">{content}</Frame>);

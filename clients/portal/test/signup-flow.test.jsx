@@ -230,6 +230,16 @@ const multiTierSetup = async ({ site, member = null }) => {
 
 describe('Signup', () => {
   describe('as free member on single tier site', () => {
+    test('declares its language and allows zooming', async () => {
+      const { popupIframeDocument } = await setup({
+        site: FixtureSite.singleTier.basic,
+      });
+
+      expect(popupIframeDocument.documentElement).toHaveAttribute('lang', 'en');
+      const viewport = popupIframeDocument.head.querySelector('meta[name="viewport"]');
+      expect(viewport).toHaveAttribute('content', 'width=device-width, initial-scale=1');
+    });
+
     test('with default settings', async () => {
       const {
         ghostApi,

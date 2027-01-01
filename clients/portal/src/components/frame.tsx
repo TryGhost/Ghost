@@ -6,6 +6,7 @@ type FrameProps = IframeHTMLAttributes<HTMLIFrameElement> & {
   head?: ReactNode;
   dataTestId?: string;
   dataDir?: string | undefined;
+  dataLang?: string | undefined;
 };
 
 export default class Frame extends Component<FrameProps> {
@@ -29,6 +30,23 @@ export default class Frame extends Component<FrameProps> {
     this.setupFrameBaseStyle();
   };
 
+  override componentDidUpdate(prevProps: FrameProps) {
+    if (prevProps.dataLang !== this.props.dataLang) {
+      this.setFrameLang();
+    }
+  }
+
+  setFrameLang() {
+    if (!this.iframeHtml) {
+      return;
+    }
+    if (this.props.dataLang) {
+      this.iframeHtml.setAttribute('lang', this.props.dataLang);
+    } else {
+      this.iframeHtml.removeAttribute('lang');
+    }
+  }
+
   override componentWillUnmount() {
     this.mountedNode.removeEventListener('load', this.handleLoad);
   }
@@ -40,6 +58,7 @@ export default class Frame extends Component<FrameProps> {
       this.iframeHead = frameDocument.head;
       this.iframeRoot = frameDocument.body;
       this.iframeHtml.setAttribute('dir', String(this.props.dataDir));
+      this.setFrameLang();
       this.forceUpdate();
     }
   }
@@ -52,6 +71,7 @@ export default class Frame extends Component<FrameProps> {
       style = {},
       dataTestId = '',
       dataDir = 'ltr',
+      dataLang,
       ...rest
     } = this.props;
     return (
@@ -60,6 +80,7 @@ export default class Frame extends Component<FrameProps> {
         data-testid={dataTestId}
         dir={dataDir}
         frameBorder="0"
+        lang={dataLang}
         srcDoc={`<!DOCTYPE html>`}
         style={style}
         title={title}
