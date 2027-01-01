@@ -17,3 +17,4 @@ export {
 export { useCanChangeMemberViews, useMemberViews } from './hooks/use-member-views';
 export { segmentPath } from './segments/segment-path';
 export { LabelPicker } from './label-picker';
+export { SegmentPicker } from './segments/segment-picker';
