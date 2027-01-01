@@ -871,7 +871,7 @@ overrides:
   katex@>=0.11.0 <0.18.2: ^0.19.0
   re2js@>=2.2.0 <2.8.7: ^2.8.7
   tinypool@<2.1.2: ^2.1.2
-  glob@>=9.0.0 <=14.0.1: ^14.0.2
+  glob@>=9.0.0 <=14.0.1: ^15.0.0
   cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
   terser@>=5.0.0 <5.51.3: ^5.51.4
   minimatch@>=7.0.0 <11.0.10: ^11.0.10
@@ -11850,10 +11850,6 @@ packages:
   glob-to-regexp@0.4.1:
     resolution: {integrity: sha512-lkX1HJXwyMcprw/5YUZc2s7DrpAiHB21/V+E1rHUrVNokkvB6bqMzT0VfV6/86ZNabt1k14YOIaT7nDvOX3Iiw==}
 
-  glob@14.0.9:
-    resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
-    engines: {node: 18 || 20 || >=22}
-
   glob@15.0.18:
     resolution: {integrity: sha512-H51vLx+XGHSwcERb13Q1eH43CDH/I9JvoP1w08Bpzz93O1S/EhtEA/ru7xIxWVT+UBcn8WWLA6KN4VV47eGLxA==}
     engines: {node: 20 || >=22}
@@ -13269,10 +13265,6 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
-  minipass@7.1.3:
-    resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
-    engines: {node: '>=16 || 14 >=14.17'}
-
   mkdirp-classic@0.5.3:
     resolution: {integrity: sha512-gKLcREMhtuZRwRAfqP3RFW+TK4JqApVBtOIftVgjuABpAtpxhPGaDcfvbhNvD0B8iD1oUr/txX35NjcaY6Ns/A==}
 
@@ -13909,10 +13901,6 @@ packages:
 
   path-posix@1.0.0:
     resolution: {integrity: sha512-1gJ0WpNIiYcQydgg3Ed8KzvIqTsDpNwq+cjBCssvBtuTWjEqY1AW+i+OepiEMqDCzyro9B2sLAe4RBPajMYFiA==}
-
-  path-scurry@3.0.3:
-    resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==}
-    engines: {node: 18 || 20 || >=22}
 
   path-scurry@4.1.8:
     resolution: {integrity: sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==}
@@ -17540,7 +17528,7 @@ snapshots:
 
   '@joshwooding/vite-plugin-react-docgen-typescript@0.7.0(@typescript/typescript6@6.0.2)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
-      glob: 14.0.9
+      glob: 15.0.18
       react-docgen-typescript: 2.4.0(@typescript/typescript6@6.0.2)
       vite: 8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
     optionalDependencies:
@@ -17927,7 +17915,7 @@ snapshots:
   '@npmcli/map-workspaces@3.0.6':
     dependencies:
       '@npmcli/name-from-folder': 2.0.0
-      glob: 14.0.9
+      glob: 15.0.18
       minimatch: 11.0.30
       read-package-json-fast: 3.0.2
 
@@ -17936,7 +17924,7 @@ snapshots:
   '@npmcli/package-json@5.2.1(bluebird@3.7.2)':
     dependencies:
       '@npmcli/git': 5.0.8(bluebird@3.7.2)
-      glob: 14.0.9
+      glob: 15.0.18
       hosted-git-info: 7.0.2
       json-parse-even-better-errors: 3.0.2
       normalize-package-data: 6.0.2
@@ -19403,7 +19391,7 @@ snapshots:
       '@sentry/cli': 2.58.6(supports-color@10.2.2)
       dotenv: 16.6.1
       find-up: 5.0.0
-      glob: 14.0.9
+      glob: 15.0.18
       magic-string: 0.30.21
     transitivePeerDependencies:
       - encoding
@@ -19416,7 +19404,7 @@ snapshots:
       '@sentry/core': 10.78.2
       dotenv: 17.4.2
       find-up: 5.0.0
-      glob: 14.0.9
+      glob: 15.0.18
       magic-string: 0.30.21
     optionalDependencies:
       rollup: 5.2.1
@@ -23524,12 +23512,6 @@ snapshots:
 
   glob-to-regexp@0.4.1: {}
 
-  glob@14.0.9:
-    dependencies:
-      minimatch: 11.0.30
-      minipass: 7.1.3
-      path-scurry: 3.0.3
-
   glob@15.0.18:
     dependencies:
       minimatch: 11.0.30
@@ -24179,7 +24161,7 @@ snapshots:
     dependencies:
       config-chain: 1.1.13
       editorconfig: 3.0.2
-      glob: 14.0.9
+      glob: 15.0.18
       js-cookie: 3.0.8
       nopt: 10.0.1
     optional: true
@@ -25241,8 +25223,6 @@ snapshots:
 
   minimist@1.2.8: {}
 
-  minipass@7.1.3: {}
-
   mkdirp-classic@0.5.3: {}
 
   mktemp@2.0.4: {}
@@ -25930,11 +25910,6 @@ snapshots:
   path-parse@1.0.7: {}
 
   path-posix@1.0.0: {}
-
-  path-scurry@3.0.3:
-    dependencies:
-      lru-cache: 11.6.8
-      minipass: 7.1.3
 
   path-scurry@4.1.8: {}
 
@@ -26946,7 +26921,7 @@ snapshots:
 
   rimraf@5.0.10:
     dependencies:
-      glob: 14.0.9
+      glob: 15.0.18
 
   rimraf@6.1.6:
     dependencies:
@@ -28065,7 +28040,7 @@ snapshots:
       '@types/unist': 3.0.3
       debug: 4.4.3(supports-color@10.2.2)
       extend: 3.0.2
-      glob: 14.0.9
+      glob: 15.0.18
       ignore: 7.0.18
       is-empty: 1.2.0
       is-plain-obj: 4.1.0
