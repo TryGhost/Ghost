@@ -183,7 +183,7 @@ describe('Permissions', function () {
         });
       });
 
-      describe('without permissible (tag model)', function () {
+      describe('by id, for a model that is not looked up (tag model)', function () {
         it('No context: does not allow edit tag (model syntax)', async function () {
           await assert.rejects(
             canThis() // no context
@@ -222,30 +222,42 @@ describe('Permissions', function () {
     });
 
     describe('User-based permissions', function () {
-      // The tag model has no permissible, so these check the grants alone
-      it('No permissions: cannot edit tag (no permissible function on model)', async function () {
+      // No model checks a member, so these check the grants alone
+      it('No permissions: cannot edit member (no permissible function for the type)', async function () {
+        await assert.rejects(canThis(staff(['Contributor'])).edit.member({ id: 1 }), {
+          errorType: 'NoPermissionError',
+        });
+      });
+
+      it('With permissions: can edit specific member (no permissible function for the type)', async function () {
+        assert.equal(await canThis(staff(['Administrator'])).edit.member({ id: 1 }), undefined);
+      });
+
+      it('With permissions: can edit non-specific member (no permissible function for the type)', async function () {
+        assert.equal(await canThis(staff(['Administrator'])).edit.member(), undefined);
+      });
+
+      it('With owner role: can edit member (no permissible function for the type)', async function () {
+        assert.equal(await canThis(staff(['Owner'])).edit.member({ id: 1 }), undefined);
+      });
+    });
+
+    describe('User-based permissions, for a model with a permissible function (tag model)', function () {
+      it('No permissions: cannot edit tag', async function () {
         await assert.rejects(canThis(staff(['Contributor'])).edit.tag({ id: 1 }), {
           errorType: 'NoPermissionError',
         });
       });
 
-      it('With permissions: can edit specific tag (no permissible function on model)', async function () {
+      it('With permissions: can edit tag', async function () {
         assert.equal(await canThis(staff(['Administrator'])).edit.tag({ id: 1 }), undefined);
-      });
-
-      it('With permissions: can edit non-specific tag (no permissible function on model)', async function () {
-        assert.equal(await canThis(staff(['Administrator'])).edit.tag(), undefined);
-      });
-
-      it('With owner role: can edit tag (no permissible function on model)', async function () {
-        assert.equal(await canThis(staff(['Owner'])).edit.tag({ id: 1 }), undefined);
       });
     });
 
     describe('API Key-based permissions', function () {
-      it('With permissions: can edit non-specific tag (no permissible function on model)', async function () {
+      it('With permissions: can edit member (no permissible function for the type)', async function () {
         assert.equal(
-          await canThis(integrationKey('Admin Integration')).edit.tag({ id: 1 }),
+          await canThis(integrationKey('Admin Integration')).edit.member({ id: 1 }),
           undefined,
         );
       });

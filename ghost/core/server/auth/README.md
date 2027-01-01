@@ -93,9 +93,10 @@ The count of a tag's or a staff user's posts, `count.posts`, covers drafts,
 scheduled posts and pages. A scoped principal without `post:browse` receives
 the count of published posts instead, as the Content API returns it.
 
-Four more finer scopes split a post or page write: `post:set_status`,
-`post:send_newsletter`, `post:set_access` and `post:set_authors`. Which of
-them a write needs depends on what it would change, so no route names them.
+Five more finer scopes split a post or page write: `post:set_status`,
+`post:send_newsletter`, `post:set_access`, `post:set_authors` and
+`post:set_code_injection`. Which of them a write needs depends on what it
+would change, so no route names them.
 Saving a post also creates and renames the tags it names, which needs the tag
 scopes; attaching a tag that exists needs neither. A tag named with a `name`
 in another case than the tag stores is renamed to it where the database
@@ -105,18 +106,19 @@ The post `permissible` hook hands the request's fields and the stored post to
 principal's scopes lack. A write that sends a post back as it is stored needs
 none of them:
 
-| What the write would change                                                        | Scope                  |
-| ---------------------------------------------------------------------------------- | ---------------------- |
-| The status: publishing, scheduling, unpublishing                                   | `post:set_status`      |
-| The date of a scheduled post                                                       | `post:set_status`      |
-| Whether a scheduled post goes out by email only                                    | `post:set_status`      |
-| A newsletter or audience it names, as a query option, whatever else the write does | `post:send_newsletter` |
-| Publishing, scheduling or rescheduling a post with a newsletter                    | `post:send_newsletter` |
-| Whether the post goes out by email only                                            | `post:send_newsletter` |
-| The visibility, or the tiers while the visibility is `tiers`                       | `post:set_access`      |
-| The authors, or their order                                                        | `post:set_authors`     |
-| A tag it names that doesn't exist, which the save creates                          | `tag:add`              |
-| The name or slug of a tag it names, even only in case                              | `tag:edit`             |
+| What the write would change                                                        | Scope                     |
+| ---------------------------------------------------------------------------------- | ------------------------- |
+| The status: publishing, scheduling, unpublishing                                   | `post:set_status`         |
+| The date of a scheduled post                                                       | `post:set_status`         |
+| Whether a scheduled post goes out by email only                                    | `post:set_status`         |
+| A newsletter or audience it names, as a query option, whatever else the write does | `post:send_newsletter`    |
+| Publishing, scheduling or rescheduling a post with a newsletter                    | `post:send_newsletter`    |
+| Whether the post goes out by email only                                            | `post:send_newsletter`    |
+| The visibility, or the tiers while the visibility is `tiers`                       | `post:set_access`         |
+| The authors, or their order                                                        | `post:set_authors`        |
+| The code injection                                                                 | `post:set_code_injection` |
+| A tag it names that doesn't exist, which the save creates                          | `tag:add`                 |
+| The name or slug of a tag it names, even only in case                              | `tag:edit`                |
 
 A new post is compared with what Ghost creates when the request says nothing
 more: a draft by the acting staff user, with the site's default visibility. So
@@ -132,11 +134,27 @@ publishing lets the first go out and sends the second again.
 An email-only post is sent and never put on the site, so changing that on a
 scheduled post needs `post:set_status` as well as `post:send_newsletter`.
 
+Ghost outputs code injection as written on the post's, page's or tag's own
+page, so changing it is a finer scope of its own: `post:set_code_injection` on
+a post or page write, and `tag:set_code_injection` on a tag write, which the
+tag `permissible` hook checks against the stored tag. Neither is in the app
+scope registry, so no app can hold them, and an app that sends code injection
+back as it read it changes nothing and is not refused.
+
+Some inputs have no scope, and are refused for every scoped principal: the
+`source` and `convert_to_lexical` query options, which rebuild a post's
+content from HTML or mobiledoc, `force_rerender`, which renders the stored
+content again, and a `mobiledoc` body that differs from the one stored, unless
+it is `null`. For these and for a change of code injection, an app receives
+`403 APP_NOT_ALLOWED` naming the input, when nothing else refuses the write
+first.
+
 A bulk edit of posts or pages changes no one post, so its check reads the
 action: `unpublish` needs `post:set_status`, `unschedule` needs it with
 `post:send_newsletter`, as it also turns email-only off, `access` needs
 `post:set_access`, and `addTag` needs `tag:add` when it names a tag that
-doesn't exist. `feature`, `unfeature` and adding a tag that exists need only
+doesn't exist, and `tag:set_code_injection` when it gives code injection for
+a tag it names without an `id`. `feature`, `unfeature` and adding a tag that exists need only
 `post:edit`. Ghost refuses a scoped principal any action the check doesn't
 know. A scoped principal's answer holds how many posts the edit applied to and
 how many it failed on, without their rows or errors.
