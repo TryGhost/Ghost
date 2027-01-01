@@ -111,6 +111,8 @@ type PreviewFrameProps = {
   onFail?: () => void;
   className?: string;
   title?: string;
+  /** -1 keeps the frame out of the keyboard's tab order. */
+  tabIndex?: number;
   /** False when out of sight: nothing in it can then be focused, used or read out. */
   visible?: boolean;
 };
@@ -136,6 +138,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     onFail,
     className,
     title = 'Preview',
+    tabIndex,
     visible,
   },
   ref,
@@ -349,6 +352,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
         aria-hidden={visible === false || undefined}
         className={className}
         data-visible={visible}
+        tabIndex={tabIndex}
         title={title}
       />
     );
@@ -400,6 +404,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
       referrerPolicy="no-referrer"
       sandbox={fixedInteractive ? RENDERER_SANDBOX : STILL_RENDERER_SANDBOX}
       src={renderer.href}
+      tabIndex={tabIndex}
       title={title}
     />
   );
