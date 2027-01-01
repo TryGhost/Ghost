@@ -61,19 +61,44 @@ describe('Internal keys root', function () {
     sinon.assert.calledTwice(lookup);
   });
 
-  it('retains a rejected lookup until the owning integration is invalidated', async function () {
-    const failure = new Error('Internal integration is unavailable');
+  it('shares a failed lookup with concurrent callers and queries again on the next get', async function () {
+    const failure = new Error('read ECONNRESET');
     lookup.onFirstCall().rejects(failure);
-    const replacement = { id: 'scheduler-id', secret: 'replacement' };
-    lookup.onSecondCall().resolves(replacement);
+    const key = { id: 'scheduler-id', secret: 'scheduler-secret' };
+    lookup.onSecondCall().resolves(key);
 
     const failed = internalKeys.get('ghost-scheduler');
-    await assert.rejects(failed, (error) => error === failure);
     assert.equal(internalKeys.get('ghost-scheduler'), failed);
+    await assert.rejects(failed, (error) => error === failure);
     sinon.assert.calledOnce(lookup);
 
-    assert.equal(internalKeys.delete('ghost-scheduler'), true);
-    assert.equal(await internalKeys.get('ghost-scheduler'), replacement);
+    assert.equal(await internalKeys.get('ghost-scheduler'), key);
+    assert.equal(await internalKeys.get('ghost-scheduler'), key);
+    sinon.assert.calledTwice(lookup);
+  });
+
+  it('gives the frontend its key again after a failed lookup', async function () {
+    lookup.onFirstCall().rejects(new Error('read ECONNRESET'));
+    lookup.onSecondCall().resolves({ id: 'frontend-id', secret: 'frontend-secret' });
+
+    assert.equal(await getFrontendKey(), null);
+    assert.equal(await getFrontendKey(), 'frontend-secret');
+  });
+
+  it('keeps a new lookup when an invalidated one fails later', async function () {
+    const pending = Promise.withResolvers<{ id: string; secret: string }>();
+    lookup.onFirstCall().returns(pending.promise);
+    const current = { id: 'frontend-id', secret: 'current' };
+    lookup.onSecondCall().resolves(current);
+
+    const invalidated = internalKeys.get('ghost-internal-frontend');
+    internalKeys.clear();
+    const replacement = internalKeys.get('ghost-internal-frontend');
+
+    pending.reject(new Error('read ECONNRESET'));
+    await assert.rejects(invalidated);
+    assert.equal(internalKeys.get('ghost-internal-frontend'), replacement);
+    assert.equal(await replacement, current);
     sinon.assert.calledTwice(lookup);
   });
 
