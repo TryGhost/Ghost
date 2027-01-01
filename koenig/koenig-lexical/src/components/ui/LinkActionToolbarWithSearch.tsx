@@ -7,10 +7,11 @@ import {$getSelectionRangeRect} from '../../utils/$getSelectionRangeRect.js';
 import {LinkInputWithSearch} from './LinkInputWithSearch.jsx';
 import {TOGGLE_LINK_COMMAND} from '@lexical/link';
 import {getScrollParent} from '../../utils/getScrollParent.js';
+import {getVisibleBounds} from '../../utils/setFloatingElemPosition.js';
 import {isInternalUrl} from '../../utils/isInternalUrl.js';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props}) {
+export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href, onClose, ...props}) {
     const [editor] = useLexicalComposerContext();
     const {cardConfig} = React.useContext(KoenigComposerContext);
 
@@ -44,7 +45,20 @@ export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props
 
             const editorRect = editorElem.getBoundingClientRect();
 
-            const top = rangeRect.bottom + 10;
+            let top = rangeRect.bottom + 10;
+
+            // the format toolbar goes below the selection when there's no room above it;
+            // sit below the format toolbar then, rather than on top of it
+            let formatToolbarRect = null;
+            const formatToolbarElement = formatToolbarRef?.current;
+            if (formatToolbarElement) {
+                const rect = formatToolbarElement.getBoundingClientRect();
+                if (rect.top > rangeRect.top) {
+                    formatToolbarRect = rect;
+                    top = Math.max(top, rect.bottom + 10);
+                }
+            }
+
             const left = editorRect.left;
             const right = editorRect.right;
 
@@ -56,13 +70,43 @@ export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props
             //  this is based on current styling and will need adjusting if styles change. We make this calculation
             //  to avoid the toolbar jumping between above/below positioning when the results list changes size.
             const toolbarMaxHeight = (window.innerHeight / 100 * 30) + 54;
+            // a shortened results list (see below) starts each pass at its natural height
+            const results = toolbarElement.querySelector('ul');
+            if (results) {
+                results.style.maxHeight = '';
+            }
             const toolbarRect = toolbarElement.getBoundingClientRect();
 
-            if (scrollContainer.scrollTop + toolbarRect.top + toolbarMaxHeight > scrollContainer.scrollHeight) {
+            if (formatToolbarRect) {
+                // there was no room above the selection for the format toolbar, so there is none
+                // for this either: keep it on screen, below the format toolbar if it fits there,
+                // above it if it fits there instead, and otherwise on the roomier side with the
+                // results shortened to fit
+                const visibleBounds = getVisibleBounds(anchorElem);
+                const height = toolbarRect.height;
+                const spaceBelow = visibleBounds.bottom - top;
+                const aboveBottom = formatToolbarRect.top - 10;
+                const spaceAbove = aboveBottom - visibleBounds.top;
+
+                if (height > spaceBelow && height <= spaceAbove) {
+                    top = aboveBottom - height;
+                } else if (height > spaceBelow) {
+                    const space = Math.max(spaceBelow, spaceAbove);
+                    if (results) {
+                        const otherHeight = height - results.getBoundingClientRect().height;
+                        results.style.maxHeight = `${Math.max(0, space - otherHeight)}px`;
+                    }
+                    if (spaceAbove > spaceBelow) {
+                        top = visibleBounds.top;
+                    }
+                }
+                toolbarElement.style.top = `${top}px`;
+            } else if (scrollContainer.scrollTop + toolbarRect.top + toolbarMaxHeight > scrollContainer.scrollHeight) {
+                // near the end of the document the results would run past it, so go above the selection
                 toolbarElement.style.top = `${rangeRect.top - toolbarRect.height - 55}px`;
             }
         });
-    }, [anchorElem, editor, scrollContainer]);
+    }, [anchorElem, editor, formatToolbarRef, scrollContainer]);
 
     React.useEffect(() => {
         updateLinkToolbarPosition();
@@ -74,6 +118,10 @@ export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props
         const scrollElement = getScrollParent(anchorElem);
 
         window.addEventListener('resize', updateLinkToolbarPosition);
+        // the format toolbar follows the visual viewport, and this sits below it when flipped
+        const visualViewport = window.visualViewport;
+        visualViewport?.addEventListener('resize', updateLinkToolbarPosition);
+        visualViewport?.addEventListener('scroll', updateLinkToolbarPosition);
         if (scrollElement) {
             scrollElement.addEventListener('scroll', updateLinkToolbarPosition);
         }
@@ -84,6 +132,8 @@ export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props
 
         return () => {
             window.removeEventListener('resize', updateLinkToolbarPosition);
+            visualViewport?.removeEventListener('resize', updateLinkToolbarPosition);
+            visualViewport?.removeEventListener('scroll', updateLinkToolbarPosition);
             if (scrollElement) {
                 scrollElement.removeEventListener('scroll', updateLinkToolbarPosition);
             }

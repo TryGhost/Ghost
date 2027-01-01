@@ -35,3 +35,24 @@ export function $getSelectionRangeRect({selection, editor}: {selection: BaseSele
 
     return returnRect;
 }
+
+// bottom edge of the selection's last line, for placing something below the selection
+export function $getSelectionBottom({selection, editor}: {selection: BaseSelection | null; editor: LexicalEditor}): number | null {
+    if (!selection || !$isRangeSelection(selection)) {
+        return null;
+    }
+
+    const selectionRange = createDOMRange(editor, selection.anchor.getNode(), selection.anchor.offset, selection.focus.getNode(), selection.focus.offset);
+
+    if (!selectionRange) {
+        return null;
+    }
+
+    const selectionRects = createRectsFromDOMRange(editor, selectionRange);
+
+    if (!selectionRects.length) {
+        return null;
+    }
+
+    return Math.max(...selectionRects.map(rect => rect.bottom));
+}

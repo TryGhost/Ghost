@@ -1,8 +1,32 @@
+import {getScrollParent} from './getScrollParent';
+
 const VERTICAL_GAP = 10;
 
 interface FloatingElemOptions {
     verticalGap?: number;
     controlOpacity?: boolean;
+    // bottom of the target's last line, used when the element has to go below it
+    targetBottom?: number | null;
+}
+
+// The part of the screen where the element can be seen: the visual viewport
+// (on mobile the on-screen keyboard shrinks and may offset it, not the window),
+// narrowed to the editor's scroll container minus its scroll-padding-top, which
+// is where a sticky header overlapping the container declares itself.
+export function getVisibleBounds(anchorElem: HTMLElement) {
+    const viewport = window.visualViewport;
+    let top = viewport ? viewport.offsetTop : 0;
+    let bottom = top + (viewport ? viewport.height : window.innerHeight);
+
+    const scrollElem = getScrollParent(anchorElem);
+    if (scrollElem && scrollElem !== document.body && scrollElem !== document.documentElement) {
+        const scrollRect = scrollElem.getBoundingClientRect();
+        const scrollPaddingTop = parseFloat(window.getComputedStyle(scrollElem).scrollPaddingTop) || 0;
+        top = Math.max(top, scrollRect.top + scrollPaddingTop);
+        bottom = Math.min(bottom, scrollRect.bottom);
+    }
+
+    return {top, bottom};
 }
 
 export function setFloatingElemPosition(
@@ -25,7 +49,18 @@ export function setFloatingElemPosition(
     const floatingElemRect = floatingElem.getBoundingClientRect();
     const editorScrollerRect = scrollerElem.getBoundingClientRect();
 
-    const top = targetRect.top - floatingElemRect.height - resolvedOptions.verticalGap;
+    const visible = getVisibleBounds(anchorElem);
+
+    let top = targetRect.top - floatingElemRect.height - resolvedOptions.verticalGap;
+
+    // no room above the target (e.g. it starts at the top of the screen): place below it
+    if (top < visible.top) {
+        top = (resolvedOptions.targetBottom ?? targetRect.bottom) + resolvedOptions.verticalGap;
+    }
+
+    // never leave the visible area, even when the selection itself is scrolled out of view
+    top = Math.min(top, visible.bottom - floatingElemRect.height);
+    top = Math.max(top, visible.top);
     let left = targetRect.left + targetRect.width / 2 - floatingElemRect.width / 2;
 
     if (left < editorScrollerRect.left) {
