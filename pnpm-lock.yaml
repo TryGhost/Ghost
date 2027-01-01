@@ -538,8 +538,8 @@ catalogs:
       specifier: 10.1.0
       version: 10.1.0
     country-flag-icons:
-      specifier: 1.6.20
-      version: 1.6.20
+      specifier: 1.6.22
+      version: 1.6.22
     cron-validate:
       specifier: 1.5.3
       version: 1.5.3
@@ -1697,7 +1697,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       country-flag-icons:
         specifier: 'catalog:'
-        version: 1.6.20(@types/react@17.0.95)(react@17.0.2)
+        version: 1.6.22(@types/react@17.0.95)(react@17.0.2)
       dompurify:
         specifier: 'catalog:'
         version: 3.5.2
@@ -1823,7 +1823,7 @@ importers:
         version: 5.0.3
       country-flag-icons:
         specifier: 'catalog:'
-        version: 1.6.20(@types/react@18.3.33)(react@18.3.1)
+        version: 1.6.22(@types/react@18.3.33)(react@18.3.1)
       lucide-react:
         specifier: 'catalog:'
         version: 1.96.0(@types/react@18.3.33)(react@18.3.1)
@@ -10705,8 +10705,8 @@ packages:
     resolution: {integrity: sha512-UuI5HJQXDCCb0tyKKz6kLmPhQtek9C9Wqemp1IvagIWwqW1pnX6/Miel5JvkJooKtdpTLZD459NKI9g9S5qgeQ==}
     engines: {node: '>=8.x', npm: '>=5.x'}
 
-  country-flag-icons@1.6.20:
-    resolution: {integrity: sha512-py8JiEKzjhYw6HPJ0L7SxLgCYim36UPRTZX43/kqGueUCZLSvnrqAiwW8HtQibur7mdkFQUkjOgdK+o/9FBtaw==}
+  country-flag-icons@1.6.22:
+    resolution: {integrity: sha512-yCKhjLWS/LOzwhhowiMDdjKqhCdWZSoF59NallmQdwqnidhmrrlFrPFgbu2GzhnuKqDtVhfFPwk14suoomsNvg==}
     peerDependencies:
       '@types/react': '*'
       react: '*'
@@ -22079,12 +22079,12 @@ snapshots:
 
   countries-and-timezones@3.13.0: {}
 
-  country-flag-icons@1.6.20(@types/react@17.0.95)(react@17.0.2):
+  country-flag-icons@1.6.22(@types/react@17.0.95)(react@17.0.2):
     optionalDependencies:
       '@types/react': 17.0.95
       react: 17.0.2
 
-  country-flag-icons@1.6.20(@types/react@18.3.33)(react@18.3.1):
+  country-flag-icons@1.6.22(@types/react@18.3.33)(react@18.3.1):
     optionalDependencies:
       '@types/react': 18.3.33
       react: 18.3.1
