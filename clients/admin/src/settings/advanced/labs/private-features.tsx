@@ -108,6 +108,12 @@ const features: Feature[] = [
       'Collapse the Settings navigation to its groups and show one group of settings at a time.',
     flag: 'settingsGroupedNav',
   },
+  {
+    title: 'Content API member reads',
+    description:
+      'Read members-only posts from the Content API as a signed-in member, including Lexical gated for that member.',
+    flag: 'contentApiMemberReads',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {

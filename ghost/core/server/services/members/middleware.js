@@ -327,6 +327,26 @@ const getIdentityToken = async function getIdentityToken(req, res) {
   }
 };
 
+/**
+ * A token a client reads gated posts with on the Content API, for the
+ * signed-in member. See authenticateMembersToken.
+ */
+const getContentToken = async function getContentToken(req, res, next) {
+  try {
+    const token = await membersService.ssr.getContentTokenForMemberFromSession(req, res);
+    res.writeHead(200);
+    res.end(token);
+  } catch (err) {
+    // No session, or one that no longer names a member, is a signed-out reader.
+    // Anything else is a failure the client must not read as being signed out.
+    if (!(err instanceof errors.BadRequestError)) {
+      return next(err);
+    }
+    res.writeHead(204);
+    res.end();
+  }
+};
+
 const getEntitlementToken = async function getEntitlementToken(req, res) {
   try {
     const token = await membersService.ssr.getEntitlementTokenForMemberFromSession(req, res);
@@ -581,6 +601,7 @@ module.exports = {
   createSessionFromMagicLink,
   loadIdentityTokenMember,
   getIdentityToken,
+  getContentToken,
   getEntitlementToken,
   getMemberNewsletters,
   updateMemberNewsletters,

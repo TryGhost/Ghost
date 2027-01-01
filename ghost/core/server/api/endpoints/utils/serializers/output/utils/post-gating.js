@@ -1,10 +1,30 @@
 const membersService = require('../../../../../../services/members');
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
+const {
+  utils: { visibility: cardVisibility },
+} = require('@tryghost/kg-default-nodes');
+const lexicalLib = require('../../../../../../lib/lexical');
 
 const { PERMIT_ACCESS } = membersService.contentGating;
 
+const PAYWALL_MARKER = '<!--members-only-->';
+// Never part of the web article: the paywall is a marker, email cards render only
+// in emails, and at-links are the editor's temporary link search
+const OMITTED_NODE_TYPES = ['paywall', 'email', 'email-cta', 'at-link', 'at-link-search'];
+// Card parts the web leaves out while their toggle is off: the toggle, then its fields
+const TOGGLED_CARD_FIELDS = {
+  'call-to-action': [
+    ['showButton', ['buttonText', 'buttonUrl']],
+    ['hasSponsorLabel', ['sponsorLabel']],
+  ],
+  header: [['buttonEnabled', ['buttonText', 'buttonUrl']]],
+  product: [['productButtonEnabled', ['productButton', 'productUrl']]],
+};
+
 // Match the start of a gated block - fast regex as a pre-check before doing full regex+loop
 const HAS_GATED_BLOCKS_REGEX = /<!--\s*kg-gated-block:begin/;
+// Any gated block comment, which only a block left unstripped still holds
+const UNMATCHED_GATED_BLOCK_REGEX = /<!--\s*kg-gated-block:(?:begin|end)/;
 // Match gated block comments
 // e.g. <!--kg-gated-block:begin nonMember:true memberSegment:"status:free"-->...gated content<!--kg-gated-block:end-->
 const GATED_BLOCK_REGEX =
@@ -93,6 +113,123 @@ function _updateTextAttrs(attrs) {
   }
 }
 
+/**
+ * Whether a node starts the paid part of a post: a paywall card anywhere in it,
+ * or a card holding the html paywall marker, which the html path also cuts at.
+ */
+function startsPaidContent(node) {
+  if (node.type === 'paywall') {
+    return true;
+  }
+  // The web never renders these, so a marker inside them cuts nothing there
+  if (OMITTED_NODE_TYPES.includes(node.type)) {
+    return false;
+  }
+  if (Array.isArray(node.children)) {
+    return node.children.some(startsPaidContent);
+  }
+  return JSON.stringify(node).includes(PAYWALL_MARKER);
+}
+
+function canSeeCardOnWeb(visibility, member) {
+  if (!visibility || typeof visibility !== 'object' || Array.isArray(visibility)) {
+    return false;
+  }
+  try {
+    // Unknown segments hide the card, as they do in the html
+    const { web } = cardVisibility.getRenderedVisibility(visibility);
+    return membersService.contentGating.checkGatedBlockAccess(web, member) === PERMIT_ACCESS;
+  } catch {
+    return false;
+  }
+}
+
+// Card fields can hold raw html, which may carry gated blocks of its own
+function stripGatedBlocksFromValue(value, member) {
+  if (typeof value === 'string') {
+    return HAS_GATED_BLOCKS_REGEX.test(value)
+      ? module.exports.stripGatedBlocks(value, member)
+      : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => stripGatedBlocksFromValue(item, member));
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, stripGatedBlocksFromValue(item, member)]),
+    );
+  }
+  return value;
+}
+
+function gateNodes(nodes, member) {
+  return nodes.flatMap((node) => {
+    if (OMITTED_NODE_TYPES.includes(node.type)) {
+      return [];
+    }
+    if (Object.hasOwn(node, 'visibility') && !canSeeCardOnWeb(node.visibility, member)) {
+      return [];
+    }
+
+    const { children, ...fields } = node;
+    for (const [toggle, toggledFields] of TOGGLED_CARD_FIELDS[node.type] ?? []) {
+      if (!fields[toggle]) {
+        toggledFields.forEach((field) => (fields[field] = ''));
+      }
+    }
+    const gated = stripGatedBlocksFromValue(fields, member);
+    if (Array.isArray(children)) {
+      gated.children = gateNodes(children, member);
+    }
+    return [gated];
+  });
+}
+
+/**
+ * A post's Lexical as this reader may see it on the web, or null when they may
+ * see none of it. The document is first re-serialised by Ghost's own nodes, so
+ * undeclared fields never reach the reader, and a document with a node Ghost
+ * can't load is not returned at all. A `preview` keeps what comes before the
+ * paywall; cards are kept only for the audiences their web visibility names.
+ *
+ * @param {string|null|undefined} lexical
+ * @param {object|null} member
+ * @param {'full'|'preview'|'none'} contentAccess - decided from the html, as the theme does
+ * @returns {string|null}
+ */
+const gateLexical = function (lexical, member, contentAccess) {
+  if (!lexical || contentAccess === 'none') {
+    return null;
+  }
+
+  let document;
+  try {
+    document = lexicalLib.lexicalHtmlRenderer.serialize(lexical);
+  } catch {
+    return null;
+  }
+
+  let children = document.root.children;
+  if (contentAccess === 'preview') {
+    const paywallIndex = children.findIndex(startsPaidContent);
+    if (paywallIndex === -1) {
+      return null;
+    }
+    children = children.slice(0, paywallIndex);
+  }
+
+  const gated = gateNodes(children, member);
+  if (!gated.length) {
+    // Lexical can't load a root without children, so an empty body is no body
+    return null;
+  }
+  const result = JSON.stringify({ root: { ...document.root, children: gated } });
+  // A gated block left unstripped began in one field and ended in another, as
+  // when written by hand across several cards. It can't be gated per field,
+  // so the document is withheld.
+  return UNMATCHED_GATED_BLOCK_REGEX.test(result) ? null : result;
+};
+
 // @TODO: reconsider the location of this - it's part of members and adds a property to the API
 const forPost = (attrs, frame) => {
   // CASE: Access always defaults to true, unless members is enabled and the member does not have access
@@ -105,8 +242,26 @@ const forPost = (attrs, frame) => {
     frame.original.context.member,
   );
 
+  // Under contentApiMemberReads, a reader who asks for Lexical learns how much
+  // of the post they can read, and gets the Lexical gated for them on reads
+  if (frame.gatedLexicalRequested) {
+    attrs.content_access = memberHasAccess
+      ? 'full'
+      : (attrs.html || '').includes(PAYWALL_MARKER)
+        ? 'preview'
+        : 'none';
+
+    if (Object.hasOwn(attrs, 'lexical')) {
+      attrs.lexical = gateLexical(
+        attrs.lexical,
+        frame.original.context.member,
+        attrs.content_access,
+      );
+    }
+  }
+
   if (!memberHasAccess) {
-    const paywallIndex = (attrs.html || '').indexOf('<!--members-only-->');
+    const paywallIndex = (attrs.html || '').indexOf(PAYWALL_MARKER);
 
     if (paywallIndex !== -1) {
       attrs.html = attrs.html.slice(0, paywallIndex);
@@ -142,5 +297,6 @@ const forPost = (attrs, frame) => {
 module.exports = {
   parseGatedBlockParams,
   stripGatedBlocks,
+  gateLexical,
   forPost,
 };

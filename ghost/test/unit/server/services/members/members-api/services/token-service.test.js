@@ -193,4 +193,60 @@ describe('TokenService', function () {
       });
     });
   });
+  describe('content tokens', function () {
+    const transientId = 'b3f1c2d4-session-of-this-device';
+
+    it('reads as the member, for five minutes, bound to the session it came from', async function () {
+      const token = await tokenService.encodeContentToken({
+        sub: 'member@example.com',
+        transientId,
+      });
+      const claims = jwt.decode(token);
+
+      assert.equal(claims.aud, 'content');
+      assert.equal(claims.scope, 'members:content:read');
+      assert.equal(claims.exp - claims.iat, 300);
+      assert.equal(JSON.stringify(claims).includes(transientId), false);
+
+      const decoded = await tokenService.decodeContentToken(token);
+      assert.equal(decoded.sub, 'member@example.com');
+      assert.equal(tokenService.isSameSession(decoded.sid, transientId), true);
+      // Signing out everywhere gives the member a new session id
+      assert.equal(tokenService.isSameSession(decoded.sid, 'a-new-session-id'), false);
+    });
+
+    it('cannot act as the member on the Members API', async function () {
+      const token = await tokenService.encodeContentToken({
+        sub: 'member@example.com',
+        transientId,
+      });
+
+      await assert.rejects(
+        tokenService.decodeToken(token),
+        /Only identity tokens can act as a member/,
+      );
+    });
+
+    it('is the only token that reads content as a member', async function () {
+      const identity = await tokenService.encodeIdentityToken({ sub: 'member@example.com' });
+      const entitlement = await tokenService.encodeEntitlementToken({
+        sub: 'member@example.com',
+        memberUuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        paid: true,
+        activeTierIds: ['tier_1'],
+      });
+
+      // Both have a different audience; the scope check stands behind it
+      await assert.rejects(tokenService.decodeContentToken(identity), /audience invalid/);
+      await assert.rejects(tokenService.decodeContentToken(entitlement), /audience invalid/);
+
+      const unscoped = jwt.sign({ sub: 'member@example.com', sid: 'x' }, privateKey, {
+        algorithm: 'RS512',
+        allowInsecureKeySizes: true,
+        audience: 'content',
+        issuer,
+      });
+      await assert.rejects(tokenService.decodeContentToken(unscoped), /Only content tokens/);
+    });
+  });
 });

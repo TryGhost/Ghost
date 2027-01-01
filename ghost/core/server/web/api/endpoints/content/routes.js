@@ -14,14 +14,14 @@ module.exports = function apiRoutes() {
   router.use(cors({ maxAge: config.get('caching:cors:maxAge') }));
 
   // ## Posts
-  router.get('/posts', mw.authenticatePublic, http(api.postsPublic.browse));
-  router.get('/posts/:id', mw.authenticatePublic, http(api.postsPublic.read));
-  router.get('/posts/slug/:slug', mw.authenticatePublic, http(api.postsPublic.read));
+  router.get('/posts', mw.authenticatePublicGated, http(api.postsPublic.browse));
+  router.get('/posts/:id', mw.authenticatePublicGated, http(api.postsPublic.read));
+  router.get('/posts/slug/:slug', mw.authenticatePublicGated, http(api.postsPublic.read));
 
   // ## Pages
-  router.get('/pages', mw.authenticatePublic, http(api.pagesPublic.browse));
-  router.get('/pages/:id', mw.authenticatePublic, http(api.pagesPublic.read));
-  router.get('/pages/slug/:slug', mw.authenticatePublic, http(api.pagesPublic.read));
+  router.get('/pages', mw.authenticatePublicGated, http(api.pagesPublic.browse));
+  router.get('/pages/:id', mw.authenticatePublicGated, http(api.pagesPublic.read));
+  router.get('/pages/slug/:slug', mw.authenticatePublicGated, http(api.pagesPublic.read));
 
   // ## Users
   router.get('/authors', mw.authenticatePublic, http(api.authorsPublic.browse));

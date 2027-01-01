@@ -290,6 +290,56 @@ describe('Members Service Middleware', function () {
     });
   });
 
+  describe('getContentToken', function () {
+    let oldSSR;
+    let app;
+
+    beforeEach(function () {
+      oldSSR = membersService.ssr;
+      membersService.ssr = { getContentTokenForMemberFromSession: sinon.stub() };
+      app = express();
+      app.get('/content-token', membersMiddleware.getContentToken);
+      app.use((err, _req, res, _next) => {
+        res.status(err.statusCode ?? 500).json({ code: err.code ?? null });
+      });
+    });
+
+    afterEach(function () {
+      membersService.ssr = oldSSR;
+      sinon.restore();
+    });
+
+    it('returns the token for a signed-in member', async function () {
+      membersService.ssr.getContentTokenForMemberFromSession.resolves('content-token');
+
+      const res = await request(app).get('/content-token');
+
+      assert.equal(res.status, 200);
+      assert.equal(res.text, 'content-token');
+    });
+
+    it('answers 204 when there is no valid session', async function () {
+      const { BadRequestError } = require('@tryghost/errors');
+      membersService.ssr.getContentTokenForMemberFromSession.rejects(
+        new BadRequestError({ message: 'Cookie ghost-members-ssr not found' }),
+      );
+
+      const res = await request(app).get('/content-token');
+
+      assert.equal(res.status, 204);
+    });
+
+    it('reports an unexpected failure as an error, not as a missing session', async function () {
+      const failure = Object.assign(new Error('database unavailable'), { code: 'DB_DOWN' });
+      membersService.ssr.getContentTokenForMemberFromSession.rejects(failure);
+
+      const res = await request(app).get('/content-token');
+
+      assert.equal(res.status, 500);
+      assert.equal(res.body.code, 'DB_DOWN');
+    });
+  });
+
   describe('updateMemberNewsletters', function () {
     // let oldMembersService;
     let req;

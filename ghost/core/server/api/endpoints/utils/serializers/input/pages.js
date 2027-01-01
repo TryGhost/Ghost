@@ -4,12 +4,13 @@ const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const url = require('./utils/url');
 const slugFilterOrder = require('./utils/slug-filter-order');
-const { forceGatingHtmlColumn } = require('./utils/gating');
+const { forceGatingHtmlColumn, forceGatingTiersRelation } = require('./utils/gating');
 const localUtils = require('../../index');
 const postsMetaSchema = require('../../../../../data/schema').tables.posts_meta;
 const postsSchema = require('../../../../../data/schema').tables.posts;
 const clean = require('./utils/clean');
 const lexical = require('../../../../../lib/lexical');
+const labs = require('../../../../../../shared/labs');
 const { pages } = require('../output/schemas/api-contracts/admin');
 const { rejectPagesContentApiRestrictedOrderFields } = require('../../api-filter-utils');
 
@@ -18,6 +19,11 @@ const messages = {
 };
 
 function removeSourceFormats(frame) {
+  // Under contentApiMemberReads, asking for Lexical gets the Lexical gated for
+  // this reader (output gating), never the stored document
+  frame.gatedLexicalRequested =
+    labs.isSet('contentApiMemberReads') && !!frame.options.formats?.includes('lexical');
+
   if (frame.options.formats?.includes('mobiledoc') || frame.options.formats?.includes('lexical')) {
     frame.options.formats = frame.options.formats.filter((format) => {
       return !['mobiledoc', 'lexical'].includes(format);
@@ -112,6 +118,7 @@ module.exports = {
       forceVisibilityColumn(frame);
       forceGatingHtmlColumn(frame);
       url.forceUrlRelations(frame, 'pages');
+      forceGatingTiersRelation(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {
@@ -129,6 +136,7 @@ module.exports = {
       forceVisibilityColumn(frame);
       forceGatingHtmlColumn(frame);
       url.forceUrlRelations(frame, 'pages');
+      forceGatingTiersRelation(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {

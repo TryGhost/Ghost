@@ -7,6 +7,7 @@ const stripeService = require('../../services/stripe');
 const audienceFeedbackService = require('../../services/audience-feedback').default;
 const middleware = membersService.middleware;
 const shared = require('../shared');
+const labs = require('../../../shared/labs');
 const errorHandler = require('@tryghost/mw-error-handler');
 const { http } = require('@tryghost/api-framework');
 const api = require('../../api').endpoints;
@@ -78,6 +79,12 @@ module.exports = function setupMembersApp() {
   // Remove email from suppression list
   // Manage session
   membersApp.get('/api/session', middleware.getIdentityToken);
+  // A path rather than a query key, which query filtering at the edge would drop
+  membersApp.get(
+    '/api/session/content-token',
+    labs.enabledMiddleware('contentApiMemberReads'),
+    middleware.getContentToken,
+  );
   membersApp.delete('/api/session', parseJson, middleware.deleteSession);
 
   membersApp.get('/api/entitlements', middleware.getEntitlementToken);

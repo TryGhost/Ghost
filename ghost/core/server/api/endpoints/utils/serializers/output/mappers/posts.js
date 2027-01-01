@@ -107,6 +107,13 @@ module.exports = async (model, frame, options = {}) => {
   if (utils.isContentAPI(frame)) {
     date.forPost(jsonModel);
     gating.forPost(jsonModel, frame);
+    if (frame.forcedGatingTiers) {
+      delete jsonModel.tiers;
+    }
+    const gatedLexical =
+      frame.gatedLexicalRequested && Object.hasOwn(jsonModel, 'lexical')
+        ? jsonModel.lexical
+        : undefined;
     previewRendering.forPost(jsonModel, frame);
     stripUnrequestedFormats();
 
@@ -116,9 +123,13 @@ module.exports = async (model, frame, options = {}) => {
       jsonModel.status !== 'sent' &&
       commentsService.service.api.enabled !== 'off';
 
-    // Strip any source formats
+    // Strip any source formats. Only Lexical that gating produced for this
+    // reader is ever returned.
     delete jsonModel.mobiledoc;
     delete jsonModel.lexical;
+    if (gatedLexical !== undefined) {
+      jsonModel.lexical = gatedLexical;
+    }
 
     // Add outbound link tagging if we have the HTML
     if (jsonModel.html) {

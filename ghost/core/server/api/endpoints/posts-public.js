@@ -1,4 +1,5 @@
 const models = require('../../models');
+const labs = require('../../../shared/labs');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const pick = require('lodash/pick');
@@ -43,6 +44,8 @@ const controller = {
         ]),
         skipPagination: frame.options?.skipPagination === true,
         auth: generateAuthData(frame),
+        // Changes what a formats=lexical request returns, see post-gating
+        gatedLexical: labs.isSet('contentApiMemberReads') || undefined,
         method: 'browse',
       };
     },
@@ -89,6 +92,8 @@ const controller = {
       return {
         options: generateOptionsData(frame, ['include', 'fields', 'formats', 'absolute_urls']),
         auth: generateAuthData(frame),
+        // Changes what a formats=lexical request returns, see post-gating
+        gatedLexical: labs.isSet('contentApiMemberReads') || undefined,
         gift: await generateGiftKeyData(frame),
         method: 'read',
         identifier: {
