@@ -18,6 +18,8 @@ const screen = {
   retryAfter: () => page.getByTestId('update-retry-after'),
   updateButton: () => page.getByRole('button', { name: 'Update', exact: true }),
   updateNowButton: () => page.getByRole('button', { name: 'Update now' }),
+  check: () => page.getByTestId('update-check'),
+  checkButton: () => page.getByRole('button', { name: 'Check for updates' }),
 };
 
 function readyStatus(overrides: Record<string, unknown> = {}) {
@@ -145,6 +147,63 @@ describe('Ghost updates', () => {
     // Host text is never markup, and an unmatched backtick stays literal.
     await expect.element(steps).toMatchTextContent('Then <b>reload</b>`');
     expect(steps.element().querySelectorAll('code, b')).toHaveLength(1);
+  });
+
+  it('offers a check only when the host reports that it can check', async () => {
+    fakeAdminEndpoint('GET', '/upgrades/', readyStatus());
+    await renderAdminApp('/settings/about');
+
+    await expect.element(screen.oneClick()).toBeVisible();
+    await expect.element(screen.check()).not.toBeInTheDocument();
+  });
+
+  it('checks for updates and follows the check until the host reports the result', async () => {
+    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    const idle = { one_click: [], manual: [], checking: false, checked_at: threeHoursAgo };
+    const check = fakeAdminEndpoint(
+      'POST',
+      '/upgrades/checks/',
+      jsonResponse(readyStatus({ ...idle, checking: true }), 202),
+    );
+    let lookups = 0;
+    fakeAdminEndpoint('GET', '/upgrades/', () => {
+      if (check.requests.length === 0) {
+        return readyStatus(idle);
+      }
+      // The host is still checking on the first poll after the request.
+      lookups += 1;
+      return lookups === 1
+        ? readyStatus({ ...idle, checking: true })
+        : readyStatus({ checking: false, checked_at: new Date().toISOString() });
+    });
+    await renderAdminApp('/settings/about');
+
+    await expect
+      .element(screen.check())
+      .toMatchTextContent('No updates available. Last checked 3 hours ago.');
+    await screen.checkButton().click();
+
+    await expect.element(screen.oneClick()).toMatchTextContent('ghost 6.70.0 → 6.71.0');
+    await expect.element(screen.check()).toMatchTextContent('Last checked a few seconds ago.');
+    await expect.element(screen.checkButton()).toBeEnabled();
+    expect(check.requests).toHaveLength(1);
+    expect(lookups).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows why a check was refused', async () => {
+    fakeAdminEndpoint('GET', '/upgrades/', readyStatus({ checking: false }));
+    fakeAdminEndpoint(
+      'POST',
+      '/upgrades/checks/',
+      jsonResponse(
+        { errors: [{ code: 'UPGRADE_BUSY', message: 'An update is already in progress.' }] },
+        409,
+      ),
+    );
+    await renderAdminApp('/settings/about');
+
+    await screen.checkButton().click();
+    await expect.element(screen.error()).toMatchTextContent('An update is already in progress.');
   });
 
   it('confirms the backup policy the host reports before requesting', async () => {

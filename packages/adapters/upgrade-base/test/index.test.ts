@@ -34,13 +34,22 @@ class TestUpgrade extends UpgradeBase {
   async getJob(id: string) {
     return { id, state: 'unknown' as const };
   }
+
+  async checkForUpdates() {
+    return this.getStatus();
+  }
 }
 
 describe('UpgradeBase', function () {
   it('declares its required methods as a frozen, read-only list', function () {
     const adapter = new TestUpgrade();
 
-    assert.deepEqual(adapter.requiredFns, ['getStatus', 'createRequest', 'getJob']);
+    assert.deepEqual(adapter.requiredFns, [
+      'getStatus',
+      'createRequest',
+      'getJob',
+      'checkForUpdates',
+    ]);
     assert.ok(Object.isFrozen(adapter.requiredFns));
     assert.throws(() => {
       (adapter as { requiredFns: unknown }).requiredFns = [];

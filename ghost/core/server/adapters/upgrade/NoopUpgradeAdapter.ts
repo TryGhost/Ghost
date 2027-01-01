@@ -19,4 +19,8 @@ export default class NoopUpgradeAdapter extends UpgradeBase {
   async getJob(id: string): Promise<UpgradeJobResult> {
     return { id, state: 'unknown' };
   }
+
+  async checkForUpdates(): Promise<UpgradeStatus> {
+    throw new UpgradeAdapterError({ code: 'unsupported' });
+  }
 }

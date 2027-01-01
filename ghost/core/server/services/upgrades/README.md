@@ -14,11 +14,17 @@ staff token. Integrations cannot.
 These are an internal API for Ghost Admin, not part of the public Admin API:
 they are undocumented and can change without notice.
 
-| Request                              | Result                                                         |
-| ------------------------------------ | -------------------------------------------------------------- |
-| `GET /ghost/api/admin/upgrades/`     | `{upgrades: [status]}`                                         |
-| `POST /ghost/api/admin/upgrades/`    | HTTP 202 with `{upgrades: [job]}`                              |
-| `GET /ghost/api/admin/upgrades/:id/` | `{upgrades: [job]}`, including `unknown` and `expired` lookups |
+| Request                                  | Result                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------- |
+| `GET /ghost/api/admin/upgrades/`         | `{upgrades: [status]}`                                                 |
+| `POST /ghost/api/admin/upgrades/`        | HTTP 202 with `{upgrades: [job]}`                                      |
+| `GET /ghost/api/admin/upgrades/:id/`     | `{upgrades: [job]}`, including `unknown` and `expired` lookups         |
+| `POST /ghost/api/admin/upgrades/checks/` | HTTP 202 with `{upgrades: [status]}` once the host has started a check |
+
+A check runs in the background on the host. Admin offers one only when the
+status includes `checking`, then polls the status until `checking` is false and
+`checked_at` has moved. The default adapter, or a host without on-demand
+checks, answers `UPGRADE_UNSUPPORTED`.
 
 The API uses snake_case keys (`one_click`, `to_version`, `poll_after_ms`, ...);
 the adapter contract is camelCase.
@@ -46,11 +52,12 @@ unreachable host is a 502 Bad Gateway.
 
 Two database-backed limiters protect these routes across Ghost instances:
 
-- `spam.upgrade_api_block` limits all three routes per IP before
+- `spam.upgrade_api_block` limits all upgrade routes per IP before
   authentication: 600 requests a minute by default, enough for several staff
   polling tabs behind one IP. Each request writes to the `brute` table.
 - `spam.upgrade_block` limits POSTs per staff user: three a minute by default,
-  across IPs. Retries with the same key count too.
+  across IPs. Update requests and checks share it, and retries with the same
+  key count too.
 
 Both return 429 with `Retry-After`. Clients should respect `poll_after_ms` and
 stop polling jobs in a final state.

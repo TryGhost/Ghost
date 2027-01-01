@@ -233,6 +233,31 @@ export default class HttpUpgradeAdapter extends UpgradeBase {
     return upgradeJobResultSchema.parse(response.body);
   }
 
+  async checkForUpdates(): Promise<UpgradeStatus> {
+    const response = await this.#call('POST', '/v1/checks');
+    if (response.status === 200 || response.status === 202) {
+      return upgradeStatusSchema.parse(response.body);
+    }
+    const rejection = errorBodySchema.safeParse(response.body);
+    const code = upgradeErrorCodeSchema.safeParse(rejection.data?.error.code);
+    if (code.success) {
+      throw new UpgradeAdapterError({
+        code: code.data,
+        diagnostics: rejection.data?.error.diagnostics,
+      });
+    }
+    // A host from before on-demand checks has no such endpoint; that is not a failure.
+    if (response.status === 404) {
+      throw new UpgradeAdapterError({ code: 'unsupported' });
+    }
+    if (response.status >= 500) {
+      throw new UpgradeAdapterError({ code: 'unavailable' });
+    }
+    throw new errors.IncorrectUsageError({
+      message: `The update service answered ${response.status} to a check.`,
+    });
+  }
+
   /** Like #request, but an unreachable host is the adapter's `unavailable` rejection. */
   async #call(method: string, route: string, body?: object): Promise<Response> {
     try {

@@ -87,6 +87,8 @@ export interface FakeUpgradeHostSettings {
   activePollMs: number;
   /** Answered by GET /v1. Any other than PROTOCOL is sent unvalidated, as an incompatible host. */
   protocol: number;
+  /** How long a check for updates takes; false answers POST /v1/checks with 404, as an older host. */
+  checkMs: number | false;
 }
 
 export type FakeUpgradeHostOptions = Partial<FakeUpgradeHostSettings> & {
@@ -176,6 +178,9 @@ export class FakeUpgradeHost extends FakeServer {
   private readonly jobsById = new Map<string, FakeJob>();
   private readonly _requests: CreateUpgradeRequest[] = [];
   private readonly _violations: string[] = [];
+  private checkStartedAt: number | null = null;
+  private checkedAt = Date.now();
+  private _checks = 0;
 
   constructor(options: FakeUpgradeHostOptions = {}) {
     const { port, ...settings } = options;
@@ -190,6 +195,7 @@ export class FakeUpgradeHost extends FakeServer {
       stageMs: 1000,
       activePollMs: 2000,
       protocol: PROTOCOL,
+      checkMs: 3000,
       ...settings,
     };
   }
@@ -205,6 +211,11 @@ export class FakeUpgradeHost extends FakeServer {
 
   get jobs(): UpgradeJob[] {
     return [...this.jobsById.values()].map((job) => this.view(job));
+  }
+
+  /** How many checks for updates the host was asked to start. */
+  get checks(): number {
+    return this._checks;
   }
 
   /** Responses the fake refused to send because they broke the protocol. */
@@ -255,6 +266,23 @@ export class FakeUpgradeHost extends FakeServer {
       this.handleRequest(req.body, res);
     });
 
+    this.app.post('/v1/checks', (_req, res) => {
+      if (this.settings.checkMs === false) {
+        this.reject(res, 404, 'not-found');
+        return;
+      }
+      if (this.activeJob()) {
+        this.reject(res, 409, 'busy', availabilityDiagnostics.busy);
+        return;
+      }
+      this._checks += 1;
+      // A check already running is joined, not restarted.
+      if (!this.checking()) {
+        this.checkStartedAt = Date.now();
+      }
+      this.send(res, 202, 'status', this.status());
+    });
+
     this.app.get('/v1/jobs/:id', (req, res) => {
       const { id } = req.params;
       if (!upgradeJobIdSchema.safeParse(id).success) {
@@ -265,9 +293,12 @@ export class FakeUpgradeHost extends FakeServer {
       this.send(res, 200, 'lookup', job ? this.view(job) : { id, state: 'unknown' });
     });
 
-    this.app.all(['/v1', '/v1/status', '/v1/requests', '/v1/jobs/:id'], (_req, res) => {
-      this.reject(res, 405, 'method-not-allowed');
-    });
+    this.app.all(
+      ['/v1', '/v1/status', '/v1/requests', '/v1/checks', '/v1/jobs/:id'],
+      (_req, res) => {
+        this.reject(res, 405, 'method-not-allowed');
+      },
+    );
 
     this.app.use((_req, res) => {
       this.reject(res, 404, 'not-found');
@@ -353,9 +384,28 @@ export class FakeUpgradeHost extends FakeServer {
       : [{ component: 'ghost', fromVersion: currentVersion, toVersion: targetVersion }];
   }
 
+  /** Whether a check is running; one that has run its time finishes here. */
+  private checking(): boolean {
+    const { checkMs } = this.settings;
+    if (this.checkStartedAt === null || checkMs === false) {
+      return false;
+    }
+    if (Date.now() - this.checkStartedAt < checkMs) {
+      return true;
+    }
+    this.checkedAt = this.checkStartedAt + checkMs;
+    this.checkStartedAt = null;
+    return false;
+  }
+
   private status(): UpgradeStatus {
     const active = this.activeJob();
     const availability = active ? 'busy' : this.settings.availability;
+    const checking = this.checking();
+    const checks =
+      this.settings.checkMs === false
+        ? {}
+        : { checking, checkedAt: new Date(this.checkedAt).toISOString() };
     return {
       supported: true,
       availability,
@@ -364,7 +414,8 @@ export class FakeUpgradeHost extends FakeServer {
       oneClick: this.oneClick(),
       manual: this.settings.manual,
       activeJobId: active?.id ?? null,
-      pollAfterMs: active ? this.settings.activePollMs : 30000,
+      pollAfterMs: active ? this.settings.activePollMs : checking ? 1000 : 30000,
+      ...checks,
       diagnostics: availability === 'ready' || active ? [] : availabilityDiagnostics[availability],
     };
   }

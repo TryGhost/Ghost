@@ -42,6 +42,7 @@ Construction makes no requests, so Ghost boots whether or not the host is up.
 | `GET /v1/status`    | The base status body                                                        |
 | `POST /v1/requests` | `202` with the new job, `200` with the original job for a replay            |
 | `GET /v1/jobs/:id`  | The job, or `{id, state: 'unknown' \| 'expired'}`                           |
+| `POST /v1/checks`   | `202` with the status once a check has started; a `404` is `unsupported`    |
 
 Rejections are `{error: {code, diagnostics?}}` with the base error codes. A
 missing socket, an unresolvable or unreachable host, a refused connection, a

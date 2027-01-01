@@ -7,11 +7,16 @@ import type {
 
 /** Host-managed upgrades. Construction must not perform I/O or require a host connection. */
 export abstract class UpgradeBase {
-  declare readonly requiredFns: readonly ['getStatus', 'createRequest', 'getJob'];
+  declare readonly requiredFns: readonly [
+    'getStatus',
+    'createRequest',
+    'getJob',
+    'checkForUpdates',
+  ];
 
   constructor(_config: object = {}) {
     Object.defineProperty(this, 'requiredFns', {
-      value: Object.freeze(['getStatus', 'createRequest', 'getJob']),
+      value: Object.freeze(['getStatus', 'createRequest', 'getJob', 'checkForUpdates']),
       writable: false,
     });
   }
@@ -27,4 +32,10 @@ export abstract class UpgradeBase {
 
   /** Resolves `unknown`/`expired` for absent records; throws only for temporary failures. */
   abstract getJob(id: string): Promise<UpgradeJobResult>;
+
+  /**
+   * Starts a check for updates without waiting for it to finish, and resolves the
+   * status. Rejects with `unsupported` when the host cannot check on demand.
+   */
+  abstract checkForUpdates(): Promise<UpgradeStatus>;
 }

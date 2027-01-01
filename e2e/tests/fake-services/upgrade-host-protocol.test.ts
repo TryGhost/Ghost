@@ -134,6 +134,31 @@ test.describe('Fake upgrade host - protocol fixtures', () => {
       });
     });
 
+    test('runs a check in the background, or answers 404 as an older host', async () => {
+      host.configure({ checkMs: 200 });
+      const idle = await call(base, 'GET', '/v1/status');
+      expect(idle.body).toMatchObject({ checking: false });
+
+      const started = await call(base, 'POST', '/v1/checks');
+      expect(started.status).toBe(202);
+      expect(started.body).toMatchObject({ checking: true });
+
+      await expect
+        .poll(async () => (await call(base, 'GET', '/v1/status')).body)
+        .toMatchObject({ checking: false });
+      const after = (await call(base, 'GET', '/v1/status')).body as { checkedAt: string };
+      expect(Date.parse(after.checkedAt)).toBeGreaterThan(
+        Date.parse((idle.body as { checkedAt: string }).checkedAt),
+      );
+
+      host.configure({ checkMs: false });
+      expect(await call(base, 'POST', '/v1/checks')).toEqual({
+        status: 404,
+        body: { error: { code: 'not-found' } },
+      });
+      expect((await call(base, 'GET', '/v1/status')).body).not.toHaveProperty('checking');
+    });
+
     test('walks a job through its stages by hand to the configured outcome', async () => {
       host.configure({ stageMs: null, outcome: 'restored' });
       const key = 'a'.repeat(64);

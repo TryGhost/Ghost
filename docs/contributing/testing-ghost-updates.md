@@ -21,8 +21,8 @@ pnpm dev:fake-upgrades
 This starts the normal development environment, plus the fake upgrade host
 running in Docker on port `4011`, with Ghost's `HttpUpgradeAdapter` pointed at
 its `url`. Open Settings → About to see a
-one-click Ghost update, a manual stack update, and the stages of an update you
-request.
+one-click Ghost update, a manual stack update, the stages of an update you
+request, and a **Check for updates** button whose check takes three seconds.
 
 Choose what the fake does with environment variables:
 

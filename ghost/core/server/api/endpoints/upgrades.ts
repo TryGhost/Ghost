@@ -94,6 +94,16 @@ const controller = {
     },
   },
 
+  check: {
+    headers: noCacheInvalidation,
+    statusCode: 202,
+    // Whoever may request an update may ask the host to look for one.
+    permissions: { method: 'add' },
+    async query() {
+      return toApi(await upgrades.service.checkForUpdates());
+    },
+  },
+
   read: {
     headers: noCacheInvalidation,
     options: ['id'],
@@ -106,6 +116,11 @@ const controller = {
       return toApi(await upgrades.service.getJob(parseJobId(frame)));
     },
   },
-} satisfies Controller<{ browse: UpgradeFrame; add: UpgradeFrame; read: UpgradeFrame }>;
+} satisfies Controller<{
+  browse: UpgradeFrame;
+  add: UpgradeFrame;
+  check: UpgradeFrame;
+  read: UpgradeFrame;
+}>;
 
 module.exports = controller;

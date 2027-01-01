@@ -11,12 +11,12 @@ checks and recovery.
 Ghost ships `HttpUpgradeAdapter`, which talks to a host's upgrade API over a
 Unix socket (see Ghost's `core/server/adapters/upgrade/README.md`), and
 `NoopUpgradeAdapter` as the default. It reports
-`{supported: false, reason: 'not-configured'}`, rejects requests as
+`{supported: false, reason: 'not-configured'}`, rejects requests and checks as
 `unsupported` and looks every job up as `unknown`.
 
 ## Contract
 
-An adapter extends `UpgradeBase` and implements three methods. Construction
+An adapter extends `UpgradeBase` and implements four methods. Construction
 must not perform I/O or require the host to be reachable: Ghost boots whether
 or not the host is running.
 
@@ -31,7 +31,9 @@ or not the host is running.
   Each entry names its `component` (`ghost`, `stack`, ...) and its
   `fromVersion`/`toVersion`. Availability is `ready`, `busy`, `unavailable`,
   `stale` (the host executor stopped reporting) or `incompatible` (protocol
-  mismatch).
+  mismatch). A host that can check for updates on demand reports `checking`
+  (true while a check runs) and `checkedAt`, when it last finished one. Admin
+  offers a check only when `checking` is present.
 
 - `createRequest({component, toVersion, idempotencyKey})` durably accepts an
   update and resolves the host's job. A call with an `idempotencyKey` the host
@@ -43,6 +45,9 @@ or not the host is running.
 - `getJob(id)` resolves the job, or `{id, state: 'unknown'}` /
   `{id, state: 'expired'}` for records the host does not have or no longer
   keeps. Throw only for temporary failures.
+- `checkForUpdates()` starts a check without waiting for it to finish and
+  resolves the status, usually with `checking: true`. Reject with
+  `unsupported` when the host cannot check on demand.
 
 Expected rejections throw `UpgradeAdapterError` with one of `unsupported`,
 `unavailable`, `busy`, `target-unapproved`, `idempotency-conflict` or
