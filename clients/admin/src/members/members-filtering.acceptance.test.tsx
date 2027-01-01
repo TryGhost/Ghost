@@ -443,6 +443,24 @@ describe('Members list', () => {
     await expect.element(membersScreen.link('Alice Alpha')).toBeVisible();
   });
 
+  it('keeps Filter beside the other actions and focuses the new chip from either button', async () => {
+    fakeMembers([member({ name: 'Alice' })]);
+    await renderAdminApp('/members');
+
+    await membersScreen.openFilterField('Name');
+    const name = page.getByRole('textbox', { name: 'Enter name...', exact: true });
+    await expect.element(name).toHaveFocus();
+    await name.fill('Alice');
+    await expect.element(membersScreen.filterButton()).toBeVisible();
+
+    await membersScreen.addFilterButton().click();
+    await page.getByRole('option', { name: 'Email', exact: true }).click();
+    await expect
+      .element(page.getByRole('textbox', { name: 'Enter email...', exact: true }))
+      .toHaveFocus();
+    await expect.element(name).toHaveValue('Alice');
+  });
+
   // A navigation that lands while the list is syncing its filters to the URL must not be
   // overwritten: leaving a saved view and clicking straight back lands on the view.
   it('reopens a saved view clicked straight after leaving it', async () => {

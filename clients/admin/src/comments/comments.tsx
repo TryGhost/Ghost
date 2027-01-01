@@ -13,7 +13,7 @@ import {
   SheetContent,
   SheetTitle,
 } from '@tryghost/shade/components';
-import { FilterBar, PageHeader, createFilter, useMobileFilters } from '@tryghost/shade/patterns';
+import { PageHeader, createFilter } from '@tryghost/shade/patterns';
 import { ListPage } from '@tryghost/shade/page-templates';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { adminCommentIncludes, useBrowseComments } from '@tryghost/admin-x-framework/api/comments';
@@ -135,7 +135,6 @@ const CommentsPage: React.FC<{
     (analyticsEnabled && !timezoneReady) || (isFetching && !isFetchingNextPage && !isRefetching);
   const resetKey = effectiveFilter ?? '';
   const hasFilters = filters.length > 0;
-  const mobileFilters = useMobileFilters();
   const [filterBarContainer, setFilterBarContainer] = useState<HTMLDivElement | null>(null);
   const hasSharedFilters =
     analyticsEnabled && (hasFilters || analytics.range !== STATS_RANGES.allTime.value);
@@ -208,7 +207,7 @@ const CommentsPage: React.FC<{
             <PageHeader.Left>
               <PageHeader.Title>Comments</PageHeader.Title>
             </PageHeader.Left>
-            {((!singleCommentId && (!hasFilters || mobileFilters)) || analyticsEnabled) && (
+            {!singleCommentId && (
               <PageHeader.Actions>
                 <PageHeader.ActionGroup>
                   {showAnalytics && !wideLayout && (
@@ -224,15 +223,13 @@ const CommentsPage: React.FC<{
                       <span className="hidden sm:inline">Analytics</span>
                     </PageHeader.Action>
                   )}
-                  {!singleCommentId && (!hasFilters || mobileFilters) && (
-                    <CommentsFilters
-                      barContainer={filterBarContainer}
-                      filters={filters}
-                      includeDateFilter={!analyticsEnabled}
-                      siteTimezone={timezone}
-                      onFiltersChange={setFilters}
-                    />
-                  )}
+                  <CommentsFilters
+                    barContainer={filterBarContainer}
+                    filters={filters}
+                    includeDateFilter={!analyticsEnabled}
+                    siteTimezone={timezone}
+                    onFiltersChange={setFilters}
+                  />
                   {analyticsEnabled && (
                     <CommentsDateRangeSelect
                       customRange={analytics.customRange}
@@ -246,17 +243,7 @@ const CommentsPage: React.FC<{
               </PageHeader.Actions>
             )}
           </PageHeader>
-          {!singleCommentId && hasFilters && mobileFilters && <div ref={setFilterBarContainer} />}
-          {!singleCommentId && hasFilters && !mobileFilters && (
-            <FilterBar>
-              <CommentsFilters
-                filters={filters}
-                includeDateFilter={!analyticsEnabled}
-                siteTimezone={timezone}
-                onFiltersChange={setFilters}
-              />
-            </FilterBar>
-          )}
+          {!singleCommentId && <div ref={setFilterBarContainer} className="empty:hidden" />}
         </ListPage.Header>
         <ListPage.Body>
           {analyticsEnabled && wideLayout ? (

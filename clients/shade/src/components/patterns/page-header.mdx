@@ -89,29 +89,52 @@ corners. Compose
 accessible state and event handlers reach the underlying control. Dropdown and
 popover triggers retain the inset pressed treatment while expanded.
 
-Use `addButton={<Filters.Trigger />}` and `keyboardShortcut="f"` on `Filters`
-for the standard page filter control. `Filters.Trigger` reads filter state from
-its parent and owns the label, icon, responsive treatment and button chrome. It
-uses `PageHeader.FilterTrigger` for the empty Admin 7 header and becomes the
-compact Add filter button in an active FilterBar. The header trigger advertises
-the shortcut that Filters binds, including the F tooltip. Generic actions can
-pass `shortcut` when the screen implements a matching shortcut. It also sets
-`aria-keyshortcuts`, so never pass it for a key nothing handles.
+### List filters
+
+Keep **Filter** in the header as people add conditions. Use one `Filters`
+inside the action group and pass it a `barContainer` below the header.
+Keep that container mounted, even when empty. Shade renders the chips,
+the **+** button and any filter actions there only while filters are active.
 
 ```tsx
-<Filters
-  addButton={<Filters.Trigger />}
-  fields={fields}
-  filters={filters}
-  keyboardShortcut="f"
-  onChange={setFilters}
-/>
+// Inside the list component
+const [barContainer, setBarContainer] = useState<HTMLDivElement | null>(null);
+
+<ListPage.Header>
+  <PageHeader sticky={false} blurredBackground={false}>
+    <PageHeader.Left>{/* title */}</PageHeader.Left>
+    <PageHeader.Actions>
+      <PageHeader.ActionGroup>
+        <Filters
+          addButton={<Filters.Trigger />}
+          barContainer={barContainer}
+          fields={fields}
+          filters={filters}
+          keyboardShortcut="f"
+          onChange={setFilters}
+        />
+      </PageHeader.ActionGroup>
+    </PageHeader.Actions>
+  </PageHeader>
+  <Box ref={setBarContainer} className="empty:hidden" />
+</ListPage.Header>
 ```
 
-Do not duplicate `addButtonClassName`, icons or Filter/Add filter label conditions
-in pages; the shared trigger owns them. Once filters are applied the add button
-uses the list icon; analytics screens set `fallbackStyle="funnel-plus"` to keep
-the funnel icon.
+On desktop, **Filter** and **+** open the same picker beside the button
+used. Switching buttons starts a fresh selection and keeps the applied
+filters. Escape returns focus to the button that opened the picker.
+The **F** shortcut opens the header picker. When every field is in use
+and repeats are off, Shade disables **Filter** and hides **+**.
+On mobile the header control opens the filter sheet.
+
+For a bar without a header control, such as a saved member segment,
+omit `barContainer` and render `Filters` inside `FilterBar`. With active
+filters, the bar shows **+** regardless of `fallbackStyle`.
+
+`Filters.Trigger` owns the label, icon, shortcut tooltip and responsive
+styling. Generic actions can pass `shortcut` when the screen implements
+a matching shortcut. It also sets `aria-keyshortcuts`, so never pass it
+for a key nothing handles.
 
 ## Tooltips and focus
 
@@ -151,8 +174,8 @@ state, debounce, URL updates and filtering belong to the feature, not PageHeader
 
 <Canvas of={PageHeaderStories.ExpandedSearch} />
 
-When filters are active, move their chips into the separate FilterBar row so they
-can wrap without crowding the title. Keep the remaining header actions in order.
+Keep the chips in a separate row so they can wrap without crowding the title.
+The header actions stay in the same order as filters change.
 
 <Canvas of={PageHeaderStories.FilteredList} />
 

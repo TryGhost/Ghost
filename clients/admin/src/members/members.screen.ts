@@ -32,6 +32,8 @@ export const membersScreen = {
   showAllButton: () => page.getByRole('button', { name: showAllButton }),
   emptyState: () => page.getByText('Start building your audience'),
   actionsButton: () => page.getByTestId(membersActions),
+  filterButton: () => page.getByRole('button', { name: filterButton, exact: true }),
+  addFilterButton: () => page.getByRole('button', { name: addFilterButton, exact: true }),
   loadMoreButton: () => page.getByRole('button', { name: loadMoreButton }),
   dialog: () => page.getByRole('dialog'),
   menuItem: (name: string | RegExp) => page.getByRole('menuitem', { name }),
@@ -109,9 +111,7 @@ export const membersScreen = {
   },
 
   async openFilterField(field: string): Promise<void> {
-    // The trigger relabels from "Filter" to "Add filter" once a filter exists.
-    const buttonName = new RegExp(`^(${filterButton}|${addFilterButton})$`);
-    await page.getByRole('button', { name: buttonName }).click();
+    await membersScreen.filterButton().click();
     await page.getByRole('option', { name: field, exact: true }).click();
   },
 };

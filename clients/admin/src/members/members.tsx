@@ -32,7 +32,6 @@ import { SaveSegmentPopover } from './segments/save-segment-popover';
 import { segmentPath } from './segments/segment-path';
 import {
   MembersCount,
-  MembersFilterBar,
   MembersFilterButton,
   MembersMobileSearchRow,
   MembersResults,
@@ -105,15 +104,14 @@ function AllMembersFilterActions() {
 
 function AllMembers() {
   const mobileFilters = useMobileFilters();
-  const { settings, filters, list } = useMembersScreen();
-  const hasFilters = filters.filters.length > 0;
+  const { settings, filters, list, setFilterBarContainer } = useMembersScreen();
   const showControls = filters.hasFilterOrSearch || list.total > 0;
   const showHelpCards =
     !filters.hasFilterOrSearch &&
     !list.isLoading &&
     !list.isError &&
     list.total < MEMBERS_HELP_CARDS_LIMIT;
-  const filterButton = showControls && (!hasFilters || mobileFilters) && (
+  const filterButton = showControls && (
     <MembersFilterButton>
       <AllMembersFilterActions />
     </MembersFilterButton>
@@ -146,11 +144,7 @@ function AllMembers() {
           </PageHeader.Actions>
         </PageHeader>
         {showControls && <MembersMobileSearchRow />}
-        {showControls && hasFilters && (
-          <MembersFilterBar>
-            <AllMembersFilterActions />
-          </MembersFilterBar>
-        )}
+        {showControls && <div ref={setFilterBarContainer} className="empty:hidden" />}
         <MembersSubscriptionsBanner />
       </MembersScreen.Header>
       <MembersScreen.Body>

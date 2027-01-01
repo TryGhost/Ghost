@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { Inline, Stack } from '@/components/primitives';
-import { FilterBar } from '@/components/patterns/filter-bar';
+import { Box, Inline, Stack } from '@/components/primitives';
 import { PageHeader } from '@/components/patterns/page-header';
 import { useShade } from '@/providers/shade-context';
 import ShadeApp from '@/shade-app';
@@ -1128,23 +1127,26 @@ export const GroupPreviewLimit: Story = {
   },
 };
 
-function HeaderTriggerExample({ disabled = false }: { disabled?: boolean }) {
+function HeaderTriggerExample() {
   const { darkMode } = useShade();
   const [filters, setFilters] = useState<Filter[]>([]);
-  const control = (
-    <Filters
-      addButton={<Filters.Trigger disabled={disabled} />}
-      fields={basicFields}
-      filters={filters}
-      keyboardShortcut={disabled ? undefined : 'f'}
-      onChange={setFilters}
-    />
-  );
+  const [barContainer, setBarContainer] = useState<HTMLDivElement | null>(null);
   return (
     <ShadeApp className="h-auto!" darkMode={darkMode}>
-      <PageHeader.ActionGroup>
-        {filters.length ? <FilterBar>{control}</FilterBar> : control}
-      </PageHeader.ActionGroup>
+      <Stack gap="md">
+        <PageHeader.ActionGroup>
+          <Filters
+            addButton={<Filters.Trigger />}
+            allowMultiple={false}
+            barContainer={barContainer}
+            fields={basicFields}
+            filters={filters}
+            keyboardShortcut="f"
+            onChange={setFilters}
+          />
+        </PageHeader.ActionGroup>
+        <Box ref={setBarContainer} className="empty:hidden" />
+      </Stack>
     </ShadeApp>
   );
 }
@@ -1154,16 +1156,11 @@ export const HeaderTrigger: Story = {
     docs: {
       description: {
         story:
-          'Shared header trigger: hover for its shortcut, tab for focus, and choose a filter to see the compact add button. The disabled control stays inert.',
+          'Press F or click Filter to choose a field. Try adding the next field with +. Once every field is in use, Filter stays visible and disabled.',
       },
     },
   },
-  render: () => (
-    <Stack gap="md">
-      <HeaderTriggerExample />
-      <HeaderTriggerExample disabled />
-    </Stack>
-  ),
+  render: () => <HeaderTriggerExample />,
 };
 
 export const InlineFieldPicker: Story = {

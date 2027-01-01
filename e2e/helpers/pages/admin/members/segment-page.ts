@@ -1,5 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 import { MembersListPage } from './members-list-page';
+import { addFilterButton, filterButton } from '@tryghost/test-data/selectors/members';
 
 export class SegmentPage extends MembersListPage {
   readonly breadcrumb: Locator;
@@ -11,7 +12,8 @@ export class SegmentPage extends MembersListPage {
   readonly deleteDialog: Locator;
 
   constructor(page: Page, slug: string) {
-    super(page);
+    // Segments only have the bar trigger, which is labelled Filter on an empty draft.
+    super(page, new RegExp(`^(${filterButton}|${addFilterButton})$`));
     this.pageUrl = `/ghost/#/members/segments/${slug}`;
     this.breadcrumb = page.getByRole('navigation', { name: 'breadcrumb' });
     this.membersBreadcrumbLink = this.breadcrumb.getByRole('link', { name: 'Members' });

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 import {
   currentRoute,
   currentUserResponse,
   fakeAdminEndpoint,
+  fakePages,
   fakePosts,
   fakePostsListScreen,
   fakeTags,
@@ -33,6 +35,18 @@ describe('Posts list filters', () => {
     fakePostsListScreen();
   });
 
+  it('keeps Filter available after adding the first page filter', async () => {
+    fakePages([]);
+    await renderAdminApp('/pages');
+
+    await postsListScreen.addFilter('Page type', 'Draft pages');
+    await expect.element(postsListScreen.addFilterButton()).toBeVisible();
+
+    await postsListScreen.filterButton().click();
+    await postsListScreen.filterFieldOption('Featured').click();
+    await expect.poll(currentRoute).toBe('/pages?type=draft&featured=true');
+  });
+
   it('hydrates a chip from the URL', async () => {
     fakePosts([post({ title: 'A draft', status: 'draft' })]);
     await renderAdminApp('/posts?type=draft');
@@ -52,7 +66,7 @@ describe('Posts list filters', () => {
     fakeAdminEndpoint('GET', /^\/tags\/\?.*slug/, { tags: [halloween] });
     await renderAdminApp('/posts');
 
-    await postsListScreen.addFilterButton().click();
+    await postsListScreen.filterButton().click();
     await postsListScreen.filterFieldOption('Tag').click();
     await expect.element(postsListScreen.filterValueOption('News')).toBeVisible();
     await postsListScreen.filterSearchInput().fill('Halloween');
@@ -114,7 +128,7 @@ describe('Posts list filters', () => {
     fakePosts([]);
     await renderAdminApp('/posts?type=published');
 
-    await postsListScreen.addFilterButton().click();
+    await postsListScreen.filterButton().click();
     await postsListScreen.filterFieldOption('Featured').click();
 
     await expect.element(postsListScreen.filterBar()).toMatchTextContent(/Post\s*is\s*Featured/);
@@ -230,7 +244,7 @@ describe('Posts list filters', () => {
       fakePosts([]);
       await renderAdminApp('/posts', asRole('Contributor'));
 
-      await postsListScreen.addFilterButton().click();
+      await postsListScreen.filterButton().click();
 
       await expect.element(postsListScreen.filterFieldOption('Post type')).toBeVisible();
       await expect.element(postsListScreen.filterFieldOption('Featured')).toBeVisible();
@@ -239,11 +253,26 @@ describe('Posts list filters', () => {
       await expect(postsListScreen.filterFieldOption('Tag')).toHaveCount(0);
     });
 
+    it('disables Filter and hides + only while every available field is in use', async () => {
+      fakePosts([]);
+      await renderAdminApp('/posts?type=draft', asRole('Contributor'));
+
+      await postsListScreen.addFilterButton().click();
+      await postsListScreen.filterFieldOption('Featured').click();
+      await expect.element(postsListScreen.filterButton()).toBeDisabled();
+      await expect(postsListScreen.addFilterButton()).toHaveCount(0);
+      await userEvent.keyboard('f');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      await postsListScreen.filterValueButton('Clear').click();
+      await expect.element(postsListScreen.filterButton()).toBeEnabled();
+    });
+
     it('hides the author filter from an author', async () => {
       fakePosts([]);
       await renderAdminApp('/posts', asRole('Author'));
 
-      await postsListScreen.addFilterButton().click();
+      await postsListScreen.filterButton().click();
 
       await expect.element(postsListScreen.filterFieldOption('Tag')).toBeVisible();
       await expect(postsListScreen.filterFieldOption('Author')).toHaveCount(0);
@@ -253,7 +282,7 @@ describe('Posts list filters', () => {
       fakePosts([]);
       await renderAdminApp('/posts', asRole('Administrator'));
 
-      await postsListScreen.addFilterButton().click();
+      await postsListScreen.filterButton().click();
 
       await expect.element(postsListScreen.filterFieldOption('Post type')).toBeVisible();
       await expect.element(postsListScreen.filterFieldOption('Featured')).toBeVisible();

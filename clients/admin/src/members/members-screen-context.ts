@@ -38,8 +38,8 @@ export interface MembersScreenState {
   list: MembersScreenList;
   search: MembersScreenSearch;
   multipleActiveSubscriptions: { count: number; hasResolvedCount: boolean };
-  mobileFilterBar: HTMLDivElement | null;
-  setMobileFilterBar: (element: HTMLDivElement | null) => void;
+  filterBarContainer: HTMLDivElement | null;
+  setFilterBarContainer: (element: HTMLDivElement | null) => void;
 }
 
 export const MembersScreenContext = createContext<MembersScreenState | null>(null);

@@ -35,7 +35,7 @@ export class MembersListPage extends AdminPage {
   // on the detail route from one the list navigated back out of.
   readonly memberDetailScreen: Locator;
 
-  constructor(page: Page) {
+  constructor(page: Page, filterButtonName: string | RegExp = membersSel.filterButton) {
     super(page);
     this.pageUrl = '/ghost/#/members';
 
@@ -44,9 +44,7 @@ export class MembersListPage extends AdminPage {
     this.searchInput = page.getByTestId(membersSel.membersSearchInput);
     this.actionsButton = page.getByTestId(membersSel.membersActions);
     this.newMemberButton = page.getByRole('link', { name: membersSel.newMemberLink });
-    this.filterButton = page.getByRole('button', {
-      name: new RegExp(`^(${membersSel.filterButton}|${membersSel.addFilterButton})$`),
-    });
+    this.filterButton = page.getByRole('button', { name: filterButtonName, exact: true });
     this.clearFiltersButton = page.getByRole('button', { name: membersSel.clearFiltersButton });
     this.emptyState = page.getByText(membersSel.emptyStateText);
     this.addYourselfButton = page.getByRole('button', { name: membersSel.addYourselfButton });

@@ -35,7 +35,7 @@ export function MembersScreen({ settings, filterState, children }: MembersScreen
   const { largeTitles } = usePageChrome();
   const { filters, nql, listFilter, search, setSearch, setFilters, clearAll, hasFilterOrSearch } =
     filterState;
-  const [mobileFilterBar, setMobileFilterBar] = useState<HTMLDivElement | null>(null);
+  const [filterBarContainer, setFilterBarContainer] = useState<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
 
   const [isMobileSearchOpen, setMobileSearchOpen] = useState(search.length > 0);
@@ -110,8 +110,8 @@ export function MembersScreen({ settings, filterState, children }: MembersScreen
       count: multipleActiveSubscriptions.count,
       hasResolvedCount: multipleActiveSubscriptions.hasResolvedCount,
     },
-    mobileFilterBar,
-    setMobileFilterBar,
+    filterBarContainer,
+    setFilterBarContainer,
   };
 
   return (
@@ -211,12 +211,12 @@ interface MembersFilterControlsProps {
 }
 
 export function MembersFilterButton({ sheetClear, children }: MembersFilterControlsProps) {
-  const { filters, mobileFilterBar, multipleActiveSubscriptions } = useMembersScreen();
+  const { filters, filterBarContainer, multipleActiveSubscriptions } = useMembersScreen();
 
   return (
     <MembersFilters
+      barContainer={filterBarContainer}
       filters={filters.filters}
-      mobileBarContainer={mobileFilterBar}
       multipleActiveSubscriptionsCount={multipleActiveSubscriptions.count}
       sheetClear={sheetClear}
       onFiltersChange={filters.setFilters}
@@ -228,10 +228,10 @@ export function MembersFilterButton({ sheetClear, children }: MembersFilterContr
 
 export function MembersFilterBar({ sheetClear, children }: MembersFilterControlsProps) {
   const mobileFilters = useMobileFilters();
-  const { filters, setMobileFilterBar, multipleActiveSubscriptions } = useMembersScreen();
+  const { filters, setFilterBarContainer, multipleActiveSubscriptions } = useMembersScreen();
 
   if (mobileFilters) {
-    return filters.filters.length > 0 ? <div ref={setMobileFilterBar} /> : null;
+    return filters.filters.length > 0 ? <div ref={setFilterBarContainer} /> : null;
   }
 
   return (

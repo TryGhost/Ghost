@@ -3,7 +3,7 @@ import { LoadingIndicator } from '@tryghost/shade/components';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
 import { LoadMoreButton, useScrollRestoration } from '@/shared/virtual-list';
 import { cn, LucideIcon } from '@tryghost/shade/utils';
-import { FilterBar, PageHeader, useMobileFilters } from '@tryghost/shade/patterns';
+import { PageHeader } from '@tryghost/shade/patterns';
 import { PostListRow } from './components/post-list-row';
 import { usePresence, usePresenceEnabled } from '@/shared/presence/use-presence';
 import { usePresenceByResource } from '@/shared/presence/use-presence-by-resource';
@@ -138,8 +138,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
 
   // A sort alone makes the view saveable without opening the chip bar, so
   // the save-view control falls back to the top row when the bar is hidden.
-  const showFilterBar = hasFilters;
-  const showViewActionsInHeader = canManageView && !showFilterBar;
+  const showViewActionsInHeader = canManageView && !hasFilters;
   // Under a large title the header draws its own separator (ListPage)
   const { largeTitles } = usePageChrome();
 
@@ -302,7 +301,6 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
 
   runPostActionRef.current = runPostAction;
 
-  const mobileFilters = useMobileFilters();
   const [filterBarContainer, setFilterBarContainer] = useState<HTMLDivElement | null>(null);
   const { visitorCounts, memberCounts } = usePostAnalyticsCounts({
     items,
@@ -319,34 +317,25 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
               <PageHeader.Left>
                 <PageHeader.Title>{copy.title}</PageHeader.Title>
               </PageHeader.Left>
-              {/* Sort and the primary button live in the top row,
-                                as on the members list. The filter trigger joins
-                                them only while there is nothing to show — once
-                                there is, it moves down into a full-width row,
-                                because chips need the width and would otherwise
-                                crowd the title. */}
               <PageHeader.Actions>
                 <PageHeader.ActionGroup>
-                  {(!showFilterBar || mobileFilters) && (
-                    <PostsFilters
-                      barContainer={filterBarContainer}
-                      currentUser={currentUser}
-                      filters={filters}
-                      iconOnly={true}
-                      params={params}
-                      resource={resource}
-                      viewActions={
-                        mobileFilters && canManageView ? (
-                          <ManagePostViewPopover
-                            activeView={activeView}
-                            params={params}
-                            resource={resource}
-                          />
-                        ) : undefined
-                      }
-                      onFiltersChange={setFilters}
-                    />
-                  )}
+                  <PostsFilters
+                    barContainer={filterBarContainer}
+                    currentUser={currentUser}
+                    filters={filters}
+                    params={params}
+                    resource={resource}
+                    viewActions={
+                      canManageView && (
+                        <ManagePostViewPopover
+                          activeView={activeView}
+                          params={params}
+                          resource={resource}
+                        />
+                      )
+                    }
+                    onFiltersChange={setFilters}
+                  />
                   <PostsSortMenu order={order} onOrderChange={setOrder} />
                   {showViewActionsInHeader && (
                     <ManagePostViewPopover
@@ -372,27 +361,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                 </PageHeader.ActionGroup>
               </PageHeader.Actions>
             </PageHeader>
-            {mobileFilters && showFilterBar && <div ref={setFilterBarContainer} />}
-            {showFilterBar && !mobileFilters && (
-              <FilterBar>
-                <PostsFilters
-                  currentUser={currentUser}
-                  filters={filters}
-                  params={params}
-                  resource={resource}
-                  viewActions={
-                    canManageView && (
-                      <ManagePostViewPopover
-                        activeView={activeView}
-                        params={params}
-                        resource={resource}
-                      />
-                    )
-                  }
-                  onFiltersChange={setFilters}
-                />
-              </FilterBar>
-            )}
+            <div ref={setFilterBarContainer} className="empty:hidden" data-testid="posts-filters" />
           </ListPage.Header>
           <ListPage.Body>
             {isLoading ? (
