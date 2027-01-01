@@ -7,11 +7,11 @@ import {
 } from '@tryghost/admin-x-framework/api/app-installations';
 import { Failed } from './failed';
 import { Review } from './review';
-import { ReviewDialog } from './review-dialog';
 import { REVIEW_CHANGED } from './review-header';
+import { ConsentScreen } from '@/shared/consent-screen';
 import { type InstallFailure, apiErrorOf, installFailureOf } from '@/apps/lib/install-failure';
 
-interface ApproveChangesDialogProps {
+interface ApproveChangesProps {
   preview: ApprovalPreview;
   /** Whether this review replaced one Ghost refused to approve as outdated. */
   afterOutdatedReview: boolean;
@@ -22,7 +22,7 @@ interface ApproveChangesDialogProps {
 }
 
 /** The review of a suspended app's pending manifest, approving exactly what was reviewed. */
-export const ApproveChangesDialog: React.FC<ApproveChangesDialogProps> = ({
+export const ApproveChanges: React.FC<ApproveChangesProps> = ({
   preview,
   afterOutdatedReview,
   onClose,
@@ -56,7 +56,11 @@ export const ApproveChangesDialog: React.FC<ApproveChangesDialogProps> = ({
   };
 
   return (
-    <ReviewDialog locked={approve.isPending} onClose={onClose}>
+    <ConsentScreen
+      key={failure ? 'failed' : 'review'}
+      testId="app-install-dialog"
+      onCancel={approve.isPending ? undefined : onClose}
+    >
       {failure ? (
         <Failed
           attempted="approve"
@@ -73,6 +77,6 @@ export const ApproveChangesDialog: React.FC<ApproveChangesDialogProps> = ({
           onConfirm={() => void approveReviewed()}
         />
       )}
-    </ReviewDialog>
+    </ConsentScreen>
   );
 };

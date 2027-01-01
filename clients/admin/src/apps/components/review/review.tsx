@@ -1,14 +1,14 @@
 import React from 'react';
-import { Button, DialogFooter } from '@tryghost/shade/components';
-import { Stack } from '@tryghost/shade/primitives';
+import { Stack, Text } from '@tryghost/shade/primitives';
 import { splitChanges } from '@tryghost/app-contracts';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
-import { NoticeBanner, ReviewHeader, ReviewSeparator } from './review-header';
+import { NoticeBanner, ReviewHeader } from './review-header';
 import { AccessIndicator } from '@/apps/components/access-indicator';
 import { ManifestChanges } from '@/apps/components/manifest-changes';
 import { SectionEyebrow } from '@/apps/components/section-eyebrow';
 import { CapabilitySummary } from '@/apps/components/surface-icon';
 import { describeChanges } from '@/apps/lib/changes';
+import { ConsentCard } from '@/shared/consent-screen';
 
 interface ReviewProps {
   preview: AppInstallationPreview;
@@ -33,16 +33,31 @@ export const Review: React.FC<ReviewProps> = ({
   // Scope changes are marked in the access list, not rows among the fields.
   const { fields, scopes } = splitChanges(installation?.changes ?? []);
   const rows = installation ? describeChanges(installation, preview, fields) : [];
-  // Above the separator is the app as it stands: an installed app stays as it was approved until
-  // its changes are. The sections below say what needs review.
   const current = installation ?? preview;
   return (
-    <>
-      <ReviewHeader app={current}>
-        <NoticeBanner notice={notice} />
-        <CapabilitySummary manifest={current.manifest} />
-        <ReviewSeparator />
-      </ReviewHeader>
+    <ConsentCard
+      action={installation ? 'Approve changes' : 'Install'}
+      busy={isConfirming}
+      identity={
+        <>
+          <ReviewHeader app={current} />
+          <CapabilitySummary manifest={current.manifest} />
+        </>
+      }
+      onCancel={onClose}
+      onConfirm={onConfirm}
+    >
+      <NoticeBanner notice={notice} />
+      <Stack gap="xs">
+        <Text as="h2" size="xl" weight="semibold">
+          {installation ? 'Review changes' : 'Install for this publication'}
+        </Text>
+        <Text size="sm" tone="secondary">
+          {installation
+            ? 'These changes apply to everyone who uses this app.'
+            : 'The owner and administrators can use this app without approving it again.'}
+        </Text>
+      </Stack>
       {rows.length > 0 && (
         <Stack gap="sm">
           <SectionEyebrow>What changed</SectionEyebrow>
@@ -54,14 +69,6 @@ export const Review: React.FC<ReviewProps> = ({
         manifest={manifest}
         reviewingUpdate={Boolean(installation)}
       />
-      <DialogFooter>
-        <Button disabled={isConfirming} variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button disabled={isConfirming} onClick={onConfirm}>
-          {installation ? 'Approve changes' : 'Install'}
-        </Button>
-      </DialogFooter>
-    </>
+    </ConsentCard>
   );
 };

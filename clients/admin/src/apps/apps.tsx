@@ -22,7 +22,7 @@ const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
  * The site's apps, and where the install flow lands. Browse is a link away: from the empty
  * state until something is installed, then from the header.
  */
-export const AppsListing: React.FC = () => {
+const AppsListing: React.FC = () => {
   const { installations, isLoading, error, pins, hasMarketplace } = useInstalledApps();
   const [uninstalling, setUninstalling] = useState<AppInstallation | null>(null);
 

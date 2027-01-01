@@ -3,7 +3,7 @@ import { AdminPage } from '@/admin-pages';
 import { AppInstallDialog } from './app-install-dialog';
 import { Locator, Page } from '@playwright/test';
 
-/** The Apps list, and the install link that opens a review over it. */
+/** The Apps list and the standalone review an install link opens. */
 export class AppsPage extends AdminPage {
   readonly browseLink: Locator;
   readonly rows: Locator;
