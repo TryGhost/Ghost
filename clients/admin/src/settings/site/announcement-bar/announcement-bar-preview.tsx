@@ -1,28 +1,10 @@
 import IframeBuffering from '@/settings/utils/iframe-buffering';
+import { type AnnouncementBarSettings, getPreviewData } from './preview-data';
 import React, { useCallback, useMemo } from 'react';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import IsolatedAnnouncementBarPreview from './isolated-announcement-bar-preview';
 
-const getPreviewData = (
-  announcementBackgroundColor?: string,
-  announcementContent?: string,
-  visibility?: string[],
-) => {
-  const params = new URLSearchParams();
-  params.append('announcement_bg', announcementBackgroundColor || 'accent');
-  params.append('announcement', announcementContent || '');
-  if (visibility && visibility.length > 0) {
-    params.append('announcement_vis', visibility?.join(',') || '');
-  }
-  return params.toString();
-};
-
-type AnnouncementBarSettings = {
-  announcementBackgroundColor?: string;
-  announcementContent?: string;
-  url: string;
-  visibility?: string[];
-};
-
-const AnnouncementBarPreview: React.FC<AnnouncementBarSettings> = ({
+const LegacyAnnouncementBarPreview: React.FC<AnnouncementBarSettings> = ({
   announcementBackgroundColor,
   announcementContent,
   url,
@@ -98,5 +80,16 @@ const AnnouncementBarPreview: React.FC<AnnouncementBarSettings> = ({
     />
   );
 };
+
+/**
+ * With the `isolatedPreviews` flag, the preview renders the theme through the preview renderer, in
+ * a sandboxed frame. The implementation above is the one it replaces, until the flag is removed.
+ */
+const AnnouncementBarPreview: React.FC<AnnouncementBarSettings> = (props) =>
+  useFeatureFlag('isolatedPreviews') ? (
+    <IsolatedAnnouncementBarPreview {...props} />
+  ) : (
+    <LegacyAnnouncementBarPreview {...props} />
+  );
 
 export default AnnouncementBarPreview;

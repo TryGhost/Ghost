@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { configResponse, settingsResponse } from '@tryghost/test-data';
 
-import { composeLabsBootOverrides } from './boot-composition';
+import { composeConfigBootOverrides, composeLabsBootOverrides } from './boot-composition';
 import type { BootOverrides } from './boot';
 
 /** Resolve an override's response the way the boot table serves it. */
@@ -96,5 +96,21 @@ describe('labs/boot composition', () => {
     expect(await bodyOf(composed.browseSettings)).toEqual(
       settingsResponse({ labs: { automations: true } }),
     );
+  });
+});
+
+describe('config/boot composition', () => {
+  it("adds fields to the config's own objects, keeping the fields already there", async () => {
+    const composed = composeConfigBootOverrides({
+      security: { embedPreviewUrl: 'https://renderer.example/' },
+    });
+    const body = (await bodyOf(composed.browseConfig)) as {
+      config: { security: Record<string, unknown> };
+    };
+
+    expect(body.config.security).toEqual({
+      staffDeviceVerification: true,
+      embedPreviewUrl: 'https://renderer.example/',
+    });
   });
 });
