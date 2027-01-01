@@ -119,7 +119,7 @@ const tokenPermissionCheck = function tokenPermissionCheck(req, res, next) {
     media: ['POST'],
     db: ['GET', 'POST'],
     settings: ['GET'],
-    segments: ['GET'],
+    segments: ['GET', 'PUT', 'DELETE', 'POST'],
     comments: ['GET', 'POST', 'PUT'],
     oembed: ['GET'],
     'search-index': ['GET'],
