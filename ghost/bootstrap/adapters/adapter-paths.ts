@@ -18,7 +18,7 @@ export function buildAdapterPaths(configInstance: ConfigInstance): string[] {
 
       // Keep the content path for compatibility. Check it last so content
       // adapters do not override internal or platform-installed adapters.
-      // TODO: potentially deprecate/remove as part of Ghost 7.0
+      // @TODO: Ghost 7.0 - decide whether to deprecate or remove this path
       configInstance.getContentPath('adapters'),
     ]),
   );
