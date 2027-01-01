@@ -75,9 +75,9 @@ function loggable(thrown: unknown): Error {
 
 /**
  * The attribute groups that hold at least one attribute. A log line leaves an empty group out:
- * Grafana's Elasticsearch data source turns an empty object into a field of that name, and its
- * logs panel reads a field named `labels` as each line's labels, so it fails to show any page
- * that mixes lines with the field and lines without it.
+ * some log viewers turn an empty object into a field of that name and read a field named
+ * `labels` as each line's labels, so they fail to show any page that mixes lines with the field
+ * and lines without it.
  */
 function nonEmptyGroups(attributes: Labels): Partial<Labels> {
   return {

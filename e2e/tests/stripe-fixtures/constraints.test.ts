@@ -3,9 +3,7 @@ import { expect, test } from '@playwright/test';
 
 /**
  * The fake Stripe server used to accept anything, so a request Stripe would reject
- * passed in tests and failed in production. That is what took the Stripe Tax private
- * beta down twice in May 2024 (ONC-10, ONC-35), both times because Ghost sent a
- * checkout session Stripe refused.
+ * passed in tests and failed in production.
  *
  * These constraints and their messages were measured against Stripe test mode at API
  * version 2020-08-27, not read from the docs: the docs and the OpenAPI spec each

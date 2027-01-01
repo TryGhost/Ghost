@@ -10,7 +10,7 @@
 #   report — per-package sizes of that closure, for CI (build-only, not shipped)
 #   admin-build — Admin + embed renderer via nx (build-only, not shipped)
 #   public-apps-build — public app UMD bundles via nx (build-only, not shipped)
-#   core — server + production deps, no admin (Ghost-Pro base)
+#   core — server + production deps, no admin
 #   full — core + built admin
 #   selfhost — full + the runtime contract of the Docker Official Image's `next`
 #              variant (root entrypoint + gosu, VOLUME, baked config). Published

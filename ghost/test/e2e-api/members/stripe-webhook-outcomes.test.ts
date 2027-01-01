@@ -1,5 +1,5 @@
 /**
- * What Ghost's Stripe webhook does today for every kind of event and failure seen on Ghost(Pro):
+ * What Ghost's Stripe webhook does today for every kind of event and failure:
  * the HTTP status Ghost responds with, which decides whether Stripe retries the event, what Ghost
  * writes to its own tables and to Stripe, and the spans it records. Several of these outcomes are
  * bugs or publisher setup problems. The tests pin them as they are, so a change to any of them
@@ -117,7 +117,7 @@ const FIXTURE_PRICE = '173e16a1fffa7d232b398e4a9b08d266a456ae8f3d23e5f11cc608ced
 const LONG_NAME = `${'x'.repeat(190)}${'🙂'.repeat(10)}`;
 const FITTED_NAME = `${'x'.repeat(190)}🙂`;
 
-/** Stripe's error responses, as Stripe returns them for each failure seen in production. */
+/** Stripe's error responses, as Stripe returns them for each failure. */
 const STRIPE: Record<'accessRevoked' | 'permissionRevoked' | 'locked', StripeFailure> = {
   accessRevoked: [
     401,

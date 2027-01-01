@@ -332,7 +332,7 @@ describe('Checkout session outcomes', function () {
 
   // Each answer is what Stripe sends at Ghost's pinned API version, measured in Stripe's test
   // mode. Test mode can't refuse for the state of the publisher's account, so those two answers
-  // are as production's exception logs show them, with no code. Stripe sets a code on few
+  // are as Stripe sends them in live mode, with no code. Stripe sets a code on few
   // refusals, so most are told apart by the words their message starts with.
   const turnedDown = [
     {

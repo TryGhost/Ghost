@@ -5,8 +5,8 @@ import { createTracer } from './create-tracer';
 
 /**
  * The one tracer every Ghost service records its spans with, so that every span ships the same
- * way. Spans ship through `@tryghost/metrics`, which Ghost(Pro) configures to send them to
- * Elasticsearch. Self-hosted sites leave `@tryghost/metrics` without a transport, so their spans
+ * way. Spans ship through `@tryghost/metrics`, which a host can configure to send them to
+ * Elasticsearch. Without that configuration `@tryghost/metrics` has no transport, so spans
  * are never sent anywhere.
  */
 export const tracer = createTracer({ transport: ghostMetrics, logging });

@@ -2,8 +2,8 @@
 
 ## Admin, Ghost and Portal ship at different times
 
-Admin on Ghost(Pro) goes live as soon as a commit is merged. Ghost(Pro) servers roll out on
-weekdays, so a server can be a day or more behind the Admin talking to it. Portal goes out to a
+A host can deploy Admin as soon as a commit is merged and roll its servers out later, so a
+server can be behind the Admin talking to it. Portal goes out to a
 CDN as soon as it changes, and every site on its version line loads it, self-hosted sites
 included. Self-hosted sites get Admin and Ghost together in the weekly release, whenever they
 upgrade. This package is published to npm with that release, and integrations upgrade it when
@@ -39,7 +39,7 @@ it. That is why releasing a type waits for the rollout.
 `FIELD_TYPE_FLAGS` lists only the types still behind a flag, and a type it doesn't list can be
 created whatever any flag says. So a type added without an entry is released straight away, and
 giving it a flag is the first step in adding one. Releasing a type moves its flag to Ghost's
-released list first, so the remote flags manifest can still take it back on Ghost(Pro), and
+released list first, so the remote flags manifest can still take it back, and
 removes its entry once it has settled in.
 
 ## A released type doesn't change
