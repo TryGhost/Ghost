@@ -106,6 +106,22 @@ describe.skipIf(!isBetterAuth)('What an app gets through Admin’s bridge', func
     }
   });
 
+  it('sends on a write that names a newsletter, for Ghost to refuse an app without the scope', async function () {
+    const send = await appWith(['post:add', 'post:edit', 'post:set_status']);
+    const made = await send('POST', '/posts/', { posts: [{ title: 'From an app' }] });
+    assert.ok('status' in made && made.status === 201);
+    const { id, updated_at: updatedAt } = made.body.posts[0];
+
+    const refused = await send(
+      'PUT',
+      `/posts/${id}/?newsletter=${fixtureManager.get('newsletters', 0).slug}`,
+      { posts: [{ updated_at: updatedAt, status: 'published' }] },
+    );
+
+    assert.ok('status' in refused && refused.status === 403);
+    assert.equal(refused.body.errors[0].code, 'APP_SCOPE_REQUIRED');
+  });
+
   // The bridge names the includes on every post and page request that names none, a read with
   // `fields` included, so Ghost's default includes never apply.
   it("answers a read with the fields it asks for and the post's relations, and nothing else", async function () {

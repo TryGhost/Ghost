@@ -194,7 +194,7 @@ describe('fetch', () => {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-7' },
-        body: '{"posts":[{"codeinjection_head":"+ADw-script+AD4-"}]}',
+        body: '{"posts":[{"title":"From an app"}]}',
       },
       'invalid_argument',
     ],
