@@ -57,7 +57,7 @@ function MemberGravatar({ gravatar, style }: MemberGravatarProps) {
   const Style = Styles({ style });
   return (
     <figure className="gh-portal-avatar" style={Style.avatarContainer}>
-      <UserIcon style={Style.userIcon} />
+      <UserIcon aria-hidden="true" style={Style.userIcon} />
       {gravatar ? <img alt="" src={gravatar} style={Style.gravatar} /> : null}
     </figure>
   );
