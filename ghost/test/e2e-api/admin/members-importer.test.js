@@ -429,6 +429,27 @@ describe('Members Importer API', function () {
     assert.equal(labels.includes('Bristol'), false, 'the label must not have been split');
   });
 
+  it('Rejects a file with an unclosed quote without importing any of it', async function () {
+    const membersBefore = await countMembers(request);
+    const csv = [
+      'email,name',
+      'unclosed-quote-1@example.com,One',
+      'unclosed-quote-2@example.com,"Two',
+      'unclosed-quote-3@example.com,Three',
+    ].join('\n');
+
+    const res = await request
+      .post(localUtils.API.getApiQuery(`members/upload/`))
+      .attach('membersfile', Buffer.from(csv), 'unclosed-quote.csv')
+      .set('Origin', config.get('url'))
+      .expect('Content-Type', /json/)
+      .expect(422);
+
+    assert.equal(res.body.errors[0].type, 'ValidationError');
+    assert.match(res.body.errors[0].message, /^Row 3 of this file has a quotation mark/);
+    assert.equal(await countMembers(request), membersBefore);
+  });
+
   it('Can handle empty body', async function () {
     const res = await request
       .post(localUtils.API.getApiQuery(`members/upload/`))
