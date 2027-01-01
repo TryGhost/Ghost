@@ -357,6 +357,13 @@ describe('Front-end members behavior', function () {
       await request.get('/unsubscribe/').expect(400);
     });
 
+    for (const param of ['uuid', 'key', 'newsletter', 'comments', 'updatesandannouncements']) {
+      it(`should reject a repeated ${param} param instead of redirecting`, async function () {
+        const query = param === 'uuid' ? 'uuid=XXX&uuid=XXX' : `uuid=XXX&${param}=1&${param}=1`;
+        await request.get(`/unsubscribe/?${query}`).expect(400);
+      });
+    }
+
     it('should return unauthorized with a bad key', async function () {
       const newsletterId = fixtureManager.get('newsletters', 0).id;
       const member = await createMember({
@@ -375,6 +382,81 @@ describe('Front-end members behavior', function () {
       await request
         .get(`/members/api/member/newsletters?uuid=${memberUUID}&key=${memberHmac}`)
         .expect(401);
+    });
+
+    describe('a POST unsubscribe that fails', function () {
+      let memberUUID;
+      let memberHmac;
+
+      // Each test subscribes its own member, so no test sees another's unsubscribe
+      async function subscribeMember(email) {
+        const newsletterId = fixtureManager.get('newsletters', 0).id;
+        const member = await createMember({
+          email,
+          newsletters: [{ id: newsletterId }],
+        });
+        memberUUID = member.get('uuid');
+        sinon.stub(settingsHelpers, 'getMembersValidationKey').returns('test');
+        memberHmac = crypto.createHmac('sha256', 'test').update(memberUUID).digest('hex');
+      }
+
+      async function subscribedNewsletterCount() {
+        const res = await request
+          .get(`/members/api/member/newsletters?uuid=${memberUUID}&key=${memberHmac}`)
+          .expect(200);
+        return res.body.newsletters.length;
+      }
+
+      it('returns 400 without a key and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-no-key@example.com');
+        await request.post(`/unsubscribe/?uuid=${memberUUID}`).expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
+      it('returns 400 with a wrong key and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-wrong-key@example.com');
+        const wrongKey = crypto.createHmac('sha256', 'wrong').update(memberUUID).digest('hex');
+
+        await request.post(`/unsubscribe/?uuid=${memberUUID}&key=${wrongKey}`).expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
+      it('returns 400 for a repeated uuid and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-repeated-uuid@example.com');
+        await request
+          .post(`/unsubscribe/?uuid=${memberUUID}&uuid=${memberUUID}&key=${memberHmac}`)
+          .expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
+      it('returns 400 for a repeated newsletter and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-repeated-newsletter@example.com');
+        const newsletterUuid = fixtureManager.get('newsletters', 0).uuid;
+
+        await request
+          .post(
+            `/unsubscribe/?uuid=${memberUUID}&key=${memberHmac}&newsletter=${newsletterUuid}&newsletter=${newsletterUuid}`,
+          )
+          .expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
+      it('returns 500 when the unsubscribe itself fails, so the sender can retry', async function () {
+        await subscribeMember('unsubscribe-failed-update-error@example.com');
+        const update = sinon
+          .stub(members.api.members, 'update')
+          .rejects(new Error('Database unavailable'));
+
+        await request.post(`/unsubscribe/?uuid=${memberUUID}&key=${memberHmac}`).expect(500);
+
+        sinon.assert.calledOnce(update);
+        update.restore();
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
     });
 
     it('should do an actual unsubscribe on POST', async function () {
