@@ -564,7 +564,6 @@ class SignupPage extends React.Component {
         label: t('Email'),
         name: 'email',
         required: true,
-        tabIndex: 2,
         errorMessage: errors.email || '',
       },
       {
@@ -590,7 +589,6 @@ class SignupPage extends React.Component {
         label: t('Name'),
         name: 'name',
         required: true,
-        tabIndex: 1,
         errorMessage: errors.name || '',
       });
     }
@@ -683,7 +681,6 @@ class SignupPage extends React.Component {
         brandColor={brandColor}
         label={label}
         isRunning={isRunning}
-        tabIndex={3}
       />
     );
   }

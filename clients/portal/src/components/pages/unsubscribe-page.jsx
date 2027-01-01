@@ -49,7 +49,6 @@ function UnsubscribeErrorPage({ message }) {
         brandColor="#000000"
         label={t('Close')}
         isRunning={false}
-        tabIndex={3}
         classes={'sticky bottom'}
       />
     </div>
