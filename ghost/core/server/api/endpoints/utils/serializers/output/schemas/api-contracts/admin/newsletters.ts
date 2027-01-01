@@ -40,6 +40,14 @@ export const record = contentNewsletters.record.extend({
   divider_color: z.string().nullable(),
   button_color: z.string().nullable(),
   link_color: z.string().nullable(),
+  layout: z.enum(['flat', 'card']),
+  card_color: z.string().nullable(),
+  card_corners: z.enum(['square', 'rounded']),
+  content_width: z.enum(['wide', 'medium', 'narrow']),
+  line_spacing: z.enum(['tight', 'default', 'loose']),
+  divider_style: z.enum(['thin', 'dots', 'short']),
+  show_byline: z.boolean(),
+  show_view_in_browser: z.boolean(),
 });
 
 /** How many members a newsletter has, and how many of them are active. */
