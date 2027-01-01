@@ -1,6 +1,6 @@
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { page as browserPage, userEvent } from 'vitest/browser';
+import { page as browserPage, server, userEvent } from 'vitest/browser';
 import { toast } from 'sonner';
 import {
   InAppProviders,
@@ -12,6 +12,8 @@ import {
   holdFrameLoads,
   renderInApp,
   siteResponse,
+  tabCount,
+  watchNewTabs,
 } from '@test-utils/acceptance';
 import IframeBuffering from '@/shared/preview-frame/iframe-buffering';
 import hostedRenderer from '../../../../../koenig/koenig-lexical/public/embed-renderer/v2.html?raw';
@@ -387,6 +389,42 @@ describe('PreviewFrame', () => {
     expect(received[0].origin).toBe(RENDERER_ORIGIN);
   });
 
+  it('gives each render of a page that runs none of its own scripts a new nonce', async () => {
+    // Reports the nonce of each page it's sent, and asks again once by reloading
+    await fakeFrameOrigin(
+      RENDERER_ORIGIN,
+      `<!doctype html><script>
+        addEventListener('message', function (event) {
+          if (!event.data || event.data.type !== 'kg-embed-render') { return; }
+          var nonce = (/<script nonce="([^"]+)"/.exec(event.data.html) || [])[1];
+          for (var t = window.parent; ; t = t.parent) { t.postMessage({nonce: nonce}, '*'); if (t === t.parent) break; }
+          if (window.name !== 'reloaded') { window.name = 'reloaded'; location.reload(); }
+        });
+        parent.postMessage({type: 'kg-embed-ready', version: 2, token: 'token'}, '*');
+      </script>`,
+    );
+    const nonces: string[] = [];
+    const listener = (event: MessageEvent<{ nonce?: string } | null>) => {
+      if (event.data && 'nonce' in event.data) {
+        nonces.push(String(event.data.nonce));
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    await renderInApp(
+      <PreviewFrame
+        document={{ html: page(), pageUrl: SITE_URL }}
+        siteUrl={SITE_URL}
+        withoutScripts={true}
+      />,
+    );
+
+    await expect.poll(() => nonces.length, { timeout: 8000 }).toBe(2);
+    expect(nonces[0]).toMatch(/^[A-Za-z0-9+/=]{24}$/);
+    expect(nonces[1]).toMatch(/^[A-Za-z0-9+/=]{24}$/);
+    expect(nonces[0]).not.toBe(nonces[1]);
+  });
+
   it('renders a page at most five times, however often it reloads or asks to be rendered, then shows an error', async () => {
     const renders: number[] = [];
     const listener = (event: MessageEvent<{ render?: number } | null>) => {
@@ -515,6 +553,191 @@ describe('PreviewFrame', () => {
     expect(received[0].popup).toBe(false);
     await new Promise((resolve) => {
       setTimeout(resolve, 300);
+    });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("runs none of the page's own scripts when asked, and reports its height once loaded", async () => {
+    const ran: string[] = [];
+    const listener = (event: MessageEvent<{ ran?: string } | null>) => {
+      if (event.data?.ran) {
+        ran.push(event.data.ran);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    const report = (name: string) =>
+      `for (var t = window.parent; ; t = t.parent) { t.postMessage({ran: '${name}'}, '*'); if (t === t.parent) break; }`;
+    const html = `<!doctype html><html><head>
+      <script>${report('inline')}</script>
+      <script src="data:text/javascript,${encodeURIComponent(report('file'))}"></script>
+      </head><body style="margin: 0" onload="${report('handler')}">
+      <div style="height: 1234px"></div>
+      </body></html>`;
+    const onLoad = vi.fn();
+    const onHeight = vi.fn();
+    const withScriptsLoaded = vi.fn();
+    await renderInApp(
+      <>
+        <PreviewFrame
+          document={{ html, pageUrl: SITE_URL }}
+          siteUrl={SITE_URL}
+          onLoad={withScriptsLoaded}
+        />
+        <PreviewFrame
+          document={{ html, pageUrl: SITE_URL }}
+          siteUrl={SITE_URL}
+          withoutScripts={true}
+          onHeight={onHeight}
+          onLoad={onLoad}
+        />
+      </>,
+    );
+
+    await expect.poll(() => onHeight.mock.calls).toEqual([[1234]]);
+    await expect.poll(() => withScriptsLoaded.mock.calls.length).toBe(1);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    // Only from the page that runs its own scripts
+    expect([...ran].sort()).toEqual(['file', 'handler', 'inline']);
+  });
+
+  it('opens links in a new tab and stays where it is, when links open in a new tab', async () => {
+    // A tab that the frame's sandbox still held could submit no form
+    const openedTabs = await watchNewTabs(
+      'https://elsewhere.example',
+      '<!doctype html><form method="post" action="/sent"></form><script>document.forms[0].submit();</script>',
+    );
+    await watchNewTabs(SITE_URL);
+    const onLoad = vi.fn();
+    const onNavigate = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: `<!doctype html><html><body>
+            <a href="https://elsewhere.example/post/">Elsewhere</a>
+            <a href="/about/" target="_self">About</a>
+          </body></html>`,
+          pageUrl: SITE_URL,
+        }}
+        interactive={true}
+        linksInNewTab={true}
+        siteUrl={SITE_URL}
+        title="Email"
+        withoutScripts={true}
+        onLoad={onLoad}
+        onNavigate={onNavigate}
+      />,
+    );
+    await expect.poll(() => onLoad.mock.calls.length).toBe(1);
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+
+    await email.getByRole('link', { name: 'Elsewhere' }).click();
+    await email.getByRole('link', { name: 'About' }).click();
+
+    await expect
+      .poll(async () => (await openedTabs()).sort())
+      .toEqual([
+        `${SITE_URL}about/`,
+        'https://elsewhere.example/post/',
+        'https://elsewhere.example/sent',
+      ]);
+    // The frame still shows the page, which loaded once
+    await email.getByRole('link', { name: 'Elsewhere' }).click();
+    await expect.poll(() => openedTabs().then((tabs) => tabs.length)).toBe(5);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('scrolls Admin to a place in the email that a link goes to, where the browser lets it, and opens no tab for it', async () => {
+    const openedTabs = await watchNewTabs(SITE_URL);
+    const tabs = await tabCount();
+    function ScrollingEmail() {
+      const [height, setHeight] = useState(0);
+      return (
+        <div data-testid="scroller" style={{ height: 300, overflowY: 'auto' }}>
+          <div style={{ height }}>
+            <PreviewFrame
+              className="block size-full"
+              document={{
+                html: `<!doctype html><html><body style="margin: 0">
+                  <div style="height: 1000px">
+                    <a href="#later">Later</a>
+                    <a href=" #named">Named</a>
+                    <a href="#missing">Missing</a>
+                    <a href="${SITE_URL}#/portal/signup">Sign up</a>
+                  </div>
+                  <div id="later" style="height: 2000px"></div>
+                  <a name="named" style="display: block; height: 2000px"></a>
+                </body></html>`,
+                pageUrl: SITE_URL,
+              }}
+              interactive={true}
+              linksInNewTab={true}
+              siteUrl={SITE_URL}
+              title="Email"
+              withoutScripts={true}
+              onHeight={setHeight}
+            />
+          </div>
+        </div>
+      );
+    }
+    await renderInApp(<ScrollingEmail />);
+    const scroller = browserPage.getByTestId('scroller').element();
+    await expect.poll(() => scroller.scrollHeight).toBe(5000);
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+
+    const settle = () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+
+    // WebKit scrolls no parent of a frame on another origin, so there these links do nothing
+    if (server.browser === 'webkit') {
+      await email.getByRole('link', { name: 'Later' }).click();
+      await settle();
+      expect(scroller.scrollTop).toBe(0);
+    } else {
+      await email.getByRole('link', { name: 'Later' }).click();
+      await expect.poll(() => scroller.scrollTop).toBe(1000);
+      await email.getByRole('link', { name: 'Named', exact: true }).click();
+      await expect.poll(() => scroller.scrollTop).toBe(3000);
+    }
+
+    scroller.scrollTop = 0;
+    await email.getByRole('link', { name: 'Missing' }).click();
+    await settle();
+    expect(scroller.scrollTop).toBe(0);
+    expect(await openedTabs()).toEqual([]);
+
+    // A link to the site with a hash isn't a place in the email. The tab's request has no hash.
+    await email.getByRole('link', { name: 'Sign up' }).click();
+    await expect.poll(openedTabs).toEqual([SITE_URL]);
+    await expect.poll(tabCount).toBe(tabs);
+  });
+
+  it("follows none of the page's navigate messages when links open in a new tab", async () => {
+    const received = probes();
+    const onNavigate = vi.fn();
+    const navigateLater = `setInterval(function () {
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');
+    }, 100);`;
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: page(addressHolder(`${SITE_URL}about/`), navigateLater),
+          pageUrl: SITE_URL,
+        }}
+        interactive={true}
+        linksInNewTab={true}
+        siteUrl={SITE_URL}
+        onNavigate={onNavigate}
+      />,
+    );
+    await expect.poll(() => received.length).toBe(1);
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 500);
     });
     expect(onNavigate).not.toHaveBeenCalled();
   });
