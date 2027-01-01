@@ -1,5 +1,4 @@
 import ObjectId from 'bson-objectid';
-import sinon from 'sinon';
 import { Frame, serializers as frameworkSerializers } from '@tryghost/api-framework';
 
 const serializers = require('../../../../../../../core/server/api/endpoints/utils/serializers');
@@ -60,8 +59,6 @@ const commonTests = (method: 'add' | 'edit') => {
     const fromAny = rule('any_paid_tier', 'from');
     const toFree = rule('free', 'to');
 
-    afterEach(() => sinon.restore());
-
     it.each([
       [fromAny, toFree],
       [
@@ -109,32 +106,10 @@ const commonTests = (method: 'add' | 'edit') => {
       product_id: null,
       direction: null,
     };
-    let isSet: sinon.SinonStub;
 
-    beforeEach(() => {
-      isSet = sinon.stub(labs, 'isSet');
-      isSet.withArgs('automationsLeadMagnets').returns(true);
-    });
-
-    afterEach(() => {
-      sinon.restore();
-    });
-
-    it('accepts one label rule when the lead magnets flag is enabled', async () => {
+    it('accepts one label rule', async () => {
       const request = { ...payload, trigger_rules: [rule] };
       await expect(serializeInput(method, request)).resolves.toEqual(request);
-    });
-
-    it('requires the lead magnets flag', async () => {
-      isSet.withArgs('automationsLeadMagnets').returns(false);
-      await expect(
-        serializeInput(method, { ...payload, trigger_rules: [rule] }),
-      ).rejects.toMatchObject({
-        errorType: 'ValidationError',
-        statusCode: 422,
-        property: 'trigger_rules',
-        message: 'Label added triggers require automationsLeadMagnets to be enabled.',
-      });
     });
 
     it.each([
