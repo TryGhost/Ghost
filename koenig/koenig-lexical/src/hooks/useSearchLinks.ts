@@ -72,31 +72,35 @@ function convertSearchResultsToListOptions(results: LinkSearchGroup[] | undefine
     });
 }
 
+interface SearchResults {
+    term: string;
+    listOptions: ListOption[];
+}
+
+// Lists the links that match a query: a "Link to web page" option for a URL,
+// the results of a debounced search for other text, or the default links for an
+// empty query. A URL's option and the searching state come from the query
+// itself, so they're never left over from an earlier query
 export const useSearchLinks = (query: string, searchLinks: (term?: string) => Promise<LinkSearchGroup[] | undefined>, {noResultOptions}: {noResultOptions?: () => ListOption[]} = {}) => {
-    const [defaultListOptions, setDefaultListOptions] = React.useState<ListOption[]>([]);
-    const [listOptions, setListOptions] = React.useState<ListOption[]>([]);
-    const [isSearching, setIsSearching] = React.useState(false);
+    const [defaultListOptions, setDefaultListOptions] = React.useState<ListOption[] | null>(null);
+    const [searchResults, setSearchResults] = React.useState<SearchResults | null>(null);
+    // the term of the search whose results the list is waiting for, if any
+    const pendingTermRef = React.useRef<string | null>(null);
+
+    const isUrlQuery = URL_QUERY_REGEX.test(query);
 
     const search = React.useMemo(() => {
         return async function _search(term: string) {
-            if (URL_QUERY_REGEX.test(term)) {
-                setListOptions(urlQueryOptions(term));
-                return;
-            }
-
-            setIsSearching(true);
             const results = await searchLinks(term);
 
-            // can return undefined if the search was cancelled, avoid updating
-            // in that scenario because we can end up in a race condition where
-            // we overwrite the results with an empty array whilst still waiting
-            // for a later search to complete. Avoids flashing of "no results".
-            if (results === undefined) {
+            // searchLinks returns undefined for a search that a later one
+            // cancelled, and a search for another term finishes after the
+            // query has moved on; neither is for the list being shown
+            if (results === undefined || term !== pendingTermRef.current) {
                 return;
             }
 
-            setListOptions(convertSearchResultsToListOptions(results, {noResultOptions}));
-            setIsSearching(false);
+            setSearchResults({term, listOptions: convertSearchResultsToListOptions(results, {noResultOptions})});
         };
     }, [searchLinks, noResultOptions]);
 
@@ -107,17 +111,8 @@ export const useSearchLinks = (query: string, searchLinks: (term?: string) => Pr
     // Fetch default search results when first rendering
     React.useEffect(() => {
         const fetchDefaultOptions = async () => {
-            // if we have a query we don't want to show the searching state but
-            // we still want to load the default options in the background so
-            // they're available when the query is cleared
-            if (!query) {
-                setIsSearching(true);
-            }
             const results = await searchLinks();
             setDefaultListOptions(convertSearchResultsToListOptions(results, {type: 'default'}));
-            if (!query) {
-                setIsSearching(false);
-            }
         };
 
         fetchDefaultOptions().catch(console.error);
@@ -125,20 +120,41 @@ export const useSearchLinks = (query: string, searchLinks: (term?: string) => Pr
     }, []);
 
     React.useEffect(() => {
-        // perform a non-debounced search if the query is a URL so the
-        // "Link to web page" option updates more responsively
-        if (URL_QUERY_REGEX.test(query)) {
+        if (!query || isUrlQuery) {
+            pendingTermRef.current = null;
             debouncedSearch.cancel();
-            search(query);
-        } else {
-            debouncedSearch(query);
+            return;
         }
-    }, [query, search, debouncedSearch]);
 
-    const displayedListOptions = query ? listOptions : defaultListOptions;
+        pendingTermRef.current = query;
+        debouncedSearch(query);
+    }, [query, isUrlQuery, debouncedSearch]);
 
+    React.useEffect(() => {
+        return () => debouncedSearch.cancel();
+    }, [debouncedSearch]);
+
+    const urlListOptions = React.useMemo(() => {
+        return isUrlQuery ? urlQueryOptions(query) : null;
+    }, [query, isUrlQuery]);
+
+    if (!query) {
+        return {
+            isSearching: defaultListOptions === null,
+            listOptions: defaultListOptions ?? []
+        };
+    }
+
+    if (urlListOptions) {
+        return {
+            isSearching: false,
+            listOptions: urlListOptions
+        };
+    }
+
+    // while searching, keep showing the last results so the list doesn't flash empty
     return {
-        isSearching,
-        listOptions: displayedListOptions
+        isSearching: searchResults?.term !== query,
+        listOptions: searchResults?.listOptions ?? []
     };
 };

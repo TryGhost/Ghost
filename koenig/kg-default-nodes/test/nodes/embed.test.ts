@@ -1,4 +1,4 @@
-import {assertPrettifiesTo, createDocument, dom, html} from '../test-utils/index.js';
+import {$unwrapParagraph, assertPrettifiesTo, createDocument, dom, html} from '../test-utils/index.js';
 import {$getRoot, LexicalEditor} from 'lexical';
 import {createHeadlessEditor} from '@lexical/headless';
 import {$generateNodesFromDOM} from '@lexical/html';
@@ -325,7 +325,7 @@ describe('EmbedNode', function () {
 
             it('youtube iframe with single wrapper div', editorTest(async function () {
                 const document = createDocument(html`<div class="video-container"><iframe width="640" height="360" src="https://www.youtube.com/embed/YTVID?feature=oembed" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen=""></iframe></div>`);
-                const nodes = $generateNodesFromDOM(editor, document) as EmbedNode[];
+                const nodes = $unwrapParagraph($generateNodesFromDOM(editor, document)) as EmbedNode[];
 
                 expect(nodes.length).toBe(1);
                 expect(nodes[0].url).toBe('https://www.youtube.com/embed/YTVID?feature=oembed');
@@ -334,7 +334,7 @@ describe('EmbedNode', function () {
 
             it('youtube iframe with double wrapper div + schemaless url', editorTest(async function () {
                 const document = createDocument(html`<div class="hs-responsive-embed-wrapper hs-responsive-embed" style="width: 100%; height: auto; position: relative; overflow: hidden; padding: 0; min-width: 256px; margin: 0px auto; display: block; margin-left: auto; margin-right: auto;"><div class="hs-responsive-embed-inner-wrapper" style="position: relative; overflow: hidden; max-width: 100%; padding-bottom: 56.25%; margin: 0;"><iframe class="hs-responsive-embed-iframe hs-fullwidth-embed" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none;" xml="lang" src="//www.youtube.com/embed/YTVID" width="560" height="315" allowfullscreen="" data-service="youtube"></iframe></div></div>`);
-                const nodes = $generateNodesFromDOM(editor, document) as EmbedNode[];
+                const nodes = $unwrapParagraph($generateNodesFromDOM(editor, document)) as EmbedNode[];
 
                 expect(nodes.length).toBe(1);
                 expect(nodes[0].url).toBe('https://www.youtube.com/embed/YTVID');

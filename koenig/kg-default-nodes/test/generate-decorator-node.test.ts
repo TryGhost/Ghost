@@ -1,6 +1,6 @@
 import {createHeadlessEditor} from '@lexical/headless';
 import {$isKoenigCard, utils, type ExportDOMOutput} from '../src/index.js';
-import type {LexicalEditor} from 'lexical';
+import type {Klass, LexicalEditor, LexicalNode} from 'lexical';
 import {dom} from './test-utils/index.js';
 
 const defaultVisibility = utils.visibility.buildDefaultVisibility();
@@ -40,6 +40,24 @@ describe('Utils: generateDecoratorNode', function () {
             }
         });
     });
+
+    // Lexical refuses to construct a node whose class the active editor
+    // doesn't register, so each node class generated inside a test gets its
+    // own editor.
+    const testWithNode = (Klass: Klass<LexicalNode>, testFn: (nodeEditor: LexicalEditor) => void) => {
+        const nodeEditor = createHeadlessEditor({nodes: [Klass]});
+        let error: unknown;
+        nodeEditor.update(() => {
+            try {
+                testFn(nodeEditor);
+            } catch (e) {
+                error = e;
+            }
+        }, {discrete: true});
+        if (error) {
+            throw error;
+        }
+    };
 
     describe('properties', function () {
         it('widens primitive defaults without a helper type', function () {
@@ -117,7 +135,7 @@ describe('Utils: generateDecoratorNode', function () {
             expect(expectHtmlElement(result).outerHTML).toBe('<div>default render</div>');
         }));
 
-        it('uses versioned default renderer (static version)', editorTest(function () {
+        it('uses versioned default renderer (static version)', function () {
             const VersionedNode = utils.generateDecoratorNode({
                 nodeType: 'versioned-render-test',
                 properties: {},
@@ -128,14 +146,16 @@ describe('Utils: generateDecoratorNode', function () {
                 }
             });
 
-            const node = new VersionedNode();
-            const result = node.exportDOM(editor);
+            testWithNode(VersionedNode, (nodeEditor) => {
+                const node = new VersionedNode();
+                const result = node.exportDOM(nodeEditor);
 
-            expect(result.type).toBe('inner');
-            expect(expectHtmlElement(result).outerHTML).toBe('<div>version 2</div>');
-        }));
+                expect(result.type).toBe('inner');
+                expect(expectHtmlElement(result).outerHTML).toBe('<div>version 2</div>');
+            });
+        });
 
-        it('uses versioned default renderer (dataset version)', editorTest(function () {
+        it('uses versioned default renderer (dataset version)', function () {
             const VersionedNode = utils.generateDecoratorNode({
                 nodeType: 'versioned-render-test',
                 properties: {version: {default: 1}},
@@ -146,24 +166,28 @@ describe('Utils: generateDecoratorNode', function () {
                 }
             });
 
-            const node = new VersionedNode({version: 2});
-            const result = node.exportDOM(editor);
+            testWithNode(VersionedNode, (nodeEditor) => {
+                const node = new VersionedNode({version: 2});
+                const result = node.exportDOM(nodeEditor);
 
-            expect(result.type).toBe('inner');
-            expect(expectHtmlElement(result).outerHTML).toBe('<div>version 2</div>');
-        }));
+                expect(result.type).toBe('inner');
+                expect(expectHtmlElement(result).outerHTML).toBe('<div>version 2</div>');
+            });
+        });
 
-        it('throws error when defaultRenderFn is not provided', editorTest(function () {
+        it('throws error when defaultRenderFn is not provided', function () {
             const NodeWithoutRender = utils.generateDecoratorNode({
                 nodeType: 'no-render-test',
                 properties: {}
             });
 
-            const node = new NodeWithoutRender();
-            expect(() => node.exportDOM(editor)).toThrow('[generateDecoratorNode] no-render-test: "defaultRenderFn" is required');
-        }));
+            testWithNode(NodeWithoutRender, (nodeEditor) => {
+                const node = new NodeWithoutRender();
+                expect(() => node.exportDOM(nodeEditor)).toThrow('[generateDecoratorNode] no-render-test: "defaultRenderFn" is required');
+            });
+        });
 
-        it('throws error when default versioned renderer is missing for node version', editorTest(function () {
+        it('throws error when default versioned renderer is missing for node version', function () {
             const VersionedNode = utils.generateDecoratorNode({
                 nodeType: 'versioned-render-test',
                 properties: {},
@@ -173,9 +197,11 @@ describe('Utils: generateDecoratorNode', function () {
                 }
             });
 
-            const node = new VersionedNode();
-            expect(() => node.exportDOM(editor)).toThrow('[generateDecoratorNode] versioned-render-test: "defaultRenderFn" for version 2 is required');
-        }));
+            testWithNode(VersionedNode, (nodeEditor) => {
+                const node = new VersionedNode();
+                expect(() => node.exportDOM(nodeEditor)).toThrow('[generateDecoratorNode] versioned-render-test: "defaultRenderFn" for version 2 is required');
+            });
+        });
 
         it('uses custom renderer if passed in', editorTest(function () {
             const node = $createNodeWithRender();
@@ -191,7 +217,7 @@ describe('Utils: generateDecoratorNode', function () {
             expect(expectHtmlElement(result).outerHTML).toBe('<span>custom render</span>');
         }));
 
-        it('throws error when custom versioned renderer is missing for node version', editorTest(function () {
+        it('throws error when custom versioned renderer is missing for node version', function () {
             const VersionedNode = utils.generateDecoratorNode({
                 nodeType: 'versioned-render-test',
                 properties: {version: {default: 1}},
@@ -202,16 +228,18 @@ describe('Utils: generateDecoratorNode', function () {
                 }
             });
 
-            const node = new VersionedNode({version: 2});
+            testWithNode(VersionedNode, (nodeEditor) => {
+                const node = new VersionedNode({version: 2});
 
-            expect(() => node.exportDOM(editor, {
-                nodeRenderers: {
-                    'versioned-render-test': {
-                        1: () => createRenderResult('div', 'version 1')
+                expect(() => node.exportDOM(nodeEditor, {
+                    nodeRenderers: {
+                        'versioned-render-test': {
+                            1: () => createRenderResult('div', 'version 1')
+                        }
                     }
-                }
-            })).toThrow('[generateDecoratorNode] versioned-render-test: options.nodeRenderers[\'versioned-render-test\'] for version 2 is required');
-        }));
+                })).toThrow('[generateDecoratorNode] versioned-render-test: options.nodeRenderers[\'versioned-render-test\'] for version 2 is required');
+            });
+        });
     });
 
     describe('hasVisibility', function () {

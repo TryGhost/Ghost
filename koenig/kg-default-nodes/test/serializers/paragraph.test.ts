@@ -1,4 +1,4 @@
-import {createDocument} from '../test-utils/index.js';
+import {$unwrapParagraph, createDocument} from '../test-utils/index.js';
 import {createHeadlessEditor} from '@lexical/headless';
 import {$generateNodesFromDOM} from '@lexical/html';
 import {DEFAULT_CONFIG, DEFAULT_NODES} from '../../src/index.js';
@@ -64,7 +64,7 @@ describe('Serializers: paragraph', function () {
 
             expect(nodes.length).toBe(3);
             expect(nodes[0].getType()).toBe('paragraph');
-            expect(nodes[1].getType()).toBe('horizontalrule');
+            expect($unwrapParagraph([nodes[1]]).map(node => node.getType())).toEqual(['horizontalrule']);
             expect(nodes[2].getType()).toBe('paragraph');
         }));
     });

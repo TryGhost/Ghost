@@ -99,7 +99,6 @@ export function ProductCard({
                                     hasSettingsPanel={true}
                                     initialEditor={titleEditor}
                                     initialEditorState={titleEditorInitialState}
-                                    nodes='minimal'
                                     placeholderClassName="whitespace-normal !font-heading !text-2xl !leading-[1.1] !font-bold !tracking-tight text-black dark:text-grey-50 opacity-40"
                                     placeholderText="Product title"
                                     singleParagraph={true}

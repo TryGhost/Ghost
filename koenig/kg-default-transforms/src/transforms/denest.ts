@@ -103,7 +103,7 @@ export function denestTransform<T extends ElementNode>(node: T, createNode: Crea
 
   // find the top-level parent to insert nodes after in case of deeper nesting,
   // e.g. images inside lists
-  let parent = node;
+  let parent: ElementNode = node;
   while (parent.getParent() && parent.getParent() !== $getRoot()) {
     parent = parent.getParentOrThrow();
   }

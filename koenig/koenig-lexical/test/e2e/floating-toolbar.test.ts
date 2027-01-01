@@ -141,7 +141,7 @@ test.describe('Floating format toolbar', async () => {
         const BASIC_TOGGLES = [{
             button: 'bold',
             html: html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">text for </span>
                     <strong data-lexical-text="true">selection</strong>
                 </p>
@@ -149,7 +149,7 @@ test.describe('Floating format toolbar', async () => {
         }, {
             button: 'italic',
             html: html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">text for </span>
                     <em class="italic" data-lexical-text="true">selection</em>
                 </p>
@@ -157,12 +157,12 @@ test.describe('Floating format toolbar', async () => {
         }, {
             button: 'h2',
             html: html`
-                <h2 dir="ltr"><span data-lexical-text="true">text for selection</span></h2>
+                <h2><span data-lexical-text="true">text for selection</span></h2>
             `
         }, {
             button: 'h3',
             html: html`
-                <h3 dir="ltr"><span data-lexical-text="true">text for selection</span></h3>
+                <h3><span data-lexical-text="true">text for selection</span></h3>
             `
         }];
 
@@ -171,7 +171,7 @@ test.describe('Floating format toolbar', async () => {
                 await focusEditor(page);
                 await page.keyboard.type('text for selection');
 
-                await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">text for selection</span></p>`);
+                await assertHTML(page, html`<p><span data-lexical-text="true">text for selection</span></p>`);
 
                 await selectBackwards(page, 'selection'.length);
 
@@ -184,7 +184,7 @@ test.describe('Floating format toolbar', async () => {
 
                 await page.click(buttonSelector);
 
-                await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">text for selection</span></p>`);
+                await assertHTML(page, html`<p><span data-lexical-text="true">text for selection</span></p>`);
                 expect(await page.$eval(buttonSelector, e => e.dataset.kgActive)).toEqual('false');
             });
         });
@@ -193,7 +193,7 @@ test.describe('Floating format toolbar', async () => {
             await focusEditor(page);
             await page.keyboard.type('#### header for selection');
 
-            await assertHTML(page, html`<h4 dir="ltr"><span data-lexical-text="true">header for selection</span></h4>`);
+            await assertHTML(page, html`<h4><span data-lexical-text="true">header for selection</span></h4>`);
 
             await selectBackwards(page, 'selection'.length);
 
@@ -201,14 +201,14 @@ test.describe('Floating format toolbar', async () => {
             await page.click(buttonSelector);
 
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">header for selection</span></h2>
+                <h2><span data-lexical-text="true">header for selection</span></h2>
             `);
 
             expect(await page.$eval(buttonSelector, e => e.dataset.kgActive)).toEqual('true');
 
             await page.click(buttonSelector);
 
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">header for selection</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">header for selection</span></p>`);
             expect(await page.$eval(buttonSelector, e => e.dataset.kgActive)).toEqual('false');
         });
 
@@ -216,7 +216,7 @@ test.describe('Floating format toolbar', async () => {
             await focusEditor(page);
             await page.keyboard.type('#### header for selection');
 
-            await assertHTML(page, html`<h4 dir="ltr"><span data-lexical-text="true">header for selection</span></h4>`);
+            await assertHTML(page, html`<h4><span data-lexical-text="true">header for selection</span></h4>`);
 
             await selectBackwards(page, 'selection'.length);
 
@@ -224,14 +224,14 @@ test.describe('Floating format toolbar', async () => {
             await page.click(buttonSelector);
 
             await assertHTML(page, html`
-                <h3 dir="ltr"><span data-lexical-text="true">header for selection</span></h3>
+                <h3><span data-lexical-text="true">header for selection</span></h3>
             `);
 
             expect(await page.$eval(buttonSelector, e => e.dataset.kgActive)).toEqual('true');
 
             await page.click(buttonSelector);
 
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">header for selection</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">header for selection</span></p>`);
             expect(await page.$eval(buttonSelector, e => e.dataset.kgActive)).toEqual('false');
         });
 
@@ -245,7 +245,7 @@ test.describe('Floating format toolbar', async () => {
             await page.click(buttonSelector);
 
             await assertHTML(page, html`
-                <blockquote dir="ltr">
+                <blockquote>
                     <span data-lexical-text="true">quote text</span>
                 </blockquote>
             `);
@@ -254,7 +254,7 @@ test.describe('Floating format toolbar', async () => {
             await page.click(buttonSelector);
 
             await assertHTML(page, html`
-                <aside dir="ltr">
+                <aside>
                     <span data-lexical-text="true">quote text</span>
                 </aside>
             `);
@@ -262,7 +262,7 @@ test.describe('Floating format toolbar', async () => {
 
             await page.click(buttonSelector);
 
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">quote text</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">quote text</span></p>`);
             expect(await page.$eval(buttonSelector, e => e.dataset.kgActive)).toEqual('false');
         });
 
@@ -271,7 +271,7 @@ test.describe('Floating format toolbar', async () => {
             await page.keyboard.type('link');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">link</span>
                 </p>
             `);
@@ -289,8 +289,8 @@ test.describe('Floating format toolbar', async () => {
             await expect(page.locator('[data-kg-floating-toolbar]')).not.toBeVisible();
 
             await assertHTML(page, html`
-                <p dir="ltr">
-                    <a href="https://ghost.org/" rel="noreferrer" dir="ltr">
+                <p>
+                    <a href="https://ghost.org/" rel="noreferrer">
                        <span data-lexical-text="true">link</span>
                     </a>
                 </p>
@@ -310,7 +310,7 @@ test.describe('Floating format toolbar', async () => {
             await page.keyboard.type('link');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">link</span>
                 </p>
             `);
@@ -324,8 +324,8 @@ test.describe('Floating format toolbar', async () => {
             await page.keyboard.press('Enter');
 
             await assertHTML(page, html`
-                <p dir="ltr">
-                    <a href="https://ghost.org/" rel="noreferrer" dir="ltr">
+                <p>
+                    <a href="https://ghost.org/" rel="noreferrer">
                        <span data-lexical-text="true">link</span>
                     </a>
                 </p>
@@ -338,7 +338,7 @@ test.describe('Floating format toolbar', async () => {
             await page.keyboard.press('Enter');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">link</span></p>
+                <p><span data-lexical-text="true">link</span></p>
             `);
         });
     });
@@ -356,12 +356,12 @@ test.describe('Floating format toolbar', async () => {
             await page.click(buttonSelector);
 
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">First paragraph</span></h2>
+                <h2><span data-lexical-text="true">First paragraph</span></h2>
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
                     </div>
                 </div>
-                <h2 dir="ltr"><span data-lexical-text="true">Second paragraph</span></h2>
+                <h2><span data-lexical-text="true">Second paragraph</span></h2>
             `, {ignoreCardContents: true});
         });
 
@@ -388,12 +388,12 @@ test.describe('Floating format toolbar', async () => {
             await page.click(buttonSelector);
 
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">First paragraph</span></h2>
+                <h2><span data-lexical-text="true">First paragraph</span></h2>
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="image">
                     </div>
                 </div>
-                <h2 dir="ltr"><span data-lexical-text="true">Second paragraph</span></h2>
+                <h2><span data-lexical-text="true">Second paragraph</span></h2>
             `, {ignoreCardContents: true});
         });
 
@@ -418,12 +418,12 @@ test.describe('Floating format toolbar', async () => {
             await page.click(buttonSelector);
 
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">First paragraph</span></h2>
+                <h2><span data-lexical-text="true">First paragraph</span></h2>
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="audio">
                     </div>
                 </div>
-                <h2 dir="ltr"><span data-lexical-text="true">Second paragraph</span></h2>
+                <h2><span data-lexical-text="true">Second paragraph</span></h2>
             `, {ignoreCardContents: true});
         });
     });

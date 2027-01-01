@@ -1,6 +1,6 @@
 import CardContext from '../context/CardContext';
-import {$createTKNode, $isTKNode, ExtendedTextNode, TKNode} from '@tryghost/kg-default-nodes';
-import {$getNodeByKey, $getSelection, $isDecoratorNode, $isRangeSelection, TextNode} from 'lexical';
+import {$createTKNode, $isTKNode, TKNode} from '@tryghost/kg-default-nodes';
+import {$getNodeByKey, $getSelection, $isDecoratorNode, $isRangeSelection} from 'lexical';
 import {SELECT_CARD_COMMAND} from './KoenigBehaviourPlugin';
 import {createPortal} from 'react-dom';
 import {useCallback, useContext, useEffect, useState} from 'react';
@@ -149,6 +149,8 @@ export default function TKPlugin() {
         };
     }, [editor, removeEditor]);
 
+    // Lexical also calls the listener when it registers, with every TK node
+    // already in the editor as created, which counts a loaded document's TKs
     useEffect(() => {
         return editor.registerMutationListener(TKNode, (mutatedNodes) => {
             editor.getEditorState().read(() => {
@@ -221,14 +223,10 @@ export default function TKPlugin() {
         };
     }, []);
 
-    // TODO: register ExtendedTextNode + replacement on nested editors
-    const nodeType = editor.hasNode(ExtendedTextNode) ? ExtendedTextNode : TextNode;
-
     useKoenigTextEntity(
         getTKMatch,
         TKNode,
-        createTKNode,
-        nodeType
+        createTKNode
     );
 
     // we only want to render TK indicators for the top level editor

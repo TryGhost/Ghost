@@ -1,5 +1,5 @@
 import {E2E_PORT} from '../../playwright.config';
-import {ctrlOrCmd, dragMouse, focusEditor, initialize, insertCard, selectBackwards} from '../utils/e2e';
+import {FIREFOX_FAILURES, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, grantClipboardPermissions, initialize, insertCard, selectBackwards, skipInFirefox} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function setEditable(page, editable) {
@@ -8,15 +8,11 @@ async function setEditable(page, editable) {
     }, editable);
 }
 
-// waits for React to have rendered the change, which Lexical's own attribute shows
+// waits for React to have rendered the change, which ContentEditable's contenteditable attribute shows
 async function setEditableAndRender(page, editable) {
     await setEditable(page, editable);
     const root = page.locator('[data-lexical-editor]').first();
-    if (editable) {
-        await expect(root).not.toHaveAttribute('aria-readonly', 'true');
-    } else {
-        await expect(root).toHaveAttribute('aria-readonly', 'true');
-    }
+    await expect(root).toHaveAttribute('contenteditable', editable ? 'true' : 'false');
 }
 
 // the tab stays busy after the change, so the key arrives before React has rendered it. Modifiers
@@ -234,7 +230,7 @@ test.describe('Read-only and back', () => {
     }
 
     test('copies a card’s text in a selection made across the card', async ({page, context}) => {
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await grantClipboardPermissions(context);
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('Para one');
@@ -267,6 +263,7 @@ test.describe('Read-only and back', () => {
     });
 
     test('a key pressed before the change reaches the screen does not change the text', async ({page}) => {
+        skipInFirefox('Firefox renders the change to read-only before it handles the key, so the key can’t arrive first');
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('Some text');
@@ -280,6 +277,7 @@ test.describe('Read-only and back', () => {
     });
 
     test('a key pressed before the change reaches the screen does not change a card being edited', async ({page}) => {
+        skipInFirefox('Firefox renders the change to read-only before it handles the key, so the key can’t arrive first');
         await initialize({page});
         await focusEditor(page);
         const card = await insertCard(page, {cardName: 'callout'});
@@ -297,6 +295,7 @@ test.describe('Read-only and back', () => {
 
     for (const key of ['KeyZ', 'Backspace']) {
         test(`a shortcut with ${key} pressed before the change reaches the screen does not change a code card being edited`, async ({page}) => {
+            skipInFirefox('Firefox renders the change to read-only before it handles the key, so the key can’t arrive first');
             await initialize({page});
             await focusEditor(page);
             const card = await insertCard(page, {cardName: 'html'});
@@ -572,6 +571,7 @@ test.describe('Read-only document', () => {
     });
 
     test('closes the link search results that were open, so nothing is picked from them', async ({page}) => {
+        fixmeInFirefox(FIREFOX_FAILURES.atLink);
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('First paragraph');
@@ -596,6 +596,7 @@ test.describe('Read-only document', () => {
     });
 
     test('does not offer link search results again by itself once editable, only when the search is typed in', async ({page}) => {
+        fixmeInFirefox(FIREFOX_FAILURES.atLink);
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('First paragraph');
@@ -610,7 +611,10 @@ test.describe('Read-only document', () => {
         await page.waitForTimeout(300);
         await expect(page.getByTestId('at-link-popup')).toHaveCount(0);
 
-        // shown, they would take Enter from wherever focus is
+        // shown, they would take Enter from wherever focus is. The editor keeps
+        // focus while read-only, because Lexical gives a read-only editor
+        // tabindex="-1", so focus moves away first
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.keyboard.press('Enter');
         await page.waitForTimeout(300);
         expect(await documentJson(page)).toBe(before);

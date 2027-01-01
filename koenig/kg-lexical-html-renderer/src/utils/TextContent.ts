@@ -7,7 +7,11 @@ import type {RendererOptions} from '../types.js';
 type TextFormatAbbreviation = 'STRONG' | 'EM' | 'S' | 'U' | 'CODE' | 'SUB' | 'SUP' | 'MARK';
 type ExportChildren = (node: ElementNode, options: RendererOptions) => string;
 
-const FORMAT_TAG_MAP: Record<TextFormatType, TextFormatAbbreviation> = {
+// The text formats that render as a tag. Lexical's case formats (capitalize,
+// lowercase and uppercase) render as plain text: Koenig can't apply them.
+type TaggedTextFormat = Exclude<TextFormatType, 'capitalize' | 'lowercase' | 'uppercase'>;
+
+const FORMAT_TAG_MAP: Record<TaggedTextFormat, TextFormatAbbreviation> = {
     bold: 'STRONG',
     italic: 'EM',
     strikethrough: 'S',
@@ -54,7 +58,7 @@ export default class TextContent {
         const root: HTMLElement = document.createElement('div');
 
         let currentNode = root;
-        const openFormats: TextFormatType[] = [];
+        const openFormats: TaggedTextFormat[] = [];
 
         for (let i = 0; i < this.nodes.length; i++) {
             const node = this.nodes[i];
@@ -79,7 +83,7 @@ export default class TextContent {
                 }
 
                 // open format tags in correct order
-                const formatsToOpen: TextFormatType[] = [];
+                const formatsToOpen: TaggedTextFormat[] = [];
 
                 // get base list of formats that need to open
                 (Object.entries(FORMAT_TAG_MAP) as Entries<typeof FORMAT_TAG_MAP>).forEach(([format]) => {

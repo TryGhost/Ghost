@@ -1,7 +1,7 @@
 import {QuoteNode} from '@lexical/rich-text';
 import type {SerializedQuoteNode} from '@lexical/rich-text';
-import {$createLineBreakNode, $isParagraphNode} from 'lexical';
-import type {LexicalNode} from 'lexical';
+import {$createLineBreakNode, $isElementNode, $isParagraphNode} from 'lexical';
+import type {DOMConversionMap, ElementNode, LexicalNode} from 'lexical';
 
 // Since the QuoteNode is foundational to Lexical rich-text, only using a
 // custom QuoteNode is undesirable as it means every package would need to
@@ -10,8 +10,6 @@ import type {LexicalNode} from 'lexical';
 // logic.
 //
 // https://lexical.dev/docs/concepts/serialization#handling-extended-html-styling
-
-export const extendedQuoteNodeReplacement = {replace: QuoteNode, with: () => new ExtendedQuoteNode()};
 
 export class ExtendedQuoteNode extends QuoteNode {
     constructor(key?: string) {
@@ -26,16 +24,14 @@ export class ExtendedQuoteNode extends QuoteNode {
         return new ExtendedQuoteNode(node.__key);
     }
 
-    static importDOM() {
-        const importers = QuoteNode.importDOM();
+    static importDOM(): DOMConversionMap {
         return {
-            ...importers,
             blockquote: convertBlockquoteElement
         };
     }
 
-    static importJSON(serializedNode: SerializedQuoteNode) {
-        return QuoteNode.importJSON(serializedNode);
+    static importJSON(serializedNode: SerializedQuoteNode): ExtendedQuoteNode {
+        return new ExtendedQuoteNode().updateFromJSON(serializedNode);
     }
 
     exportJSON() {
@@ -50,6 +46,8 @@ export class ExtendedQuoteNode extends QuoteNode {
     }
     /* c8 ignore end */
 }
+
+export const extendedQuoteNodeReplacement = {replace: QuoteNode, with: () => new ExtendedQuoteNode(), withKlass: ExtendedQuoteNode};
 
 function convertBlockquoteElement() {
     return {
@@ -71,7 +69,7 @@ function convertBlockquoteElement() {
                                 newChildNodes.push($createLineBreakNode());
                             }
 
-                            newChildNodes.push(...child.getChildren());
+                            newChildNodes.push(...$getInlineChildren(child));
                         } else {
                             newChildNodes.push(child);
                         }
@@ -83,4 +81,18 @@ function convertBlockquoteElement() {
         },
         priority: 1 as const
     };
+}
+
+// Lexical's HTML import wraps the text of a paragraph nested inside another
+// block in a temporary block node, which it removes once the import finishes
+// and replaces with a line break wherever two of them end up side by side.
+// Moving those wrappers into the quote would add line breaks of their own, so
+// take their contents instead.
+function $getInlineChildren(element: ElementNode): LexicalNode[] {
+    return element.getChildren().flatMap((child) => {
+        if ($isElementNode(child) && !child.isInline()) {
+            return $getInlineChildren(child);
+        }
+        return [child];
+    });
 }

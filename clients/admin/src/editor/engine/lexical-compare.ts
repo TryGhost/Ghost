@@ -33,19 +33,22 @@ export function parseLexical(input: LexicalInput): LexicalDocument | null {
   return parsed;
 }
 
-// Lexical's reconciler infers element `direction` from rendered text at mount
-// time, so it differs between a mounted editor, a headless parse, and saved JSON.
-export function stripDirection(value: unknown): unknown {
+// Lexical's reconciler infers an element's `direction` and a paragraph's
+// `textFormat` and `textStyle` from its rendered text at mount time, so they
+// differ between a mounted editor, a headless parse, and saved JSON.
+const RECONCILER_INFERRED_KEYS = new Set(['direction', 'textFormat', 'textStyle']);
+
+export function stripInferredFields(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map(stripDirection);
+    return value.map(stripInferredFields);
   }
   if (isRecord(value) && Array.isArray(value.children)) {
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(value)) {
-      if (key === 'direction') {
+      if (RECONCILER_INFERRED_KEYS.has(key)) {
         continue;
       }
-      out[key] = key === 'children' ? stripDirection(value.children) : value[key];
+      out[key] = key === 'children' ? stripInferredFields(value.children) : value[key];
     }
     return out;
   }
@@ -185,7 +188,7 @@ function rootChildren(document: LexicalDocument | null): unknown[] {
 }
 
 function comparableChildren(input: LexicalInput, siteUrl: string): unknown {
-  return stripDirection(normalizeSiteUrls(rootChildren(parseLexical(input)), siteUrl));
+  return stripInferredFields(normalizeSiteUrls(rootChildren(parseLexical(input)), siteUrl));
 }
 
 // Four slots hold the documents one change verdict compares: saved, live, the

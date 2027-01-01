@@ -1,10 +1,17 @@
 import path from 'path';
-import {assertHTML, focusEditor, html, initialize, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, fixmeInFirefox, focusEditor, getEditorState, html, initialize, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 import {selectCustomColor, selectNamedColor, selectTitledColor} from '../../utils/color-select-helper';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const WHITE_IMAGE_URL = 'https://example.com/white.png';
+const WHITE_IMAGE = {
+    contentType: 'image/png',
+    headers: {'Access-Control-Allow-Origin': '*'},
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC', 'base64')
+};
 
 async function createHeaderCard({page, version = 1}) {
     await focusEditor(page);
@@ -72,12 +79,10 @@ test.describe('Header card V1', async () => {
                         <div data-kg="editor">
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
-                            aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">hello world</span></p>
+                            tabindex="-1">
+                            <p><span data-lexical-text="true">hello world</span></p>
                         </div>
                         </div>
                     </div>
@@ -85,12 +90,10 @@ test.describe('Header card V1', async () => {
                         <div data-kg="editor">
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
-                            aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">hello sub</span></p>
+                            tabindex="-1">
+                            <p><span data-lexical-text="true">hello sub</span></p>
                         </div>
                         </div>
                     </div>
@@ -137,6 +140,7 @@ test.describe('Header card V1', async () => {
     });
 
     test('can edit sub header via arrow keys', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await createHeaderCard({page});
 
         await page.keyboard.type('Hello');
@@ -320,7 +324,7 @@ test.describe('Header card V1', async () => {
         await page.keyboard.type('Hello ');
 
         // Change size to medium
-        await page.getByLabel('M').click();
+        await page.locator('[aria-label="M"]').click();
 
         // Continue editing the subheader
         await page.keyboard.type('world');
@@ -411,6 +415,38 @@ test.describe('Header card V2', () => {
         await expect(page.locator('[data-kg-card="header"] [data-kg="editor"]').nth(0)).toHaveText('hello world');
     });
 
+    test('keeps the text colour it was saved with when it loads over a background image', async function () {
+        await page.route(WHITE_IMAGE_URL, route => route.fulfill(WHITE_IMAGE));
+        const imageServed = page.waitForResponse(WHITE_IMAGE_URL);
+        const contentParam = encodeURIComponent(JSON.stringify({
+            root: {
+                children: [{
+                    version: 2,
+                    type: 'header',
+                    layout: 'full',
+                    header: '<span>hello world</span>',
+                    subheader: '',
+                    backgroundImageSrc: WHITE_IMAGE_URL,
+                    backgroundColor: '#000000',
+                    textColor: '#FFFFFF'
+                }],
+                direction: null,
+                format: '',
+                indent: 0,
+                type: 'root',
+                version: 1
+            }
+        }));
+
+        await initialize({page, uri: `/#/?content=${contentParam}`});
+        await imageServed;
+        // A white image would pick black text, which used to land soon after the image loaded.
+        await page.waitForTimeout(500);
+
+        const {root} = await getEditorState(page);
+        expect(root.children[0].textColor).toEqual('#FFFFFF');
+    });
+
     test('renders header card node', async function () {
         await createHeaderCard({page, version: 2});
 
@@ -447,6 +483,7 @@ test.describe('Header card V2', () => {
     });
 
     test('can edit sub header via arrow keys', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await createHeaderCard({page, version: 2});
 
         await page.keyboard.type('Hello');
@@ -599,6 +636,48 @@ test.describe('Header card V2', () => {
         await expect(page.locator('[data-testid="media-upload-setting"]')).not.toBeVisible();
     });
 
+    test('can update the text color in split vs regular layout', async function () {
+        const filePath = path.relative(process.cwd(), __dirname + `/../fixtures/large-image.jpeg`);
+        await createHeaderCard({page, version: 2});
+        const container = page.getByTestId('header-card-container');
+
+        // Text colour is updated based on the background colour
+
+        await page.click('[data-testid="header-background-color"] [data-testid="color-selector-button"]');
+        await selectTitledColor(page, 'Grey', 'color-picker-toggle');
+        await expect(container).toHaveCSS('background-color', 'rgb(240, 240, 240)');
+        await expect(container).toHaveCSS('color', 'rgb(0, 0, 0)');
+
+        // Text colour is updated based on the background image
+
+        const fileChooserPromise = page.waitForEvent('filechooser');
+        await page.click('[data-testid="color-selector-button"]');
+        await page.click('[data-testid="header-background-image-toggle"]');
+        await page.click('[data-testid="media-upload-placeholder"]');
+        const fileChooser = await fileChooserPromise;
+        await fileChooser.setFiles([filePath]);
+
+        await expect(container).toHaveCSS('background-image', /blob:/);
+        await expect(container).toHaveCSS('color', 'rgb(255, 255, 255)');
+
+        // When switching to split layout, text colour is set based on the background colour
+
+        // Close the background picker, which covers the layout options
+        await page.getByText('Background', {exact: true}).click();
+        await page.locator('[data-testid="header-layout-split"]').click();
+
+        await expect(container).not.toHaveCSS('background-image', /blob:/);
+        await expect(container).toHaveCSS('background-color', 'rgb(240, 240, 240)');
+        await expect(container).toHaveCSS('color', 'rgb(0, 0, 0)');
+
+        // When switching back from split layout, text colour is set based on the background image
+
+        await page.locator('[data-testid="header-layout-wide"]').click();
+
+        await expect(container).toHaveCSS('background-image', /blob:/);
+        await expect(container).toHaveCSS('color', 'rgb(255, 255, 255)');
+    });
+
     test('can add and remove background image in split layout', async function () {
         const filePath = path.relative(process.cwd(), __dirname + `/../fixtures/large-image.jpeg`);
         const fileChooserPromise = page.waitForEvent('filechooser');
@@ -743,12 +822,10 @@ test.describe('Header card V2', () => {
         await assertHTML(page, html`
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
-                            aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">Hello world</span>
+                            tabindex="-1">
+                            <p><span data-lexical-text="true">Hello world</span>
                             <br />
                             <span data-lexical-text="true">This is second line</span>
                             </p>
@@ -757,12 +834,10 @@ test.describe('Header card V2', () => {
         await assertHTML(page, html`
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
-                            aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">Hello subheader</span>
+                            tabindex="-1">
+                            <p><span data-lexical-text="true">Hello subheader</span>
                             <br />
                             <span data-lexical-text="true">This is second subheader</span>
                             </p>

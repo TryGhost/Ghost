@@ -17,6 +17,8 @@ const EMPTY_PARAGRAPH: SerializedParagraphNode = {
   direction: null,
   format: '',
   indent: 0,
+  textFormat: 0,
+  textStyle: '',
   type: 'paragraph',
   version: 1,
 };

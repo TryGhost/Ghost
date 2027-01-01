@@ -30,11 +30,13 @@ describe('AtLinkSearchNode', function () {
         const {window} = new JSDOM('<!doctype html><html><body></body></html>');
         global.document = window.document as unknown as Document;
         global.window = window as unknown as Window & typeof globalThis;
+        global.Node = window.Node;
     });
 
     afterEach(function () {
         delete (global as Record<string, unknown>).document;
         delete (global as Record<string, unknown>).window;
+        delete (global as Record<string, unknown>).Node;
     });
 
     it('matches node with $isAtLinkSearchNode', editorTest(function () {

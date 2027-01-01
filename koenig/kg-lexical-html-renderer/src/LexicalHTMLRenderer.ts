@@ -4,7 +4,7 @@ import {HeadingNode, QuoteNode} from '@lexical/rich-text';
 import {LinkNode} from '@lexical/link';
 import $convertToHtmlString from './convert-to-html-string.js';
 import getDynamicDataNodes from './get-dynamic-data-nodes.js';
-import {registerRemoveAtLinkNodesTransform} from '@tryghost/kg-default-transforms';
+import {$removeAtLinkNodes} from '@tryghost/kg-default-transforms';
 import type {SerializedEditorState, LexicalEditor, LexicalNode, Klass} from 'lexical';
 import type {ExportDOMDom} from '@tryghost/kg-default-nodes';
 import type {RendererOptions} from './types.js';
@@ -48,12 +48,33 @@ export default class LexicalHTMLRenderer {
             ...this.nodes
         ];
 
+        // A document that doesn't parse, or has no blocks, can't be rendered,
+        // and the renderer rejects it: Ghost Core turns that into an invalid
+        // post. Lexical passes a parse error to the editor's onError and
+        // returns an empty state, so the renderer keeps the error to reject
+        // with. Before Lexical 0.49 the renderer set the parsed state on its
+        // editor, and Lexical's setEditorState rejected both.
+        let parseError: Error | undefined;
         const editor: LexicalEditor = createHeadlessEditor({
             nodes: DEFAULT_NODES,
-            onError: this.onError
+            onError: (error) => {
+                parseError = error;
+            }
         });
 
-        const editorState = editor.parseEditorState(lexicalState);
+        // Renders the document as stored, without the editor-only at-link
+        // nodes. The state is never set on the editor: from Lexical 0.49
+        // setting a parsed state runs every node transform on every node,
+        // which would change the document, for example by merging adjacent
+        // lists.
+        const editorState = editor.parseEditorState(lexicalState, $removeAtLinkNodes);
+        if (parseError) {
+            this.onError(parseError);
+            throw parseError;
+        }
+        if (editorState.isEmpty()) {
+            throw new Error('The document has no content to render');
+        }
 
         // gather nodes that require dynamic data
         const dynamicDataNodes = getDynamicDataNodes(editorState);
@@ -71,19 +92,7 @@ export default class LexicalHTMLRenderer {
 
         options.renderData = renderData;
 
-        // set up editor with our state
-        editor.setEditorState(editorState);
-
-        // register transforms that clean up state for rendering
-        registerRemoveAtLinkNodesTransform(editor);
-
-        // render
-        let html = '';
-        editor.update(async () => {
-            html = $convertToHtmlString(editor, options);
-        });
-
-        return html;
+        return editorState.read(() => $convertToHtmlString(editor, options), {editor});
     }
 
     private async _getDefaultDom(dom?: ExportDOMDom): Promise<ExportDOMDom> {

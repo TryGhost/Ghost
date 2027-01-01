@@ -1,5 +1,5 @@
-// see lexical useLexicalTextEntity hook
-// duplicated here because the upstream version is dependent on TextNode but we use ExtendedTextNode
+// copy of Lexical 0.13.1's useLexicalTextEntity hook. The TextNode transform
+// also runs on ExtendedTextNode because Koenig's replacement sets `withKlass`
 
 import {$createTextNode, $isTextNode, TextNode} from 'lexical';
 import {mergeRegister} from '@lexical/utils';
@@ -11,24 +11,22 @@ import type {Klass, LexicalEditor, LexicalNode, TextModeType} from 'lexical';
 export function useKoenigTextEntity(
     getMatch: (text: string) => EntityMatch | null,
     targetNode: Klass<TextNode>,
-    createNode: (node: TextNode) => TextNode,
-    nodeType: Klass<TextNode> = TextNode
+    createNode: (node: TextNode) => TextNode
 ): void {
     const [editor] = useLexicalComposerContext();
 
     useEffect(() => {
         return mergeRegister(
-            ...registerExtendedTextEntity(editor, getMatch, targetNode, createNode, nodeType),
+            ...registerExtendedTextEntity(editor, getMatch, targetNode, createNode),
         );
-    }, [createNode, editor, getMatch, targetNode, nodeType]);
+    }, [createNode, editor, getMatch, targetNode]);
 }
 
 function registerExtendedTextEntity(
     editor: LexicalEditor,
     getMatch: (text: string) => EntityMatch | null,
     targetNode: Klass<TextNode>,
-    createNode: (node: TextNode) => TextNode,
-    nodeType: Klass<TextNode>
+    createNode: (node: TextNode) => TextNode
 ): Array<() => void> {
     const isTargetNode = (node: LexicalNode): boolean => {
         return node instanceof targetNode;
@@ -192,7 +190,7 @@ function registerExtendedTextEntity(
     };
 
     const removePlainTextTransform = editor.registerNodeTransform(
-        nodeType,
+        TextNode,
         textNodeTransform,
     );
     const removeReverseNodeTransform = editor.registerNodeTransform(

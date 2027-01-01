@@ -22,8 +22,8 @@ test.describe('Links', async () => {
         await selectBackwards(page, 4);
         await pasteText(page, 'https://koenig.ghost.org');
         await assertHTML(page, html`
-            <p dir="ltr">
-                <a href="https://koenig.ghost.org" dir="ltr">
+            <p>
+                <a href="https://koenig.ghost.org">
                 <span data-lexical-text="true">link</span>
                 </a>
             </p>
@@ -36,7 +36,7 @@ test.describe('Links', async () => {
         await selectBackwards(page, 4);
         await pasteText(page, 'Hello Koenig');
         await assertHTML(page, html`
-            <p dir="ltr">
+            <p>
                 <span data-lexical-text="true">Hello Koenig</span>
             </p>
         `);

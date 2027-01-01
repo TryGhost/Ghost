@@ -1,4 +1,4 @@
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Emoji Picker Plugin', async function () {
@@ -69,7 +69,7 @@ test.describe('Emoji Picker Plugin', async function () {
         await page.keyboard.press('Enter');
 
         await expect(page.getByTestId('emoji-menu')).not.toBeVisible();
-        await assertHTML(page, '<p dir="ltr"><span data-lexical-text="true">👍</span></p>');
+        await assertHTML(page, '<p><span data-lexical-text="true">👍</span></p>');
     });
 
     test('filters the emoji menu when typing', async function () {
@@ -92,7 +92,7 @@ test.describe('Emoji Picker Plugin', async function () {
         await page.waitForTimeout(50);
 
         await page.keyboard.press('Enter');
-        await assertHTML(page, '<p dir="ltr"><span data-lexical-text="true">🌮</span></p>');
+        await assertHTML(page, '<p><span data-lexical-text="true">🌮</span></p>');
     });
 
     test('can use the mouse to select an emoji', async function () {
@@ -104,7 +104,7 @@ test.describe('Emoji Picker Plugin', async function () {
         await page.click('[data-testid="emoji-option-2"]');
 
         await expect(page.getByTestId('emoji-menu')).not.toBeVisible();
-        await assertHTML(page, '<p dir="ltr"><span data-lexical-text="true">🌮</span></p>');
+        await assertHTML(page, '<p><span data-lexical-text="true">🌮</span></p>');
     });
 
     test('can use punctuation', async function () {
@@ -116,7 +116,7 @@ test.describe('Emoji Picker Plugin', async function () {
         // small wait for emoji picker to fully process typed characters
         await page.waitForTimeout(50);
         await page.keyboard.press('Enter');
-        await assertHTML(page, '<p dir="ltr"><span data-lexical-text="true">🦖</span></p>');
+        await assertHTML(page, '<p><span data-lexical-text="true">🦖</span></p>');
     });
 
     test('can put emojis back to back without spaces', async function () {
@@ -128,7 +128,7 @@ test.describe('Emoji Picker Plugin', async function () {
         await page.keyboard.press('Enter');
         await page.keyboard.type('s for all', {delay: 10});
 
-        await assertHTML(page, '<p dir="ltr"><span data-lexical-text="true">🌮🌮s for all</span></p>');
+        await assertHTML(page, '<p><span data-lexical-text="true">🌮🌮s for all</span></p>');
     });
 
     test('emojis retain text formatting on menu insert', async function () {
@@ -138,7 +138,7 @@ test.describe('Emoji Picker Plugin', async function () {
         await expect(page.getByTestId('emoji-menu')).toBeVisible();
         await page.keyboard.press('Enter');
 
-        await assertHTML(page, '<p dir="ltr"><mark data-lexical-text="true"><span>Test 🌮</span></mark></p>');
+        await assertHTML(page, '<p><mark data-lexical-text="true"><span>Test 🌮</span></mark></p>');
     });
 
     test('emojis retain text formatting on : completion', async function () {
@@ -148,7 +148,7 @@ test.describe('Emoji Picker Plugin', async function () {
         await expect(page.getByTestId('emoji-menu')).toBeVisible();
         await page.keyboard.type(':', {delay: 10});
 
-        await assertHTML(page, '<p dir="ltr"><mark data-lexical-text="true"><span>Test ❤️</span></mark></p>');
+        await assertHTML(page, '<p><mark data-lexical-text="true"><span>Test ❤️</span></mark></p>');
     });
 
     test('can handle :, with no search matches', async function () {
@@ -159,7 +159,7 @@ test.describe('Emoji Picker Plugin', async function () {
         await page.keyboard.type(' testing');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">:, testing</span></p>
+            <p><span data-lexical-text="true">:, testing</span></p>
         `);
     });
 
@@ -189,12 +189,10 @@ test.describe('Emoji Picker Plugin', async function () {
                 <div data-kg="editor">
                   <div
                     contenteditable="false"
-                    role="textbox"
                     spellcheck="true"
                     data-lexical-editor="true"
-                    aria-autocomplete="none"
-                    aria-readonly="true">
-                    <p dir="ltr"><span data-lexical-text="true">🌮s for all</span></p>
+                    tabindex="-1">
+                    <p><span data-lexical-text="true">🌮s for all</span></p>
                   </div>
                 </div>
               </div>
@@ -229,14 +227,37 @@ test.describe('Emoji Picker Plugin', async function () {
         `);
     });
 
-    // not sure why this test is flaky on CI...
-    test.skip('can use emojis in captions', async function () {
+    // Lexical keeps the closed menu's anchor element in the page, so this
+    // checks that card editors don't take it for an open menu
+    test('Enter leaves a caption after the emoji menu was used in it', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
+        await focusEditor(page);
+
+        await page.keyboard.type('```js ', {delay: 10});
+        await page.keyboard.type('sample code', {delay: 10});
+        await page.keyboard.press(`${ctrlOrCmd(page)}+Enter`);
+        await page.keyboard.type('enjoy :tac', {delay: 10});
+        await expect(page.getByTestId('emoji-menu')).toBeVisible();
+        await page.waitForTimeout(50);
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('emoji-menu')).toBeHidden();
+        await page.keyboard.type('s', {delay: 10});
+
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('After the card');
+
+        await expect(page.locator('[data-kg-card="codeblock"] figcaption')).toHaveText('enjoy 🌮s');
+        await expect(page.locator('.koenig-lexical div[contenteditable="true"] > p').last()).toHaveText('After the card');
+    });
+
+    test('can use emojis in captions', async function () {
         await focusEditor(page);
 
         await page.keyboard.type('```js ', {delay: 10});
         await page.keyboard.type(`sample code`, {delay: 10});
         await page.keyboard.press(`${ctrlOrCmd(page)}+Enter`);
         await page.keyboard.type('enjoy :ta', {delay: 10});
+        await expect(page.getByTestId('emoji-menu')).toBeVisible();
         await page.keyboard.press('ArrowDown'); // make sure we test arrow key use
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowUp');
@@ -262,7 +283,7 @@ test.describe('Emoji Picker Plugin', async function () {
                         role="textbox"
                         spellcheck="true"
                         data-lexical-editor="true">
-                        <p dir="ltr">
+                        <p>
                             <span data-lexical-text="true">enjoy 🌮s for all</span>
                         </p>
                         </div>
@@ -303,14 +324,14 @@ test.describe('Emoji Picker Plugin', async function () {
             await focusEditor(page);
 
             await page.keyboard.type(':taco:');
-            await assertHTML(page, '<p dir="ltr"><span data-lexical-text="true">🌮</span></p>');
+            await assertHTML(page, '<p><span data-lexical-text="true">🌮</span></p>');
         });
 
         test('a whole :shortcode: with no emojis matches inserts nothing', async function () {
             await focusEditor(page);
 
             await page.keyboard.type(':tac:');
-            await assertHTML(page, '<p dir="ltr"><span data-lexical-text="true">:tac:</span></p>');
+            await assertHTML(page, '<p><span data-lexical-text="true">:tac:</span></p>');
         });
     });
 });

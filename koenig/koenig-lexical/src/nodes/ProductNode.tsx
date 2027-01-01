@@ -1,12 +1,11 @@
 import ProductCardIcon from '../assets/icons/kg-card-type-product.svg?react';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {BASIC_NODES, KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {ProductNode as BaseProductNode} from '@tryghost/kg-default-nodes';
 import {ProductNodeComponent} from './ProductNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors.js';
 import {isEditorEmpty} from '../utils/isEditorEmpty';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors.js';
 
 // re-export here, so we don't need to import from multiple places throughout the app
 export const INSERT_PRODUCT_COMMAND = createCommand();
@@ -65,18 +64,14 @@ export class ProductNode extends BaseProductNode {
         // convert nested editor instances back into HTML because their content may not
         // be automatically updated when the nested editor changes
         if (this.__productTitleEditor) {
-            this.__productTitleEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__productTitleEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-                json.productTitle = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__productTitleEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
+            json.productTitle = cleanedHtml;
         }
         if (this.__productDescriptionEditor) {
-            this.__productDescriptionEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__productDescriptionEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
-                json.productDescription = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__productDescriptionEditor);
+            const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
+            json.productDescription = cleanedHtml;
         }
 
         return json;

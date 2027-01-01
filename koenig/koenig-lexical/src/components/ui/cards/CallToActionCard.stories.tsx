@@ -3,7 +3,7 @@ import populateEditor from '../../../utils/storybook/populate-storybook-editor.j
 import {BASIC_NODES} from '../../../index.js';
 import {CallToActionCard} from './CallToActionCard';
 import {CardWrapper} from '../CardWrapper';
-import {createEditor} from 'lexical';
+import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -56,7 +56,7 @@ export default story;
 
 const Template = ({display, value, ...args}) => {
     // Main editor setup
-    const htmlEditor = createEditor({nodes: BASIC_NODES});
+    const htmlEditor = createNestedEditor(BASIC_NODES);
     populateEditor({editor: htmlEditor, initialHtml: `${value}`});
 
     // Sponsor label editor setup
@@ -64,7 +64,7 @@ const Template = ({display, value, ...args}) => {
     let sponsorLabelHtmlEditorInitialState = null;
 
     if (args.hasSponsorLabel) {
-        sponsorLabelHtmlEditor = createEditor({nodes: BASIC_NODES});
+        sponsorLabelHtmlEditor = createNestedEditor(BASIC_NODES);
         sponsorLabelHtmlEditorInitialState = populateEditor({
             editor: sponsorLabelHtmlEditor,
             initialHtml: 'Sponsored'
