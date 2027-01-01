@@ -9,10 +9,7 @@ export const appsScreen = {
   row: (name: string) => page.getByTestId(sel.appsListRow).filter({ hasText: name }),
   emptyState: () => page.getByText(sel.emptyStateText),
   browsePage: () => page.getByTestId(sel.appsBrowsePage),
-  browseEmptyState: () => page.getByText(sel.browseEmptyStateText),
   browseAppsLink: () => page.getByRole('link', { name: sel.browseAppsLink, exact: true }),
-  browseBreadcrumb: () =>
-    page.getByTestId(sel.appsBrowsePage).getByRole('link', { name: sel.appsBreadcrumbLink }),
 
   installDialog: () => page.getByTestId(sel.appInstallDialog),
   notAllowedDialog: () => page.getByTestId(sel.appInstallNotAllowedDialog),

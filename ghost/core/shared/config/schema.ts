@@ -1,5 +1,6 @@
 import type { OmitIndexSignature } from 'type-fest';
 import { z } from 'zod';
+import { apps } from './schema/apps';
 import { auth } from './schema/auth';
 import { database } from './schema/database';
 import { explore } from './schema/explore';
@@ -134,6 +135,7 @@ const configShape = z.looseObject({
   database,
 
   // Feature config, one file per area in ./schema. See SCHEMA.md.
+  apps,
   auth,
   explore,
   spam,

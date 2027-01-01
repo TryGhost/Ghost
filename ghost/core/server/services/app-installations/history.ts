@@ -81,7 +81,9 @@ function installOf(
   manifests: HistoryManifest[],
   actions: HistoryAction[],
 ): { entry: Entry; source: string }[] {
-  const installed = manifests.find(({ source }) => source === 'install');
+  const installed = manifests.find(
+    ({ source }) => source === 'install' || source === 'provider_install',
+  );
   if (!installed) {
     return [];
   }
@@ -106,7 +108,9 @@ function installOf(
  */
 function updatesSuspensionsAndResumesOf(manifests: HistoryManifest[]): Entry[] {
   return manifests
-    .filter(({ source }) => source === 'update' || source === 'resume')
+    .filter(
+      ({ source }) => source === 'update' || source === 'resume' || source === 'provider_update',
+    )
     .map((manifest) => ({
       id: manifest.id,
       event:

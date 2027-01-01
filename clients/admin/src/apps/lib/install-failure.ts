@@ -93,6 +93,7 @@ const READINGS: Record<AppFailureCode, Reading> = {
   APP_MANIFEST_CHANGED: notExplained,
   APP_INSTALLATION_CHANGED: notExplained,
   APP_ALREADY_INSTALLED: notExplained,
+  APP_MARKETPLACE_MANUAL_INSTALL: notExplained,
   APP_INSTALLATION_UNINSTALLED: notExplained,
   // Never the answer to a review.
   APP_NOT_INSTALLED: notExplained,

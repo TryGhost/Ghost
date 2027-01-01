@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import errors from '@tryghost/errors';
+import { isValidAppId, parseManifestUrl } from '@tryghost/app-contracts/manifest';
 import ghostVersion from '@tryghost/version';
 import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 import config from '../../../shared/config';
+import { marketplace } from '../../../shared/config/schema/apps';
+import { isStrict } from '../../../shared/config/validated';
 import urlUtils from '../../../shared/url-utils';
 import { ActionLog } from '../../lib/action-log/action-log';
 import { recordAppInstallationChanges } from '../../lib/action-log/app-installations';
@@ -44,6 +47,51 @@ function shown(entry: unknown): string {
     return JSON.stringify(url.href);
   }
   return JSON.stringify(entry);
+}
+
+// Read per use so configuration changes apply to both provisioning and session checks.
+function getManifestRules() {
+  return {
+    ghostUrls: [urlUtils.urlFor('home', true), urlUtils.urlFor('admin', true)],
+    allowLocalhost: isDevelopment(),
+    ghostVersion: ghostVersion.safe,
+  };
+}
+
+// A lenient config load can leave raw input. Apply the same rules as the manifest loader.
+const MarketplaceConfig = marketplace
+  .refine((value) => isValidAppId(value.appId))
+  .transform((value, ctx) => {
+    const address = parseManifestUrl(value.manifestUrl, getManifestRules());
+    if (!address.success) {
+      ctx.addIssue({ code: 'custom', message: address.error });
+      return z.NEVER;
+    }
+    return { ...value, manifestUrl: address.manifestUrl };
+  });
+
+const ProviderApps = z
+  .object({
+    marketplace: MarketplaceConfig.or(z.literal(false).transform(() => undefined)).optional(),
+  })
+  .optional();
+
+// A lenient config load can leave raw input here. Never provision from it.
+// Report once at boot, even when Apps is off, without logging the supplied values.
+function readMarketplace(logging?: SiteDependencies['logging']) {
+  const parsed = ProviderApps.safeParse(config.get('apps')?.providerApps);
+  if (parsed.success) {
+    return parsed.data?.marketplace;
+  }
+  const error = new errors.InternalServerError({
+    message: 'Invalid apps:providerApps:marketplace configuration. Marketplace is disabled.',
+    code: 'APP_CONFIG_INVALID',
+  });
+  if (isStrict(config.get('env'))) {
+    throw error;
+  }
+  logging?.error(error);
+  return undefined;
 }
 
 const AppsConfig = z.object({
@@ -93,6 +141,7 @@ export default defineService(
     // Checked now, so a mistake in it is found at boot. It's still read per use, as tests
     // change config.
     appsConfig();
+    readMarketplace(logging);
     const { knex } = require('../../data/db');
     const externalRequest = require('../../lib/request-external');
     const auth = require('../../auth');
@@ -101,15 +150,9 @@ export default defineService(
       request: externalRequest,
       getLocalhostAlias: localhostAlias,
     });
-    // Read per use, not once at boot: it's config, which tests change.
-    const getManifestRules = () => ({
-      ghostUrls: [urlUtils.urlFor('home', true), urlUtils.urlFor('admin', true)],
-      allowLocalhost: isDevelopment(),
-      ghostVersion: ghostVersion.safe,
-    });
-
     return new AppInstallationsService({
       knex,
+      getMarketplace: () => readMarketplace(),
       // Each change is logged as a staff action inside the command that made it.
       onAppInstallationUpdated: recordAppInstallationChanges(new ActionLog()),
       loadManifest: createManifestLoader({ fetchFromApp, logging, getManifestRules }),

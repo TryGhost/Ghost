@@ -3111,11 +3111,15 @@ const schema = {
     // How the row was added: the app was installed, an Administrator approved changes, the
     // re-check applied a newer manifest or stored one for approval (`update`), or the
     // re-check lifted a suspension because the app reverted the pending changes (`resume`).
+    // For operator-managed apps, `provider_install` and `provider_update` mark the
+    // authoritative source even after the operator removes or changes the pins.
     source: {
       type: 'string',
       maxlength: 50,
       nullable: false,
-      validations: { isIn: [['install', 'approval', 'update', 'resume']] },
+      validations: {
+        isIn: [['install', 'approval', 'update', 'resume', 'provider_install', 'provider_update']],
+      },
     },
     // Whether this manifest had changes that needed approval when it was added.
     requires_approval: { type: 'boolean', nullable: false, defaultTo: false },

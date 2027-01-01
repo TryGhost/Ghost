@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   type AppInstallation,
+  isManagedInApps,
   useBrowseAppInstallations,
 } from '@tryghost/admin-x-framework/api/app-installations';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
@@ -22,7 +23,7 @@ export function appsSearchItems(
     return [];
   }
 
-  return installations.map((installation): SearchItem => ({
+  return installations.filter(isManagedInApps).map((installation): SearchItem => ({
     kind: 'navigate',
     id: installation.id,
     title: installation.manifest.name,

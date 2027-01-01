@@ -1,6 +1,7 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
 import errors from '@tryghost/errors';
 import { z } from 'zod';
+import type { Principal } from '../../auth/principal';
 import { actingContext } from '../../lib/actor';
 import appInstallations from '../../services/app-installations';
 
@@ -13,6 +14,7 @@ interface InstallationOptions {
 }
 
 type ReadFrame = Frame<{ options: InstallationOptions }>;
+type ProviderFrame = Frame<{ options: { context: { principal?: Principal | null } } }>;
 
 // The framework refuses a body without a non-empty `app_installations` array before any
 // handler runs; what is inside it is checked here.
@@ -59,7 +61,18 @@ const controller = {
     headers: noCacheInvalidation,
     permissions: true,
     async query() {
-      return appInstallations.service.browse();
+      return {
+        installations: await appInstallations.service.browse(),
+        marketplace: appInstallations.service.hasMarketplace,
+      };
+    },
+  },
+
+  provision: {
+    headers: noCacheInvalidation,
+    permissions: { method: 'add' },
+    query(frame: ProviderFrame) {
+      return appInstallations.service.provisionMarketplace(frame.options.context.principal ?? null);
     },
   },
 
@@ -115,6 +128,7 @@ const controller = {
   },
 } satisfies Controller<{
   browse: ReadFrame;
+  provision: ProviderFrame;
   read: ReadFrame;
   add: WriteFrame;
   edit: WriteFrame;

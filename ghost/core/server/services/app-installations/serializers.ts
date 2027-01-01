@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
 import type { AppInstallationHistoryEntry, InstallationWithHistory } from './codec';
+import { MarketplaceProvider } from './marketplace';
 import { AppInstallationStatus } from './schema';
 import type { ApprovalPreview, AppSession } from './service';
 
 const AppInstallationResource = z.object({
   id: z.string(),
   app_id: z.string(),
+  provider: MarketplaceProvider.optional(),
   status: AppInstallationStatus,
   revision: z.number(),
   session_revision: z.number(),

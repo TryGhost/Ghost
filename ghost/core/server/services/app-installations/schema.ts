@@ -36,7 +36,14 @@ export const StoredChanges = DbJson(z.array(ManifestChangeSchema), {
 });
 
 // Mirrors schema.ts's `isIn` on the column, which stays static config and does not import this.
-export const AppInstallationManifestSource = z.enum(['install', 'approval', 'update', 'resume']);
+export const AppInstallationManifestSource = z.enum([
+  'install',
+  'approval',
+  'update',
+  'resume',
+  'provider_install',
+  'provider_update',
+]);
 
 /** A manifest an installation has run or been asked to approve, as the table holds it. */
 export const DbAppInstallationManifest = z.object({
