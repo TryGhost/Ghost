@@ -1,17 +1,38 @@
-const { faker } = require('@faker-js/faker');
-const { TableImporter } = require('./table-importer');
+import { faker } from '@faker-js/faker';
+import { TableImporter } from './table-importer';
+import type { Knex } from 'knex';
 
-class PostsTagsImporter extends TableImporter {
+type Post = {
+  id: string;
+};
+
+type Tag = {
+  id: string;
+};
+
+type PostTag = {
+  id: string;
+  post_id: string;
+  tag_id: string;
+  sort_order: number;
+};
+
+class PostsTagsImporter extends TableImporter<PostTag, Post> {
   static table = 'posts_tags';
   static dependencies = ['posts', 'tags'];
 
-  constructor(knex, transaction) {
+  declare protected model: Post;
+  declare sortOrder: number;
+  declare tags: Tag[];
+  declare notIndex: number[];
+
+  constructor(knex: Knex, transaction: Knex.Transaction) {
     super(PostsTagsImporter.table, knex, transaction);
     this.sortOrder = 0;
   }
 
-  async import(quantity) {
-    const posts = await this.transaction.select('id').from('posts').where('type', 'post');
+  async import(quantity?: number): Promise<void> {
+    const posts: Post[] = await this.transaction.select('id').from('posts').where('type', 'post');
     this.tags = await this.transaction.select('id').from('tags');
 
     await this.importForEach(
@@ -26,12 +47,12 @@ class PostsTagsImporter extends TableImporter {
     );
   }
 
-  setReferencedModel(model) {
+  setReferencedModel(model: Post): void {
     this.model = model;
     this.notIndex = [];
   }
 
-  generate() {
+  generate(): PostTag {
     const sortOrder = this.sortOrder;
     this.sortOrder = this.sortOrder + 1;
     let tagIndex = 0;

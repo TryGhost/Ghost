@@ -1,17 +1,37 @@
-const { TableImporter } = require('./table-importer');
-const { faker } = require('@faker-js/faker');
-const { slugify } = require('@tryghost/string');
+import { TableImporter } from './table-importer';
+import { faker } from '@faker-js/faker';
+import { slugify } from '@tryghost/string';
+import type { DatabaseDate } from '#support/database';
+import type { Knex } from 'knex';
 
-class RedirectsImporter extends TableImporter {
+type Post = {
+  id: string;
+  published_at: DatabaseDate;
+};
+
+type Redirect = {
+  id: string;
+  from: string;
+  to: string;
+  post_id: string;
+  created_at: DatabaseDate;
+  updated_at: DatabaseDate;
+};
+
+class RedirectsImporter extends TableImporter<Redirect, Post> {
   static table = 'redirects';
   static dependencies = ['posts'];
 
-  constructor(knex, transaction) {
+  declare protected model: Post;
+  declare quantity: number;
+  declare amount: number;
+
+  constructor(knex: Knex, transaction: Knex.Transaction) {
     super(RedirectsImporter.table, knex, transaction);
   }
 
-  async import(quantity) {
-    const posts = await this.transaction
+  async import(quantity?: number): Promise<void> {
+    const posts: Post[] = await this.transaction
       .select('id', 'published_at')
       .from('posts')
       .where('type', 'post')
@@ -21,7 +41,7 @@ class RedirectsImporter extends TableImporter {
     await this.importForEach(posts, this.quantity);
   }
 
-  setReferencedModel(model) {
+  setReferencedModel(model: Post): void {
     this.model = model;
 
     // Reset the amount for each model
@@ -31,7 +51,7 @@ class RedirectsImporter extends TableImporter {
     });
   }
 
-  generate() {
+  generate(): Redirect | undefined {
     if (this.amount <= 0) {
       return;
     }

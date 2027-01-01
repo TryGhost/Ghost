@@ -1,21 +1,43 @@
-const { TableImporter } = require('./table-importer');
+import { TableImporter } from './table-importer';
+import type { Knex } from 'knex';
 
-class ProductsBenefitsImporter extends TableImporter {
+type Product = {
+  id: string;
+  name: string;
+};
+
+type Benefit = {
+  id: string;
+};
+
+type ProductBenefit = {
+  id: string;
+  product_id: string;
+  benefit_id: string;
+  sort_order: number;
+};
+
+class ProductsBenefitsImporter extends TableImporter<ProductBenefit, Product> {
   static table = 'products_benefits';
   static dependencies = ['benefits', 'products'];
 
-  constructor(knex, transaction) {
+  declare protected model: Product;
+  declare benefits: Benefit[];
+  declare sortOrder: number;
+  declare benefitCount: number;
+
+  constructor(knex: Knex, transaction: Knex.Transaction) {
     super(ProductsBenefitsImporter.table, knex, transaction);
   }
 
-  async import(quantity) {
-    const products = await this.transaction.select('id', 'name').from('products');
+  async import(quantity?: number): Promise<void> {
+    const products: Product[] = await this.transaction.select('id', 'name').from('products');
     this.benefits = await this.transaction.select('id').from('benefits');
 
     await this.importForEach(products, quantity !== undefined ? quantity / products.length : 5);
   }
 
-  setReferencedModel(model) {
+  setReferencedModel(model: Product): void {
     this.model = model;
 
     this.sortOrder = 0;
@@ -35,7 +57,7 @@ class ProductsBenefitsImporter extends TableImporter {
     }
   }
 
-  generate() {
+  generate(): ProductBenefit | null {
     if (this.sortOrder >= this.benefitCount) {
       // No more benefits than benefitCount
       return null;
