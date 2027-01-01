@@ -415,8 +415,18 @@ describe('Default Frontend routing', function () {
       await request
         .get('/assets/built/screen.css')
         .expect('Cache-Control', testUtils.cacheRules.year)
+        .expect('Access-Control-Allow-Origin', '*')
         .expect(200)
         .expect(assertCorrectFrontendHeaders);
+    });
+
+    it('gives an origin the site allows the same CORS answer for theme assets', async function () {
+      const res = await request
+        .get('/assets/built/screen.css')
+        .set('Origin', new URL(configUtils.config.get('url')).origin)
+        .expect('Access-Control-Allow-Origin', '*')
+        .expect(200);
+      assert.equal(res.headers['access-control-allow-credentials'], undefined);
     });
 
     it('should retrieve default robots.txt', async function () {
