@@ -67,6 +67,59 @@ Including a post's tags, authors, tiers or newsletter needs no scope. Each is
 returned with its `id`, `name` and `slug`. The rest of its fields are returned
 only when your app has the `read` scope for that resource, such as `tag:read`.
 
+## How a post performed
+
+With `post:read` and `post:read_stats`, your app can read how a post
+performed, whether it was published or sent by email only:
+
+| Request                             | Returns                                     |
+| ----------------------------------- | ------------------------------------------- |
+| `GET /posts/:id/`                   | the post's `email`, `count` and `sentiment` |
+| `GET /stats/posts/:id/stats/`       | the post's visitors, opens and signups      |
+| `GET /stats/posts/:id/links/`       | the links in the post's email, with clicks  |
+| `POST /stats/posts-visitor-counts/` | the visitors of several posts, by `uuid`    |
+| `POST /stats/posts-member-counts/`  | the signups of several posts, by `id`       |
+
+Without `include`, a post comes with its `email` and a `count` that holds
+`clicks` only: the two feedback totals are there but read `0` whatever the
+feedback was. An `include` replaces those defaults, so name everything your
+app wants, such as
+`?include=email,count.clicks,count.positive_feedback,count.negative_feedback,sentiment`.
+What each number counts:
+
+| Number                                               | Counts                                                                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `email.email_count`                                  | the members the post's email is going to, or was sent to                                                                           |
+| `email.delivered_count`                              | the members it was delivered to                                                                                                    |
+| `email.opened_count`                                 | the members who opened it                                                                                                          |
+| `email.failed_count`                                 | the members it couldn't be delivered to                                                                                            |
+| `count.clicks` on a post                             | the members who clicked a link in the email, each counted once                                                                     |
+| `count.clicks` on a link                             | the members who clicked that link since it was last edited, each counted once                                                      |
+| `count.signups`, `count.paid_conversions`            | the signups and the paid subscriptions that started on the post                                                                    |
+| `count.conversions`                                  | the members who did either, each counted once                                                                                      |
+| `count.positive_feedback`, `count.negative_feedback` | the members whose feedback on the post was positive, or negative                                                                   |
+| `sentiment`                                          | the share of that feedback that was positive, as a percentage                                                                      |
+| `recipient_count`, `opened_count`, `open_rate`       | the email's `email_count` and `opened_count`, and opens as a percentage of the emails sent                                         |
+| `free_members`, `paid_members`, `member_delta`       | the members who signed up on the post and didn't start a paid subscription on it, the members who started one on it, and their sum |
+| `visitors`                                           | the visits to the post on the site since it was published                                                                          |
+
+`GET /stats/posts/:id/stats/` answers `null` where `recipient_count` or
+`opened_count` would be `0`, and for `open_rate` too when the post has no
+email. Its `visitors` is `0` when web analytics is off. A post sent by email
+only has visits too, to its page on the site.
+`POST /stats/posts-visitor-counts/` counts the same visits for several posts,
+and leaves out a post with none.
+
+An email's `track_opens`, `track_clicks` and `feedback_enabled` say whether
+each was measured, so your app can tell a `0` from a number nobody counted.
+
+`post:read_stats` never returns who a member is, a row for each member or
+each response, an email's recipient filter, content or delivery errors, or
+revenue. Of the whole site it returns only how many members each newsletter
+has, with the newsletter: Ghost refuses every app the site-wide `/stats/`
+routes, the list of all posts' links and any change to a link. A post's top
+referrers and growth aren't open to apps yet.
+
 ## Signing the manifest
 
 Use the Vite plugin (`@tryghost/app-sdk/vite`) to sign your app's manifest

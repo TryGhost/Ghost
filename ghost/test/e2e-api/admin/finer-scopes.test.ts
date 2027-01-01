@@ -18,7 +18,8 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
  * The routes that check `post:browse`, `post:read` or `post:destroy`, grouped by the keys a
  * scoped principal needs for them: the route's permission, and the finer scope it names, if any.
  * The site-wide stats need `stat:browse`, a permission no app scope names. A post's feedback is
- * no route for apps, which read it as totals in the post's counts.
+ * no route for apps, which read it as totals in the post's counts. Nor are the links of the whole
+ * site, a change to a link, or the routes that return revenue.
  */
 const ROUTES = {
   'post:browse': [
@@ -28,9 +29,10 @@ const ROUTES = {
     { method: 'get', path: 'search-index/pages/' },
   ],
   'post:read': [{ method: 'get', path: 'posts/:id/' }],
-  // One post's stats, and the counts for a batch of posts
+  // One post's stats and links, and the counts for a batch of posts
   'post:read + post:read_stats': [
     { method: 'get', path: 'stats/posts/:id/stats/' },
+    { method: 'get', path: 'stats/posts/:id/links/' },
     { method: 'post', path: 'stats/posts-visitor-counts/', body: { postUuids: [] } },
     { method: 'post', path: 'stats/posts-member-counts/', body: { postIds: [] } },
   ],
@@ -43,7 +45,14 @@ const ROUTES = {
     { method: 'get', path: 'stats/subscriber-count/' },
   ],
   'post:browse + post:export': [{ method: 'get', path: 'posts/export/' }],
-  'no app': [{ method: 'get', path: 'feedback/:id/' }],
+  'no app': [
+    { method: 'get', path: 'feedback/:id/' },
+    { method: 'get', path: 'links/' },
+    { method: 'put', path: "links/bulk/?filter=post_id:':id'", body: { bulk: {} } },
+    { method: 'get', path: 'stats/mrr/' },
+    { method: 'get', path: 'stats/posts/:id/top-referrers/' },
+    { method: 'get', path: 'stats/posts/:id/growth/' },
+  ],
   // The filter matches nothing, so an allowed delete removes nothing
   'post:destroy + post:bulk_destroy': [
     { method: 'delete', path: "posts/?filter=slug:'no-such-post'" },

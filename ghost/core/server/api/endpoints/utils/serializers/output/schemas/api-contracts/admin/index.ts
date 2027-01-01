@@ -12,6 +12,8 @@ export type {
 } from './newsletters';
 export * as emails from './emails';
 export type { EmailRecord, EmailResponse, EmailsBrowseResponse } from './emails';
+export * as links from './links';
+export type { LinkRecord, PostLinksResponse } from './links';
 export * as slugs from './slugs';
 export type { SlugRecord, SlugResponse } from './slugs';
 export * as site from './site';

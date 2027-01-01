@@ -1,3 +1,4 @@
+const { builder: f } = require('../../lib/filters');
 const linkTrackingService = require('../../services/link-tracking');
 const INVALIDATE_ALL_REDIRECTS = '/r/*';
 
@@ -23,6 +24,30 @@ const controller = {
           },
         },
       };
+    },
+  },
+  browsePost: {
+    headers: {
+      cacheInvalidate: false,
+    },
+    options: ['id'],
+    validation: {
+      options: {
+        id: {
+          required: true,
+        },
+      },
+    },
+    // One post's links. An app also needs post:read_stats.
+    permissions: {
+      docName: 'posts',
+      method: 'read',
+      finerScope: 'post:read_stats',
+    },
+    async query(frame) {
+      return await linkTrackingService.service.getLinks({
+        filter: f.eq('post_id', frame.options.id),
+      });
     },
   },
   bulkEdit: {

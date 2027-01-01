@@ -1253,7 +1253,7 @@ class PostsStatsService {
         .select('posts.id', 'posts.uuid', 'posts.published_at', 'e.email_count', 'e.opened_count')
         .leftJoin('emails as e', 'posts.id', 'e.post_id')
         .where('posts.id', postId)
-        .where('posts.status', 'published')
+        .whereIn('posts.status', ['published', 'sent'])
         .first();
 
       if (!postData) {

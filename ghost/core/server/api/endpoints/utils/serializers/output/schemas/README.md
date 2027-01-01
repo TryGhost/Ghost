@@ -11,7 +11,8 @@ This guide uses two names for who reads a response:
   token, an integration key or the Content API.
 
 A schema for one resource is called a record. Posts, pages, users, tags,
-tiers, newsletters, emails, generated slugs and the site have records so far.
+tiers, newsletters, emails, links, generated slugs and the site have records
+so far.
 A record applies wherever its resource appears under a root key that the
 response schema declares. What happens to a field that its record doesn't
 declare depends on the reader:
@@ -56,8 +57,8 @@ Content API's, so a field both return is written once:
 | Tiers       | The same record                                                                                  |
 | Posts       | Omits a member's `access` and `comments`, and adds the source formats, status and email settings |
 
-Emails and generated slugs are returned only by the Admin API. The Admin API
-and the Members API return the same site record.
+Emails, links and generated slugs are returned only by the Admin API. The
+Admin API and the Members API return the same site record.
 
 ### Posts and pages
 
@@ -125,8 +126,9 @@ unlimited scopes.
 ## Scope groups
 
 The record for a reader is built from scope groups. A resource whose fields
-depend on scopes has a function that returns its `ScopeGroups`. The site and
-generated slugs have none, and their schema functions return the record:
+depend on scopes has a function that returns its `ScopeGroups`. The site,
+links and generated slugs have none, and their schema functions return the
+record:
 
 - `always` has the fields every reader of the record receives.
 - `scopes` maps a scope to the fields that scope adds.
@@ -252,10 +254,14 @@ and the loose root of an unlimited reader keeps it.
   of an unexpected type is returned as it is, never as an error.
 - It never changes the response it is given. It copies only the objects and
   arrays that lose a key, and keeps key order.
-- It descends into objects, arrays, optional and nullable. A value under any
-  other kind of schema is returned whole. A unit test walks an app's response
-  schema and fails if an object is under a kind the strip returns whole, so a
-  record can't stop removing keys unnoticed.
+- It descends into plain objects, arrays, optional and nullable. A value
+  under any other kind of schema is returned whole. A unit test walks an
+  app's response schema and fails if an object is under a kind the strip
+  returns whole, so a record can't stop removing keys unnoticed.
+- An instance of a class is returned whole too, so a serialiser returns plain
+  objects for its record to apply. One post's links are returned as plain
+  objects. The list of every post's links is returned as instances, and no
+  app can call its route.
 - A relation is a field whose schema is another resource's schema, so a user
   on a post is stripped by the user schema.
 

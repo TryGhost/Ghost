@@ -1198,6 +1198,43 @@ describe('PostsStatsService', function () {
     });
   });
 
+  describe('getPostStats', function () {
+    it.each(['published', 'sent'])(
+      'returns the numbers of a post whose status is %s',
+      async function (status) {
+        await _createPostWithDetails('emailed', 'Emailed', status, { uuid: 'emailed-uuid' });
+        await _createEmailStats('emailed', 4, 1);
+        await _createFreeSignupEvent('emailed', 'member_a');
+
+        const result = await service.getPostStats('emailed');
+
+        assert.deepEqual(result.data, [
+          {
+            id: 'emailed',
+            recipient_count: 4,
+            opened_count: 1,
+            open_rate: 25,
+            member_delta: 1,
+            free_members: 1,
+            paid_members: 0,
+            visitors: 0,
+          },
+        ]);
+      },
+    );
+
+    it.each(['draft', 'scheduled'])(
+      'returns nothing for a post whose status is %s',
+      async function (status) {
+        await _createPostWithDetails('unsent', 'Unsent', status, { uuid: 'unsent-uuid' });
+
+        const result = await service.getPostStats('unsent');
+
+        assert.deepEqual(result.data, []);
+      },
+    );
+  });
+
   describe('getTopPostsViews', function () {
     it('returns latest posts with zero views when no Tinybird client exists', async function () {
       service = new PostsStatsService({ knex: db, logging, urlUtils }); // No Tinybird client
