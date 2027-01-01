@@ -209,6 +209,8 @@ class ImageSize {
         };
       })
       .catch((err) => {
+        // got exposes HTTP errors on the response, while other probes set statusCode directly.
+        const statusCode = err.statusCode ?? err.response?.statusCode;
         if (err.code === 'URL_MISSING_INVALID') {
           return Promise.reject(
             new errors.InternalServerError({
@@ -232,12 +234,12 @@ class ImageSize {
               context: err.url || imagePath,
             }),
           );
-        } else if (err.code === 'ENOENT' || err.code === 'ENOTFOUND' || err.statusCode === 404) {
+        } else if (err.code === 'ENOENT' || err.code === 'ENOTFOUND' || statusCode === 404) {
           return Promise.reject(
             new errors.NotFoundError({
               message: 'Image not found.',
               code: 'IMAGE_SIZE_URL',
-              statusCode: err.statusCode,
+              statusCode,
               context: err.url || imagePath,
             }),
           );
