@@ -234,7 +234,7 @@ describe('Automation run selection and canvas transitions', () => {
     await renderAdminApp('/automations/first', flags);
     await open();
     await select();
-    await expect.element(canvas()).toMatchTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('1 recorded step');
     window.location.hash = '#/automations/second';
     await expect
       .element(page.getByRole('button', { name: 'Show automation sidebar' }))
@@ -247,7 +247,7 @@ describe('Automation run selection and canvas transitions', () => {
     await expect.element(canvas()).not.toBeInTheDocument();
     await open();
     await select();
-    await expect.element(canvas()).toMatchTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('1 recorded step');
     expect(request.requests).toHaveLength(2);
   });
 
@@ -273,7 +273,7 @@ describe('Automation run selection and canvas transitions', () => {
     await expect.element(page.getByText('No members match')).toBeVisible();
     const request = respond(history('a'));
     await canvas().getByRole('button', { name: 'Retry' }).click();
-    await expect.element(canvas()).toMatchTextContent('Alex');
+    await expect.element(canvas()).toMatchTextContent('1 recorded step');
     expect(request.requests).toHaveLength(1);
   });
 
