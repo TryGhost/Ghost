@@ -3,6 +3,7 @@ import React from 'react';
 import trackEvent from '../../utils/analytics';
 import {InputList} from './InputList';
 import {LinkInputSearchItem} from './LinkInputSearchItem';
+import {isImeKeydown} from '../../utils/isImeKeydown';
 import {useSearchLinks} from '../../hooks/useSearchLinks';
 
 export function UrlSearchInput({dataTestId, value, placeholder, handleUrlChange, handleUrlSubmit, hasError, handlePasteAsLink, handleRetry, handleClose, isLoading, searchLinks}) {
@@ -63,7 +64,7 @@ export function UrlSearchInput({dataTestId, value, placeholder, handleUrlChange,
     };
 
     const handleKeyDown = (event) => {
-        if (!event.isComposing && event.key === 'Enter') {
+        if (!isImeKeydown(event) && event.key === 'Enter') {
             event.preventDefault();
             handleUrlSubmit(event.target.value);
         }

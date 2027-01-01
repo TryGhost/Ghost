@@ -6,6 +6,7 @@ import {Input} from './Input';
 import {InputListGroup, InputListLoadingItem} from './InputList';
 import {KeyboardSelectionWithGroups} from './KeyboardSelectionWithGroups';
 import {LinkInputSearchItem} from './LinkInputSearchItem';
+import {isImeKeydown} from '../../utils/isImeKeydown';
 import {useSearchLinks} from '../../hooks/useSearchLinks';
 
 export function LinkInputWithSearch({href, update, cancel}) {
@@ -95,7 +96,7 @@ export function LinkInputWithSearch({href, update, cancel}) {
                     setHref(e.target.value);
                 }}
                 onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (!isImeKeydown(e) && e.key === 'Enter') {
                         // prevent Enter from triggering in the editor and removing text
                         // update the link value in the editor
                         e.preventDefault();

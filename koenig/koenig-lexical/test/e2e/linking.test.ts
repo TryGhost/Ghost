@@ -206,5 +206,51 @@ test.describe('Linking', async () => {
                 </p>
             `);
         });
+
+        test.describe('IME composition', function () {
+            let client;
+
+            test.beforeEach(async function () {
+                client = await page.context().newCDPSession(page);
+
+                await focusEditor(page);
+                await page.keyboard.type('@');
+                await expect(page.getByTestId('at-link-results-listOption').first()).toBeVisible();
+
+                await client.send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'n', code: 'KeyN', windowsVirtualKeyCode: 229});
+                await client.send('Input.imeSetComposition', {text: 'えも', selectionStart: 2, selectionEnd: 2});
+            });
+
+            test.afterEach(async function () {
+                await client.detach();
+            });
+
+            test('searches for the composed text when confirmed with Enter', async function () {
+                await client.send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229});
+                await client.send('Input.insertText', {text: 'Emo'});
+
+                await expect(page.getByTestId('at-link-results-listOption-label')).toContainText(['✨ Emoji autocomplete ✨']);
+                await assertHTML(page, html`
+                    <p>
+                        <span dir="ltr">
+                            <svg></svg>
+                            <span data-lexical-text="true">‌</span>
+                            <span data-placeholder="" data-lexical-text="true">Emo</span>
+                        </span>
+                    </p>
+                `);
+
+                // Enter selects the result once composition has ended
+                await page.keyboard.press('Enter');
+                await expect(page.getByTestId('at-link-popup')).toHaveCount(0);
+            });
+
+            test('can keep typing after composition is cancelled', async function () {
+                await client.send('Input.imeSetComposition', {text: '', selectionStart: 0, selectionEnd: 0});
+                await page.keyboard.type('Emo');
+
+                await expect(page.getByTestId('at-link-results-listOption-label')).toContainText(['✨ Emoji autocomplete ✨']);
+            });
+        });
     });
 });

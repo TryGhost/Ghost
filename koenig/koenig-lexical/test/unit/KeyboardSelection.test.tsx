@@ -98,3 +98,56 @@ describe('KeyboardSelectionWithGroups', () => {
         expect(onKeyDown).not.toHaveBeenCalled();
     });
 });
+
+describe.each([
+    {
+        name: 'ungrouped',
+        renderSelection: (onSelect: (item: unknown) => void) => (
+            <KeyboardSelection
+                getItem={(item, selected) => <div key={item.value} aria-selected={selected} role="option">{item.value}</div>}
+                items={[{value: 'first'}, {value: 'second'}]}
+                onSelect={onSelect}
+            />
+        )
+    },
+    {
+        name: 'grouped',
+        renderSelection: (onSelect: (item: unknown) => void) => (
+            <KeyboardSelectionWithGroups
+                getGroup={() => null}
+                getItem={(item, selected) => <div key={item.value} aria-selected={selected} role="option">{item.value}</div>}
+                groups={[{label: 'Results', items: [{value: 'first'}, {value: 'second'}]}]}
+                onSelect={onSelect}
+            />
+        )
+    }
+])('KeyboardSelection IME composition ($name)', ({renderSelection}) => {
+    it.each([
+        {name: 'during composition', init: {isComposing: true}},
+        {name: 'confirming composition in Safari', init: {isComposing: false, keyCode: 229}}
+    ])('leaves keys to the IME $name', ({init}) => {
+        const onSelect = vi.fn<(item: unknown) => void>();
+
+        render(
+            <>
+                <input aria-label="URL" />
+                {renderSelection(onSelect)}
+            </>
+        );
+
+        const input = screen.getByRole('textbox', {name: 'URL'});
+
+        // fireEvent returns false when the event's default was prevented
+        expect(fireEvent.keyDown(input, {key: 'ArrowDown', ...init})).toBe(true);
+        expect(screen.getByRole('option', {name: 'first'}).getAttribute('aria-selected')).toBe('true');
+
+        expect(fireEvent.keyDown(input, {key: 'Enter', ...init})).toBe(true);
+        expect(onSelect).not.toHaveBeenCalled();
+
+        // keys work as normal once the composition is confirmed
+        fireEvent.keyDown(input, {key: 'ArrowDown', keyCode: 40});
+        fireEvent.keyDown(input, {key: 'Enter', keyCode: 13});
+        expect(onSelect).toHaveBeenCalledOnce();
+        expect(onSelect).toHaveBeenCalledWith({value: 'second'});
+    });
+});
