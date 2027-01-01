@@ -1,10 +1,10 @@
 import {
   type Layout,
   type OverlayTint,
-  type Place,
   type StartContext,
   type Theme,
 } from '@tryghost/app-contracts/bridge';
+import type { RoutedPlace } from './bridge-places';
 import type { AdminApiFetch } from './bridge-fetch';
 import { type AppFrameHost, bindAppFrame } from './bridge-host';
 import { appFrameTimeouts } from './frame';
@@ -65,7 +65,7 @@ export interface AppFrameSessionOptions {
    * navigates there and returns whether it did. It doesn't navigate while the publisher is leaving
    * the app.
    */
-  open: (place: Place, appPath: string) => boolean;
+  open: (place: RoutedPlace, appPath: string) => boolean;
 }
 
 export interface AppFrameSession {

@@ -17,6 +17,18 @@ describe('a place', () => {
     expect(PlaceSchema.parse({ apps: true })).toEqual({ apps: true });
   });
 
+  it('names an app to install by its manifest URL', () => {
+    const place = { install: { manifest_url: 'https://app.example.com/manifest.json' } };
+    expect(PlaceSchema.parse(place)).toEqual(place);
+    for (const url of ['javascript:alert(1)', 'manifest.json', 'ftp://app.example.com/']) {
+      expect(PlaceSchema.safeParse({ install: { manifest_url: url } }).success).toBe(false);
+    }
+    expect(
+      PlaceSchema.safeParse({ install: { manifest_url: 'https://app.example.com/', digest: 'x' } })
+        .success,
+    ).toBe(false);
+  });
+
   it('refuses a place Admin does not know, or a path or URL in its place', () => {
     for (const place of [
       { settings: true },

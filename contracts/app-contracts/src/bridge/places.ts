@@ -18,6 +18,8 @@ const objectId = z
  * refused rather than partly read.
  *
  * `post` is for posts only. Pages have their own editor route, so they use `page`.
+ *
+ * `install` is newer than `open`, so Admin lists it as `open.install` (see `PLACE_FEATURE_NAMES`).
  */
 export const PlaceSchema = z.union(
   [
@@ -25,6 +27,11 @@ export const PlaceSchema = z.union(
     z.strictObject({ page: z.strictObject({ id: objectId }) }),
     z.strictObject({ member: z.strictObject({ id: objectId }) }),
     z.strictObject({ apps: z.literal(true) }),
+    z.strictObject({
+      install: z.strictObject({
+        manifest_url: z.url({ protocol: /^https?$/, error: 'Expected an http or https URL' }),
+      }),
+    }),
   ],
   ARGUMENT_MESSAGES.place,
 );

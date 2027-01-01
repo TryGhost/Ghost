@@ -252,14 +252,31 @@ export type StartContext = {
 // include it, don't depend on zod. A test checks that it matches its schema.
 
 /**
- * A place in Admin an app can send the publisher to: a post, a page or a member by its ID, or
- * the apps list.
+ * A place in Admin an app can send the publisher to: a post, a page or a member by its ID, the
+ * apps list, or the install review for the app at a manifest URL. Admin opens an install only
+ * for its marketplace.
  */
 export type Place =
   | { post: { id: string } }
   | { page: { id: string } }
   | { member: { id: string } }
-  | { apps: true };
+  | { apps: true }
+  | { install: { manifest_url: string } };
+
+/**
+ * The feature name of each place added after `open`. Admin lists it in its connect message once
+ * it accepts the place, and the SDK sends the place only to an Admin that lists it.
+ */
+export const PLACE_FEATURE_NAMES = { install: 'open.install' } as const satisfies Partial<
+  Record<PlaceName, string>
+>;
+
+/** The name of each place, such as `post`. */
+export type PlaceName = Place extends infer Each
+  ? Each extends unknown
+    ? keyof Each
+    : never
+  : never;
 
 /**
  * How Admin records an app's move in its history: as a new entry, or in place of the current

@@ -30,6 +30,11 @@
       "types": "./build/backend.d.ts",
       "default": "./build/backend.js"
     },
+    "./scopes": {
+      "source": "./src/scopes/index.ts",
+      "types": "./build/scopes.d.ts",
+      "default": "./build/scopes.js"
+    },
     "./tooling": {
       "source": "./src/tooling/index.ts",
       "types": "./build/tooling.d.ts",

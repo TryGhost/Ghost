@@ -1011,6 +1011,15 @@ describe('createAppFrameSession', () => {
     );
   });
 
+  it('refuses to open an install, which it doesn’t list', async () => {
+    const frame = await started();
+
+    await expect(
+      frame.host.open({ install: { manifest_url: 'https://app.example.com/manifest.json' } }),
+    ).rejects.toThrow('rejected: Admin doesn’t open installs for apps yet');
+    expect(open).not.toHaveBeenCalled();
+  });
+
   describe('the overlay', () => {
     it('shows with the tint the page asks for, and hides when the page asks', async () => {
       const frame = await started();
