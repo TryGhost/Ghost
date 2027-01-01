@@ -40,7 +40,7 @@ describe('Inline wait editing', () => {
     await first.click();
     await first.fill('2');
     await expect.element(first).toHaveFocus();
-    await waits().nth(1).getByRole('textbox', { name: 'Wait for' }).fill('30');
+    await waits().nth(1).getByRole('textbox', { name: 'Wait for' }).fill('60');
     await expect.element(first).toHaveValue('2');
     await expect
       .element(page.getByRole('complementary', { name: 'Step details' }))
@@ -51,7 +51,7 @@ describe('Inline wait editing', () => {
     const saved = (save.requests[0].body as { automations: AutomationDetail[] }).automations[0];
     expect(saved.actions.map((action) => action.data)).toEqual([
       { wait_hours: 48 },
-      { wait_hours: 720 },
+      { wait_hours: 1440 },
     ]);
   });
 
@@ -85,7 +85,7 @@ describe('Inline wait editing', () => {
       await renderAdminApp('/automations/first', flags);
       const first = waits().first().getByRole('textbox', { name: 'Wait for' });
       const insert = page.getByTestId('add-step-button-draft-wait-second-wait');
-      await first.fill('31');
+      await first.fill('61');
       await expect.element(first).toHaveFocus();
 
       // Keep the pointer down across a canvas layout frame after the input blurs.
@@ -134,7 +134,7 @@ describe('Inline wait editing', () => {
     await renderAdminApp('/automations/first', flags);
     const card = waits().nth(0);
     const first = card.getByRole('textbox', { name: 'Wait for' });
-    const error = card.getByText('Enter a wait up to 30 days', { exact: true });
+    const error = card.getByText('Enter a wait up to 60 days', { exact: true });
     await first.click();
     await first.fill('');
     await expect.element(first).toHaveFocus();
@@ -145,7 +145,7 @@ describe('Inline wait editing', () => {
     await expect.element(first).toHaveAttribute('aria-invalid', 'true');
     await first.click();
     await expect.element(error).toBeVisible();
-    await first.fill('31');
+    await first.fill('61');
     await expect.element(error).toBeVisible();
     await first.fill('4');
     await expect.element(error).not.toBeInTheDocument();
@@ -162,13 +162,13 @@ describe('Inline wait editing', () => {
     const save = serve();
     await renderAdminApp('/automations/first', flags);
     const first = waits().nth(0).getByRole('textbox', { name: 'Wait for' });
-    for (const value of ['', '31', '99']) {
+    for (const value of ['', '61', '99']) {
       await first.click();
       await first.fill(value);
       await userEvent.tab();
       await expect.element(first).toHaveValue(value);
       await expect
-        .element(waits().nth(0).getByText('Enter a wait up to 30 days', { exact: true }))
+        .element(waits().nth(0).getByText('Enter a wait up to 60 days', { exact: true }))
         .toBeVisible();
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByRole('button', { name: 'Publish', exact: true }).click();
@@ -178,7 +178,7 @@ describe('Inline wait editing', () => {
     await first.click();
     await first.fill('2');
     await expect
-      .element(waits().nth(0).getByText('Enter a wait up to 30 days', { exact: true }))
+      .element(waits().nth(0).getByText('Enter a wait up to 60 days', { exact: true }))
       .not.toBeInTheDocument();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => save.requests.length).toBe(1);
@@ -191,14 +191,14 @@ describe('Inline wait editing', () => {
     const save = serve('active');
     await renderAdminApp('/automations/first', flags);
     const first = waits().nth(0).getByRole('textbox', { name: 'Wait for' });
-    await first.fill('31');
+    await first.fill('61');
     await page.getByRole('button', { name: 'Publish changes', exact: true }).click();
     await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
     expect(save.requests).toHaveLength(0);
     await page.getByRole('link', { name: 'Back to automations' }).click();
     await expect.element(page.getByRole('alertdialog')).toBeVisible();
     await page.getByRole('button', { name: 'Stay', exact: true }).click();
-    await expect.element(first).toHaveValue('31');
+    await expect.element(first).toHaveValue('61');
     await first.fill('2');
     await page.getByRole('button', { name: 'Publish changes', exact: true }).click();
     await page
@@ -214,7 +214,7 @@ describe('Inline wait editing', () => {
   it('deletes through the overflow menu without a right-click menu or automatic save', async () => {
     const save = serve();
     await renderAdminApp('/automations/first', flags);
-    await waits().nth(0).getByRole('textbox', { name: 'Wait for' }).fill('31');
+    await waits().nth(0).getByRole('textbox', { name: 'Wait for' }).fill('61');
     await waits().nth(0).getByRole('heading', { name: 'Wait' }).click({ button: 'right' });
     await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
     await waits().nth(0).getByRole('button', { name: 'Wait actions' }).click();
