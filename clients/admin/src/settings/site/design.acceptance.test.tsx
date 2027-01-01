@@ -9,9 +9,11 @@ import {
   fakeAdminEndpoint,
   fakeEditSettings,
   fakeEndpoint,
+  fakePrivateSiteGrant,
   fakeSettingsScreens,
   fakeSitePreview,
   post,
+  privateSiteBoot,
   renderAdminApp,
   servePreviewRenderer,
   settingsResponse,
@@ -205,27 +207,13 @@ describe('Design settings', () => {
   });
 
   describe('on a private site', () => {
-    const privateSite = () => {
-      // Admin signs into the site as it starts
-      fakeEndpoint('POST', `${siteUrl()}private/`, {});
-      return {
-        browseSettings: {
-          response: settingsResponse({ settings: { is_private: true, password: 'fake-123' } }),
-        },
-      };
-    };
-
     it('fetches the preview with a grant and no cookies', async () => {
       const { homepagePreview } = fakeDesignWorld();
-      const grants = fakeAdminEndpoint('GET', '/settings/private_site_grants/', {
-        private_site_grants: [
-          { grant: 'grant-1', expires_at: new Date(Date.now() + 60_000).toISOString() },
-        ],
-      });
+      const grants = fakePrivateSiteGrant('grant-1');
       await renderAdminApp('/settings/design/edit', {
         labs: { isolatedPreviews: true },
         config: await servePreviewRenderer(),
-        boot: privateSite(),
+        boot: privateSiteBoot(),
       });
 
       await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
@@ -239,16 +227,11 @@ describe('Design settings', () => {
 
     it('fetches the preview with no grant and no cookies when the grant request fails', async () => {
       const { homepagePreview } = fakeDesignWorld();
-      fakeAdminEndpoint(
-        'GET',
-        '/settings/private_site_grants/',
-        { errors: [{ message: 'Internal server error' }] },
-        { status: 500 },
-      );
+      fakePrivateSiteGrant(null);
       await renderAdminApp('/settings/design/edit', {
         labs: { isolatedPreviews: true },
         config: await servePreviewRenderer(),
-        boot: privateSite(),
+        boot: privateSiteBoot(),
       });
 
       await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
@@ -259,9 +242,7 @@ describe('Design settings', () => {
 
   it('fetches the preview of a public site with no grant and no cookies', async () => {
     const { homepagePreview } = fakeDesignWorld();
-    const grants = fakeAdminEndpoint('GET', '/settings/private_site_grants/', {
-      private_site_grants: [],
-    });
+    const grants = fakePrivateSiteGrant('grant-1');
     await renderAdminApp('/settings/design/edit', {
       labs: { isolatedPreviews: true },
       config: await servePreviewRenderer(),
