@@ -5,6 +5,7 @@ export const AUTOMATION_STEP_TERMINAL_STATUSES = [
   'member changed status',
   'member changed tier',
   'member label removed',
+  'member left segment',
   'member unsubscribed',
 ] as const;
 

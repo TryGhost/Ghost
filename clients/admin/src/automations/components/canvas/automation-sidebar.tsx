@@ -201,16 +201,34 @@ function getStopConditionDescription({
   triggerRules,
   triggerType,
   triggerLabelName,
+  triggerSegmentName,
   tiers,
 }: {
   triggerRules: readonly AutomationTriggerRule[];
   triggerType?: AutomationTriggerRule['trigger_type'];
   triggerLabelName?: string;
+  triggerSegmentName?: string;
   tiers: readonly Tier[];
 }): string {
-  if ((triggerType ?? triggerRules[0]?.trigger_type) === 'label_added') {
-    const labelDescription = triggerLabelName ? `${triggerLabelName} label` : 'label';
-    return `Members stop early if they unsubscribe or the ${labelDescription} is removed.`;
+  const effectiveTriggerType = triggerType ?? triggerRules[0]?.trigger_type;
+  switch (effectiveTriggerType) {
+    case 'label_added': {
+      const labelDescription = triggerLabelName ? `${triggerLabelName} label` : 'label';
+      return `Members stop early if they unsubscribe or the ${labelDescription} is removed.`;
+    }
+    case 'segment_entered': {
+      const segmentDescription = triggerSegmentName ? `${triggerSegmentName} segment` : 'segment';
+      return `Members stop early if they unsubscribe or leave the ${segmentDescription}.`;
+    }
+    case 'free_signup':
+    case 'paid_subscription_started':
+    case 'paid_subscription_changed':
+    case undefined:
+      break;
+    default: {
+      const _exhaustive: never = effectiveTriggerType;
+      throw new Error(`Unknown automation trigger type: ${String(_exhaustive)}`);
+    }
   }
   // paid_subscription_changed runs stay eligible while the member matches a destination tier.
   const eligibilityRules =
@@ -259,6 +277,7 @@ export const AutomationSidebar: React.FC<{
   triggerRules: readonly AutomationTriggerRule[];
   triggerType?: AutomationTriggerRule['trigger_type'];
   triggerLabelName?: string;
+  triggerSegmentName?: string;
   tiers: readonly Tier[];
   performanceEnabled: boolean;
   metadata: AutomationMetadata;
@@ -277,6 +296,7 @@ export const AutomationSidebar: React.FC<{
   triggerRules,
   triggerType,
   triggerLabelName,
+  triggerSegmentName,
   tiers,
   performanceEnabled,
   metadata,
@@ -329,6 +349,7 @@ export const AutomationSidebar: React.FC<{
     triggerRules,
     triggerType,
     triggerLabelName,
+    triggerSegmentName,
     tiers,
   });
 

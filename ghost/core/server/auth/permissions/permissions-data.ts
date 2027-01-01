@@ -51,7 +51,7 @@ export const permissions = {
   mention: ['browse'],
   collection: ['browse', 'read', 'edit', 'add', 'destroy'],
   recommendation: ['browse', 'read', 'edit', 'add', 'destroy'],
-  automation: ['browse', 'read', 'add', 'edit', 'poll'],
+  automation: ['browse', 'read', 'add', 'edit', 'poll', 'check_segments'],
   gift: ['flush_reminders', 'flush_deliveries'],
   gift_link: ['manage', 'remove_all'],
   app_installation: ['browse', 'read', 'add', 'destroy'],
@@ -118,7 +118,7 @@ export const rolePermissions = {
   },
   'Scheduler Integration': {
     post: ['publish'],
-    automation: ['poll'],
+    automation: ['poll', 'check_segments'],
     gift: ['flush_reminders', 'flush_deliveries'],
   },
   'Self-Serve Migration Integration': {

@@ -433,3 +433,8 @@
   parameters: site_uuid=15840000-0000-4000-8000-000000000000&automation_id=case-trigger_label_removed&run_status=exited_early
   expected_result: |
     {"id":"case-trigger_label_removed","created_at":"2020-01-01T00:00:00.000000Z","status":"exited_early","failed":false}
+
+- name: returns_the_early_exit_after_trigger_segment_exit
+  parameters: site_uuid=15840000-0000-4000-8000-000000000000&automation_id=case-trigger_left_segment&run_status=exited_early
+  expected_result: |
+    {"id":"case-trigger_left_segment","created_at":"2020-01-01T00:00:00.000000Z","status":"exited_early","failed":false}

@@ -3,10 +3,12 @@ import {
   getTriggerLabelId,
   getTriggerSegmentId,
   getTriggerTierIds,
+  isTriggerSegmentDeleted,
   subscriptionChangedSelectionFromRules,
 } from './utils/trigger-rules';
 import { APIError, HostLimitError } from '@tryghost/admin-x-framework/errors';
 import { useReadLabel } from '@tryghost/admin-x-framework/api/labels';
+import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import { useBrowseConfig, upgradeRoute } from '@tryghost/admin-x-framework/api/config';
 import { LimitModalContent } from '@/settings/api';
 import NewAutomation from './new-automation';
@@ -53,6 +55,7 @@ const SUBJECT_REQUIRED_MESSAGE = 'Add a subject line.';
 const BODY_REQUIRED_MESSAGE = 'Add an email body.';
 const SUBJECT_AND_BODY_REQUIRED_MESSAGE = 'Add a subject line and email body.';
 const DELETED_LABEL_MESSAGE = 'Select a different label';
+const DELETED_SEGMENT_MESSAGE = 'Select a different segment';
 
 const editableSlice = (automation: AutomationDetail) => ({
   name: automation.name,
@@ -187,14 +190,25 @@ const AutomationEditorContent: React.FC<{
     }
     return undefined;
   }, [selectedLabelId, labelName, labelDeleted, refreshLabel]);
+  const selectedSegmentId = draft && getTriggerSegmentId(draft.trigger_rules);
+  const segmentsQuery = useBrowseSegments({
+    enabled: Boolean(selectedSegmentId),
+    defaultErrorHandler: false,
+  });
+  const segmentName = segmentsQuery.data?.segments.find(
+    (segment) => segment.id === selectedSegmentId,
+  )?.name;
+  const segmentDeleted = Boolean(draft && isTriggerSegmentDeleted(draft.trigger_rules));
   // A label can disappear while the draft is open, before the next save attempt.
-  const canvasErrors = React.useMemo(
-    () =>
-      labelDeleted
-        ? { ...validationErrors, [TRIGGER_CANVAS_ID]: DELETED_LABEL_MESSAGE }
-        : validationErrors,
-    [validationErrors, labelDeleted],
-  );
+  const canvasErrors = React.useMemo(() => {
+    if (labelDeleted) {
+      return { ...validationErrors, [TRIGGER_CANVAS_ID]: DELETED_LABEL_MESSAGE };
+    }
+    if (segmentDeleted) {
+      return { ...validationErrors, [TRIGGER_CANVAS_ID]: DELETED_SEGMENT_MESSAGE };
+    }
+    return validationErrors;
+  }, [validationErrors, labelDeleted, segmentDeleted]);
   React.useEffect(() => {
     if (!automation) {
       return;
@@ -263,7 +277,12 @@ const AutomationEditorContent: React.FC<{
       ...(action === 'publish' ? getActionErrors(automationToValidate) : {}),
       ...getTriggerErrors(automationToValidate, triggerType),
     };
-    if (labelDeleted || Object.keys(nextValidationErrors).length > 0 || invalidWaitIds.size > 0) {
+    if (
+      labelDeleted ||
+      segmentDeleted ||
+      Object.keys(nextValidationErrors).length > 0 ||
+      invalidWaitIds.size > 0
+    ) {
       setValidationErrors(nextValidationErrors);
       setEditState({ phase: 'idle' });
       setValidationFeedback(action);
@@ -593,6 +612,7 @@ const AutomationEditorContent: React.FC<{
         savedTriggerTierIds={savedTriggerTierIds}
         selectedRunId={selectedRunId}
         selectedTriggerLabel={selectedTriggerLabel}
+        triggerSegmentName={segmentName}
         triggerType={triggerType}
         validationAttempt={validationAttempt}
         onChange={onDraftChange}

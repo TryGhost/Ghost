@@ -3,6 +3,7 @@ import {
   getTriggerLabelId,
   getTriggerSegmentId,
   getTriggerTierIds,
+  isTriggerSegmentDeleted,
   subscriptionChangedSelectionFromRules,
 } from '@/automations/utils/trigger-rules';
 import React, { useId } from 'react';
@@ -298,6 +299,7 @@ function getTriggerPresentation(trigger: TriggerData, errorMessage?: string) {
         Icon: LucideIcon.ChartPie,
         content: (
           <SegmentTriggerPicker
+            deleted={isTriggerSegmentDeleted(trigger.rules)}
             disabled={trigger.isActive}
             errorMessage={errorMessage}
             segmentId={getTriggerSegmentId(trigger.rules)}

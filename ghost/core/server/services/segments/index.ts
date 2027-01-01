@@ -8,6 +8,8 @@ import type {
   FilterTarget,
   ResolvedFilter,
 } from '../../models/base/plugins/resolved-filter';
+import { createDatabaseAutomationsRepository2 } from '../automations/database-automations-repository-2';
+import { SegmentInActiveAutomationError } from './errors';
 import { SegmentsService } from './service';
 import { segmentsTracking } from './tracking';
 
@@ -22,6 +24,7 @@ export default defineService('Segments', () => {
   const { Member }: { Member: MemberModel } = require('../../models');
 
   const recordHistory = recordSegmentChanges(new ActionLog());
+  const automations = createDatabaseAutomationsRepository2({ knex: db.knex });
 
   return new SegmentsService({
     knex: db.knex,
@@ -32,5 +35,14 @@ export default defineService('Segments', () => {
     // members are the ones the members list shows for it.
     resolveMembersFilter: (filter, executor) =>
       Member.resolveFilter({ filter, transacting: transactionOf(executor) }),
+    // An inactive automation keeps its trigger without the segment; an active one keeps the
+    // segment. The shared lock comes before the segment's row lock, as an automation edit's does.
+    beforeSegmentDeleted: async (trx, id) => {
+      await automations.lockAutomationChanges(trx);
+      if (await automations.hasActiveSegmentAutomation(trx, id)) {
+        throw new SegmentInActiveAutomationError();
+      }
+      await automations.clearSegmentReferences(trx, id);
+    },
   });
 });
