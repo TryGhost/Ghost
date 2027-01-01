@@ -5,6 +5,7 @@ import { getHomepageUrl } from '@tryghost/admin-x-framework/api/site';
 import type { PreviewDocument } from '@/shared/preview-frame/preview-frame';
 import { fetchFrontendPreview } from '@/settings/utils/fetch-frontend-preview';
 import { useGlobalData } from '@/settings/providers/global-data-context';
+import { useSiteAccess } from '@/shared/site-access';
 
 const IsolatedAnnouncementBarPreview: React.FC<AnnouncementBarSettings> = ({
   announcementBackgroundColor,
@@ -13,6 +14,7 @@ const IsolatedAnnouncementBarPreview: React.FC<AnnouncementBarSettings> = ({
   visibility,
 }) => {
   const { siteData } = useGlobalData();
+  const getSiteAccess = useSiteAccess();
   const [content, setContent] = useState<PreviewDocument | null>(null);
   const latestRequest = useRef(0);
   // Avoid re-rendering iframe if an equivalent array is initialised each render
@@ -26,14 +28,13 @@ const IsolatedAnnouncementBarPreview: React.FC<AnnouncementBarSettings> = ({
     latestRequest.current += 1;
     const request = latestRequest.current;
 
-    fetchFrontendPreview(
-      url,
-      getPreviewData(
-        announcementBackgroundColor,
-        announcementContent,
-        visibilityKey ? visibilityKey.split(',') : undefined,
-      ),
-    )
+    const previewData = getPreviewData(
+      announcementBackgroundColor,
+      announcementContent,
+      visibilityKey ? visibilityKey.split(',') : undefined,
+    );
+    getSiteAccess()
+      .then((access) => fetchFrontendPreview(url, previewData, access))
       .then((html) => {
         if (request === latestRequest.current) {
           setContent({ html, pageUrl: url });
@@ -42,7 +43,7 @@ const IsolatedAnnouncementBarPreview: React.FC<AnnouncementBarSettings> = ({
       .catch(() => {
         // handle error in fetching data
       });
-  }, [announcementBackgroundColor, announcementContent, url, visibilityKey]);
+  }, [announcementBackgroundColor, announcementContent, getSiteAccess, url, visibilityKey]);
 
   return (
     <IframeBuffering

@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fakeAdminEndpoint,
+  fakeEndpoint,
   fakeEditSettings,
   fakeSettingsScreens,
   fakeSitePreview,
   post,
   renderAdminApp,
   servePreviewRenderer,
+  settingsResponse,
   siteResponse,
 } from '@test-utils/acceptance';
 import { settingsScreen } from '@/settings/settings.screen';
@@ -93,6 +95,35 @@ describe('Announcement bar', () => {
     });
     expect(homepagePreview.requests[0]?.accept).toContain('text/html');
     await expect.poll(visiblePages).toEqual([latestUrl]);
+  });
+
+  it('fetches the preview of a private site with a grant and no cookies', async () => {
+    fakeSettingsScreens();
+    latestPost();
+    const homepagePreview = fakeSitePreview(siteUrl(), previewHtml);
+    // Admin signs into the site as it starts
+    fakeEndpoint('POST', `${siteUrl()}private/`, {});
+    fakeAdminEndpoint('GET', '/settings/private_site_grants/', {
+      private_site_grants: [
+        { grant: 'grant-1', expires_at: new Date(Date.now() + 60_000).toISOString() },
+      ],
+    });
+    await renderAdminApp('/settings/announcement-bar/edit', {
+      labs: { isolatedPreviews: true },
+      config: await servePreviewRenderer(),
+      boot: {
+        browseSettings: {
+          response: settingsResponse({ settings: { is_private: true, password: 'fake-123' } }),
+        },
+      },
+    });
+
+    await expect(homepagePreview).toHaveRequestedPreview({
+      announcement_bg: 'dark',
+      announcement: '',
+    });
+    expect(homepagePreview.requests[0]).toMatchObject({ grant: 'grant-1', credentials: 'omit' });
+    await expect.poll(visiblePages).toEqual([siteUrl()]);
   });
 
   it('saves the selected background colour', async () => {
