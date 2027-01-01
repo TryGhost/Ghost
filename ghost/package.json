@@ -82,7 +82,7 @@
     "lint": "pnpm run '/^lint:(server|shared|frontend|test)$/'"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1197.0",
+    "@aws-sdk/client-s3": "3.1198.0",
     "@better-auth/core": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@breejs/later": "catalog:",
@@ -192,7 +192,7 @@
     "hono": "catalog:",
     "html-to-text": "catalog:",
     "html5parser": "2.0.2",
-    "iconv-lite": "0.7.3",
+    "iconv-lite": "0.7.4",
     "image-size": "2.4.0",
     "intl-messageformat": "5.4.3",
     "ipaddr.js": "catalog:",

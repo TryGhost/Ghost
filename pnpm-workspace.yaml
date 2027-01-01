@@ -99,7 +99,7 @@ catalog:
   '@tailwindcss/postcss': 4.3.5
   '@tailwindcss/vite': 4.3.5
   '@tanstack/react-query': 5.109.0
-  '@tanstack/react-virtual': 3.15.4
+  '@tanstack/react-virtual': 3.15.5
   '@testing-library/dom': 10.4.2
   '@testing-library/jest-dom': 8.0.0
   '@testing-library/preact': 3.2.6
@@ -177,7 +177,7 @@ catalog:
   file-type: 21.3.4
   flexsearch: 0.7.43
   fs-extra: 11.4.1
-  glob: 15.0.17
+  glob: 15.0.18
   globals: 17.15.1
   got: 16.3.2
   highlight.js: 11.13.0
@@ -257,7 +257,7 @@ catalog:
   '@dnd-kit/sortable': 10.0.0
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.10
-  '@hookform/resolvers': 7.0.36
+  '@hookform/resolvers': 7.0.37
   unidecode: 1.1.0
   mppx: 0.22.10
   '@x402/core': 2.34.0
