@@ -18,6 +18,13 @@ export function placeRoute(place: Place): string {
   if ('apps' in place) {
     return '/apps';
   }
+  if ('install' in place) {
+    return `/apps/install?${new URLSearchParams({ manifest: place.install.manifest_url })}`;
+  }
+  if ('app' in place) {
+    // Look up the ID only after leaving the caller, so open returns no lookup result.
+    return `/apps/open/${place.app.id}`;
+  }
   const unrouted: never = place;
   throw new Error(`No route for the place ${JSON.stringify(unrouted)}`);
 }

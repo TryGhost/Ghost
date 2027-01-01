@@ -635,7 +635,109 @@ describe('path', () => {
   });
 });
 
+describe('app discovery', () => {
+  const app = {
+    app_id: 'org.ghost.logbook',
+    icon: { name: 'book' },
+    name: 'Logbook',
+    status: 'suspended',
+  } as const;
+
+  it('distinguishes an undisclosed answer from a missing destination', async () => {
+    const { ghost } = await started({ canOpen: vi.fn().mockResolvedValue(null) });
+    expect(await ghost.canOpen({ app: { id: app.app_id } })).toBeNull();
+  });
+
+  it('browses and reads by manifest ID without returning installation details', async () => {
+    const { ghost, host } = await started({
+      browseApps: vi.fn().mockResolvedValue([{ ...app, id: 'private' }]),
+      readApp: vi.fn().mockResolvedValueOnce(app).mockResolvedValueOnce(null),
+    });
+    const apps = await ghost.apps.browse();
+    expect(apps).toEqual([app]);
+    expect(Object.isFrozen(apps[0]?.icon)).toBe(true);
+    expect(await ghost.apps.read({ id: app.app_id })).toEqual(app);
+    expect(host.readApp).toHaveBeenCalledWith(app.app_id);
+    expect(await ghost.apps.read({ id: 'org.ghost.hidden' })).toBeNull();
+  });
+
+  it('rejects malformed or mismatched results rather than suggesting an install', async () => {
+    const { ghost } = await started({
+      browseApps: vi.fn().mockResolvedValue([{ ...app, status: 'uninstalled' }]),
+      readApp: vi.fn().mockResolvedValue(app),
+    });
+    await expect(ghost.apps.browse()).rejects.toMatchObject({ code: 'rejected' });
+    await expect(ghost.apps.read({ id: 'org.ghost.other' })).rejects.toMatchObject({
+      code: 'rejected',
+    });
+  });
+
+  it('requires each discovery call to be advertised independently', async () => {
+    const { ghost } = await started({ browseApps: vi.fn().mockResolvedValue([]) });
+    expect(await ghost.apps.browse()).toEqual([]);
+    await expect(ghost.apps.read({ id: app.app_id })).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+  });
+});
+
 describe('open', () => {
+  it('refuses newer places and discovery on an older Admin without sending them', async () => {
+    const { ghost, host } = await started({ open: vi.fn() });
+    await expect(ghost.open({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+    await expect(
+      ghost.open({ install: { manifest_url: 'https://example.org/app' } }),
+    ).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+    await expect(ghost.canOpen({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+    expect(host.open).not.toHaveBeenCalled();
+  });
+
+  it('can request a review when only the install place is supported', async () => {
+    const host = hostExports();
+    frame();
+    admin = new FakeAdmin(host, ['open.install']);
+    const connecting = sdk.connect();
+    admin.connect();
+    await admin.start(startContext());
+    const ghost = await connecting;
+    const review = { install: { manifest_url: 'https://example.org/app' } };
+    await ghost.open(review);
+    expect(host.open).toHaveBeenCalledWith(review);
+    await expect(ghost.open({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+  });
+
+  it('checks one app before asking Admin to open the same place', async () => {
+    const host = hostExports();
+    const place = { app: { id: 'org.ghost.logbook' } };
+    host.canOpen.mockResolvedValueOnce(true);
+    frame();
+    admin = new FakeAdmin(host, ['open.app']);
+    const connecting = sdk.connect();
+    admin.connect();
+    await admin.start(startContext());
+    const ghost = await connecting;
+    expect(await ghost.canOpen(place)).toBe(true);
+    expect(host.canOpen).toHaveBeenCalledWith(place);
+    expect(host.open).not.toHaveBeenCalled();
+    await ghost.open(place);
+    expect(host.open).toHaveBeenCalledWith(place);
+  });
+
+  it('rejects a non-boolean answer from Admin instead of treating it as installed', async () => {
+    const { ghost } = await started({ canOpen: vi.fn().mockResolvedValue('false') });
+    await expect(ghost.canOpen({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'rejected',
+    });
+  });
+
   it('asks Admin to open a place', async () => {
     const { ghost, host } = await started();
     await ghost.open({ post: { id: POST_ID } });
@@ -659,6 +761,8 @@ describe('the Ghost object an app gets', () => {
   it('has only the members its type declares, and nothing from the channel', async () => {
     const { ghost } = await started();
     expect(Object.keys(ghost).sort()).toEqual([
+      'apps',
+      'canOpen',
       'connected',
       'fetch',
       'onPathChange',

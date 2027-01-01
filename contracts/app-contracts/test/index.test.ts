@@ -46,6 +46,7 @@ describe('the root entry point', () => {
       'OUTDATED_REVIEW_CODES',
       'OVERLAY_FRAME_NAME',
       'OVERLAY_TINTS',
+      'PLACE_FEATURE_NAMES',
       'START_TIMEOUT_MS',
       'TITLE_MAX_LENGTH',
       'UNCONFIRMED_APP_CODES',

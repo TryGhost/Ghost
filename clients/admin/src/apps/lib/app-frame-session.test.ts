@@ -136,6 +136,7 @@ describe('createAppFrameSession', () => {
       surfaceOrigin: ORIGIN,
       context: () => admin.context,
       fetchAdminApi,
+      checkSession: () => Promise.reject(new Error('Unexpected discovery call')),
       navigate,
       open,
     });

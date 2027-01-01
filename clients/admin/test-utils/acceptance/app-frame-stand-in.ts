@@ -80,6 +80,7 @@ export interface AppFrameHooks {
   /** Clicks a link to `href`, which the SDK turns into a move before the page loads it. */
   followLink(href: string): Promise<AppFrameResult<void>>;
   open(place: Place): Promise<AppFrameResult<void>>;
+  navigateAndOpen(path: string, place: Place): Promise<AppFrameResult<void>>;
   /** Opens nested dialogs in the app's overlay, refused until the overlay has loaded. */
   openDialogs(dialogs: string[][]): Promise<AppFrameResult<void>>;
   /** Opens a dialog from a timer rather than a press, as after a slow fetch. */
@@ -209,6 +210,11 @@ window.__app = {
       return Promise.resolve();
     }),
   open: (place) => settle((app) => app.open(place)),
+  navigateAndOpen: (path, place) =>
+    settle((app) => {
+      history.pushState({ route: path }, '', path);
+      return app.open(place);
+    }),
   openDialogs: (dialogs) =>
     settle((app) => {
       for (const labels of dialogs) {

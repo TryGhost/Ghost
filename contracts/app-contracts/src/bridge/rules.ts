@@ -91,7 +91,7 @@ export const ARGUMENT_MESSAGES = {
   appPath: 'Expected a path within the app, starting with a single /',
   pathMove: 'Expected a move of push or replace',
   place:
-    'Expected a place such as { post: { id } }, { page: { id } }, { member: { id } } or { apps: true }',
+    'Expected a place such as { post: { id } }, { page: { id } }, { member: { id } }, { apps: true }, { app: { id } } or { install: { manifest_url } }',
   overlayOptions: `Expected overlay options such as { tint: 'dialog' }, with a tint of: ${OVERLAY_TINTS.join(', ')}`,
 } as const;
 
@@ -248,18 +248,8 @@ export type StartContext = {
   layout: Layout;
 };
 
-// `Place` is written out rather than inferred from its schema, so the SDK's declarations, which
-// include it, don't depend on zod. A test checks that it matches its schema.
-
-/**
- * A place in Admin an app can send the publisher to: a post, a page or a member by its ID, or
- * the apps list.
- */
-export type Place =
-  | { post: { id: string } }
-  | { page: { id: string } }
-  | { member: { id: string } }
-  | { apps: true };
+/** Places introduced after open itself. The SDK only sends them when Admin advertises them. */
+export const PLACE_FEATURE_NAMES = { app: 'open.app', install: 'open.install' } as const;
 
 /**
  * How Admin records an app's move in its history: as a new entry, or in place of the current

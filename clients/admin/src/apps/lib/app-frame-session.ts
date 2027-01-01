@@ -6,7 +6,7 @@ import {
   type Theme,
 } from '@tryghost/app-contracts/bridge';
 import type { AdminApiFetch } from './bridge-fetch';
-import { type AppFrameHost, bindAppFrame } from './bridge-host';
+import { type AppFrameHandlers, type AppFrameHost, bindAppFrame } from './bridge-host';
 import { appFrameTimeouts } from './frame';
 import { sameLayout } from './layout';
 
@@ -53,6 +53,7 @@ export interface AppFrameSessionOptions {
    */
   context: () => StartContext;
   fetchAdminApi: AdminApiFetch;
+  checkSession: AppFrameHandlers['checkSession'];
   /**
    * Called when the app moves to one of its routes that Admin isn't on yet. Admin navigates there,
    * adding a history entry or replacing its current one, and returns whether it did. It doesn't
@@ -270,6 +271,7 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
       },
       fetchAdminApi: options.fetchAdminApi,
       handlers: {
+        checkSession: options.checkSession,
         titleChanged: (title) => update({ title }),
         pathChanged: (next, move) => {
           if (behind) {

@@ -1,14 +1,18 @@
 import { ThreadMessagePort } from '@quilted/threads';
 import {
   ARGUMENT_MESSAGES,
+  PLACE_FEATURE_NAMES,
   encodeBridgeError,
   type AppErrorCode,
   isContainedPath,
   isLayout,
   isRecord,
+  isValidAppId,
+  type DiscoveredApp,
   isStartContext,
   isTheme,
   type AppExports,
+  type AppPlace,
   type HostExports,
   type Layout,
   type PathMove,
@@ -39,6 +43,30 @@ import type {
   Unsubscribe,
   User,
 } from './types.ts';
+
+function discoveredApp(value: unknown): DiscoveredApp {
+  if (
+    isRecord(value) &&
+    isValidAppId(value.app_id) &&
+    typeof value.name === 'string' &&
+    (value.status === 'active' || value.status === 'suspended') &&
+    isRecord(value.icon)
+  ) {
+    const { app_id: appId, name, status, icon } = value;
+    if (typeof icon.name === 'string') {
+      return Object.freeze({
+        app_id: appId,
+        name,
+        status,
+        icon: Object.freeze({ name: icon.name }),
+      });
+    }
+    if (typeof icon.url === 'string') {
+      return Object.freeze({ app_id: appId, name, status, icon: Object.freeze({ url: icon.url }) });
+    }
+  }
+  throw new GhostAppError('rejected', 'Ghost returned an invalid app');
+}
 
 type HostCall<K extends keyof HostExports> = (
   ...args: Parameters<HostExports[K]>
@@ -353,6 +381,36 @@ export class Channel {
         this.#onSessionEnd(callback),
       fetch: (path: string, init?: GhostFetchInit): Promise<Response> => this.#fetch(path, init),
       open: (place: Place): Promise<void> => this.#open(place),
+      apps: Object.freeze<Ghost['apps']>({
+        browse: async () => {
+          const apps = await this.#call('browseApps');
+          if (!Array.isArray(apps)) {
+            throw new GhostAppError('rejected', 'Ghost returned an invalid list of apps');
+          }
+          return Object.freeze(apps.map(discoveredApp));
+        },
+        read: async ({ id }) => {
+          if (!isValidAppId(id)) {
+            throw invalidArgument('Expected a manifest app ID');
+          }
+          const result = await this.#call('readApp', id);
+          if (result === null) {
+            return null;
+          }
+          const app = discoveredApp(result);
+          if (app.app_id !== id) {
+            throw new GhostAppError('rejected', 'Ghost returned a different app');
+          }
+          return app;
+        },
+      }),
+      canOpen: async (place: AppPlace): Promise<boolean | null> => {
+        const answer = await this.#call('canOpen', cloneArgument(place, ARGUMENT_MESSAGES.place));
+        if (answer !== null && typeof answer !== 'boolean') {
+          throw new GhostAppError('rejected', 'Ghost returned an invalid answer to canOpen');
+        }
+        return answer;
+      },
       // Only the members `GhostOverlay` declares reach the app.
       overlay: Object.freeze<GhostOverlay>({
         container: () => this.#overlay.container(),
@@ -397,6 +455,15 @@ export class Channel {
     if (!isRecord(place)) {
       throw invalidArgument(ARGUMENT_MESSAGES.place);
     }
-    await this.#call('open', cloneArgument(place, ARGUMENT_MESSAGES.place));
+    if (this.#ended) {
+      throw this.#ended;
+    }
+    const argument = cloneArgument(place, ARGUMENT_MESSAGES.place);
+    for (const [name, feature] of Object.entries(PLACE_FEATURE_NAMES)) {
+      if (Object.hasOwn(argument, name) && !this.#hostExports.has(feature)) {
+        throw unsupported(`open({ ${name} })`);
+      }
+    }
+    await this.#call('open', argument);
   }
 }

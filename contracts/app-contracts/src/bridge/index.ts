@@ -10,7 +10,7 @@
  * The root entry point also exports the zod-free rules in `rules.ts`, for the SDK.
  */
 
-export type { AppExports, HostExports } from './exports.ts';
+export type { AppExports, AppPlace, DiscoveredApp, HostExports, Place } from './exports.ts';
 export {
   FETCH_BODY_MAX_BYTES,
   FETCH_PATH_MAX_LENGTH,
@@ -20,7 +20,7 @@ export {
 export { HelloMessageSchema, type HelloMessage } from './messages.ts';
 export { APP_PATH_MAX_LENGTH, AppPathSchema, PathMoveSchema, type AppPath } from './paths.ts';
 export { OverlayOptionsSchema, type OverlayOptions } from './overlay.ts';
-export { PlaceSchema } from './places.ts';
+export { AppPlaceSchema, PlaceSchema } from './places.ts';
 export {
   checkAdminApiRequest,
   type AdminApiRequest,
@@ -38,6 +38,7 @@ export {
   HOST_ERROR_CODES,
   OVERLAY_FRAME_NAME,
   OVERLAY_TINTS,
+  PLACE_FEATURE_NAMES,
   START_TIMEOUT_MS,
   TITLE_MAX_LENGTH,
   decodeBridgeError,
@@ -62,7 +63,6 @@ export {
   type Layout,
   type OverlayTint,
   type PathMove,
-  type Place,
   type SafeArea,
   type StartContext,
   type Theme,
