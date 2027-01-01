@@ -1919,8 +1919,8 @@ importers:
         specifier: 'catalog:'
         version: 4.3.5
       tsc-alias:
-        specifier: 1.9.12
-        version: 1.9.12
+        specifier: 1.9.13
+        version: 1.9.13
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -15558,8 +15558,8 @@ packages:
   ts-interface-checker@0.1.13:
     resolution: {integrity: sha512-Y/arvbn+rrz3JCKl9C4kVNfTfSm2/mEp5FSz5EsZSANGPSlQrpRI5M4PKF+mJnE52jOO90PnPSc3Ur3bTQw0gA==}
 
-  tsc-alias@1.9.12:
-    resolution: {integrity: sha512-HjJkH/nESV8uTmxuuqJ69/qddm1ZEP5ODDw3VWjkfcd/SIgBzLRHZDOjYdMn0PhXNpDOF6Z1oOEkFdkTLDZ3sA==}
+  tsc-alias@1.9.13:
+    resolution: {integrity: sha512-gW5uab+uJejztwmqHxRPMrY8zcfvOHtjpzvdyBEuGsnRJW6//YTRmfuIp/H8qci6e5kcwVO6cEsDqXUBuykFXQ==}
     engines: {node: '>=16.20.2'}
     hasBin: true
 
@@ -27850,7 +27850,7 @@ snapshots:
 
   ts-interface-checker@0.1.13: {}
 
-  tsc-alias@1.9.12:
+  tsc-alias@1.9.13:
     dependencies:
       chokidar: 3.6.0
       commander: 9.5.0
