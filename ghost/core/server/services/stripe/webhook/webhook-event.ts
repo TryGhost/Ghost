@@ -181,6 +181,7 @@ export type Subscription = z.output<typeof SubscriptionPayload>;
  */
 const InvoicePayload = z
   .object({
+    id: z.string(),
     subscription: z.string().nullable(),
     amount_paid: z.number(),
     currency: z.string(),
@@ -188,7 +189,8 @@ const InvoicePayload = z
   })
   .loose()
   .transform(
-    ({ subscription, amount_paid: amountPaid, currency, billing_reason: billingReason }) => ({
+    ({ id, subscription, amount_paid: amountPaid, currency, billing_reason: billingReason }) => ({
+      invoiceId: id,
       subscriptionId: subscription,
       amountPaid,
       currency,
