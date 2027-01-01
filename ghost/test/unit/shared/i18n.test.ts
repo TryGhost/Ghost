@@ -86,7 +86,7 @@ describe('i18n root', function () {
 
     assert.equal(
       root.t('Welcome back to {siteTitle}!', { siteTitle: 'Example' }),
-      'Quel plaisir de vous revoir sur Example !',
+      'Quel plaisir de vous revoir sur Example\u202f!',
     );
   });
 

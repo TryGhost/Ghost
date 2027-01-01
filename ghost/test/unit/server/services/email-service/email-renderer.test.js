@@ -4879,12 +4879,12 @@ describe('Email renderer', function () {
       assert(!response.html.includes('finishing part only for members'));
       assert(
         response.html.includes(
-          'Devenez un(e) abonn&#xe9;(e) payant de Cathy&#39;s Blog pour acc&#xe9;der &#xe0; du contenu exclusif',
+          'Souscrivez un abonnement payant &#xe0; Cathy&#39;s Blog pour acc&#xe9;der &#xe0; tout le contenu exclusif',
         ),
       );
       assert(
         response.plaintext.includes(
-          "Devenez un(e) abonné(e) payant de Cathy's Blog pour accéder à du contenu exclusif",
+          "Souscrivez un abonnement payant à Cathy's Blog pour accéder à tout le contenu exclusif",
         ),
       );
     });
