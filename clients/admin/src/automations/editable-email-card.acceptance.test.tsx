@@ -3,8 +3,10 @@ import { page, userEvent } from 'vitest/browser';
 import {
   fakeAdminEndpoint,
   renderAdminApp,
+  servePreviewRenderer,
   settingsResponse,
   unsavedChangesGuarded,
+  watchNewTabs,
 } from '@test-utils/acceptance';
 import type { AutomationDetail } from '@tryghost/admin-x-framework/api/automations';
 import {
@@ -202,6 +204,58 @@ describe('Editable email cards', () => {
     await expect.element(emailEditorBody()).toMatchTextContent('Thanks for joining.');
     await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await expect.poll(unsavedChangesGuarded).toBe(false);
+  });
+
+  it("previews the email in the existing frame, sized to the email's height, with no preview flags", async () => {
+    serve();
+    const email = `<!doctype html><html><body>${'<p>A paragraph of the email.</p>'.repeat(60)}</body></html>`;
+    fakeAdminEndpoint('POST', '/automations/first/email_preview', {
+      automation_email_previews: [{ html: email, plaintext: 'A paragraph.', subject: 'Welcome' }],
+    });
+    // Automations need their own flag; no preview flag is set
+    await renderAdminApp('/automations/first', flags);
+    await emailCards().first().getByRole('button', { name: 'Edit email content' }).click();
+    await page.getByTestId('email-mode-preview').click();
+
+    const previewFrame = page.getByTestId('email-preview-iframe');
+    await expect.element(previewFrame).toBeVisible();
+    // The email is in the existing frame
+    const iframe = previewFrame.element() as HTMLIFrameElement;
+    await expect
+      .poll(() => iframe.contentDocument?.body.textContent)
+      .toContain('A paragraph of the email.');
+    await expect.poll(() => iframe.clientHeight).toBeGreaterThan(600);
+  });
+
+  it("previews the email in a sandboxed frame on the renderer's origin, sized to the email's height", async () => {
+    serve();
+    const email = `<!doctype html><html><body>
+      <a href="https://example.com/post/">Read the post</a>
+      ${'<p>A paragraph of the email.</p>'.repeat(60)}
+    </body></html>`;
+    fakeAdminEndpoint('POST', '/automations/first/email_preview', {
+      automation_email_previews: [{ html: email, plaintext: 'A paragraph.', subject: 'Welcome' }],
+    });
+    const openedTabs = await watchNewTabs('https://example.com');
+    await renderAdminApp('/automations/first', {
+      ...flags,
+      labs: { ...flags.labs, isolatedPreviews: true },
+      config: await servePreviewRenderer(),
+    });
+    await emailCards().first().getByRole('button', { name: 'Edit email content' }).click();
+    await page.getByTestId('email-mode-preview').click();
+
+    const previewFrame = page.getByTitle('Email preview');
+    await expect.element(previewFrame).toBeVisible();
+    await expect(page.getByTestId('email-preview-loading')).toHaveCount(0);
+    const iframe = previewFrame.element() as HTMLIFrameElement;
+    // On another origin, so its document isn't available here
+    expect(iframe.contentDocument).toBeNull();
+    await expect.poll(() => iframe.clientHeight).toBeGreaterThan(600);
+
+    // A link opens in a new tab, as from an email
+    await page.frameLocator(previewFrame).getByRole('link', { name: 'Read the post' }).click();
+    await expect.poll(openedTabs).toEqual(['https://example.com/post/']);
   });
 
   it('keeps email cards editable when run analytics is absent', async () => {
