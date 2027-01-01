@@ -149,6 +149,7 @@ module.exports = class RouterController {
    * @param {Pick<CheckoutService, 'read'>} deps.checkouts Decides the checkout a card update opens.
    * @param {Pick<PendingCheckoutRepository, 'create'>} deps.pendingCheckouts
    * @param {import('../../../stripe/tracking').StripeTracking} deps.tracking
+   * @param {Pick<import('../../tracking').MembersTracking, 'billingPortalStart' | 'paymentMethodStart'>} deps.membersTracking
    */
   constructor({
     offersAPI,
@@ -172,6 +173,7 @@ module.exports = class RouterController {
     checkouts,
     pendingCheckouts,
     tracking,
+    membersTracking,
   }) {
     this._offersAPI = offersAPI;
     this._paymentsService = paymentsService;
@@ -194,6 +196,7 @@ module.exports = class RouterController {
     this._checkouts = checkouts;
     this._pendingCheckouts = pendingCheckouts;
     this._tracking = tracking;
+    this._membersTracking = membersTracking;
   }
 
   async ensureStripe(_req, res, next) {
@@ -212,77 +215,83 @@ module.exports = class RouterController {
   }
 
   async createCheckoutSetupSession(req, res) {
-    const identity = req.body.identity;
+    return this._membersTracking.paymentMethodStart(async (attempt) => {
+      const identity = req.body.identity;
 
-    if (!identity) {
-      res.writeHead(400);
-      return res.end();
-    }
-
-    let email;
-    try {
       if (!identity) {
-        email = null;
+        attempt.refused('identity_missing');
+        res.writeHead(400);
+        return res.end();
+      }
+
+      let email;
+      try {
+        if (!identity) {
+          email = null;
+        } else {
+          const claims = await this._tokenService.decodeToken(identity);
+          email = claims && claims.sub;
+        }
+      } catch (err) {
+        logging.error({ event: { name: 'stripe_checkout.session.identity_invalid' }, err });
+        attempt.refused('identity_invalid');
+        res.writeHead(401);
+        return res.end('Unauthorized');
+      }
+
+      const member = email ? await this._memberRepository.getByEmail(email) : null;
+
+      if (!member) {
+        attempt.refused('member_not_found');
+        res.writeHead(403);
+        return res.end('Bad Request.');
+      }
+
+      const subscriptions = await member.related('stripeSubscriptions').fetch();
+
+      let currency;
+      let customer;
+      if (!req.body.subscription_id) {
+        const activeSubscription = this._getActiveSubscription(subscriptions);
+        customer = await this._getCustomerForSubscription(member, activeSubscription);
+        if (customer.id === activeSubscription?.get('customer_id')) {
+          currency = activeSubscription.get('plan_currency') || undefined;
+        }
       } else {
-        const claims = await this._tokenService.decodeToken(identity);
-        email = claims && claims.sub;
+        const subscription = subscriptions.models.find((sub) => {
+          return sub.get('subscription_id') === req.body.subscription_id;
+        });
+
+        if (!subscription) {
+          attempt.refused('subscription_not_found');
+          res.writeHead(404, {
+            'Content-Type': 'text/plain;charset=UTF-8',
+          });
+          return res.end(`Could not find subscription ${req.body.subscription_id}`);
+        }
+        currency = subscription.get('plan_currency') || undefined;
+        customer = await this._stripeAPIService.getCustomer(subscription.get('customer_id'));
       }
-    } catch (err) {
-      logging.error({ event: { name: 'stripe_checkout.session.identity_invalid' }, err });
-      res.writeHead(401);
-      return res.end('Unauthorized');
-    }
 
-    const member = email ? await this._memberRepository.getByEmail(email) : null;
-
-    if (!member) {
-      res.writeHead(403);
-      return res.end('Bad Request.');
-    }
-
-    const subscriptions = await member.related('stripeSubscriptions').fetch();
-
-    let currency;
-    let customer;
-    if (!req.body.subscription_id) {
-      const activeSubscription = this._getActiveSubscription(subscriptions);
-      customer = await this._getCustomerForSubscription(member, activeSubscription);
-      if (customer.id === activeSubscription?.get('customer_id')) {
-        currency = activeSubscription.get('plan_currency') || undefined;
-      }
-    } else {
-      const subscription = subscriptions.models.find((sub) => {
-        return sub.get('subscription_id') === req.body.subscription_id;
+      const siteUrl = this._urlUtils.getSiteUrl();
+      const session = await this._stripeAPIService.createCheckoutSetupSession(customer, {
+        successUrl: sanitizeReturnUrl(req.body.successUrl, siteUrl),
+        cancelUrl: sanitizeReturnUrl(req.body.cancelUrl, siteUrl),
+        subscription_id: req.body.subscription_id,
+        currency,
+        checkout: await this._checkouts.read(),
+      });
+      const publicKey = this._stripeAPIService.getPublicKey();
+      const sessionInfo = {
+        sessionId: session.id,
+        publicKey,
+      };
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
       });
 
-      if (!subscription) {
-        res.writeHead(404, {
-          'Content-Type': 'text/plain;charset=UTF-8',
-        });
-        return res.end(`Could not find subscription ${req.body.subscription_id}`);
-      }
-      currency = subscription.get('plan_currency') || undefined;
-      customer = await this._stripeAPIService.getCustomer(subscription.get('customer_id'));
-    }
-
-    const siteUrl = this._urlUtils.getSiteUrl();
-    const session = await this._stripeAPIService.createCheckoutSetupSession(customer, {
-      successUrl: sanitizeReturnUrl(req.body.successUrl, siteUrl),
-      cancelUrl: sanitizeReturnUrl(req.body.cancelUrl, siteUrl),
-      subscription_id: req.body.subscription_id,
-      currency,
-      checkout: await this._checkouts.read(),
+      res.end(JSON.stringify(sessionInfo));
     });
-    const publicKey = this._stripeAPIService.getPublicKey();
-    const sessionInfo = {
-      sessionId: session.id,
-      publicKey,
-    };
-    res.writeHead(200, {
-      'Content-Type': 'application/json',
-    });
-
-    res.end(JSON.stringify(sessionInfo));
   }
 
   /**
@@ -322,66 +331,72 @@ module.exports = class RouterController {
   }
 
   async createBillingPortalSession(req, res) {
-    const identity = req.body.identity;
+    return this._membersTracking.billingPortalStart(async (attempt) => {
+      const identity = req.body.identity;
 
-    if (!identity) {
-      res.writeHead(400);
-      return res.end();
-    }
-
-    let email;
-    try {
-      const claims = await this._tokenService.decodeToken(identity);
-      email = claims && claims.sub;
-    } catch (err) {
-      logging.error(err);
-      res.writeHead(401);
-      return res.end('Unauthorized');
-    }
-
-    const member = email ? await this._memberRepository.getByEmail(email) : null;
-
-    if (!member) {
-      res.writeHead(403);
-      return res.end('Bad Request.');
-    }
-
-    const subscriptions = await member.related('stripeSubscriptions').fetch();
-
-    let customer;
-    if (!req.body.subscription_id) {
-      const activeSubscription = this._getActiveSubscription(subscriptions);
-      customer = await this._getCustomerForSubscription(member, activeSubscription);
-    } else {
-      const subscription = subscriptions.models.find((sub) => {
-        return sub.get('subscription_id') === req.body.subscription_id;
-      });
-
-      if (!subscription) {
-        res.writeHead(404, {
-          'Content-Type': 'text/plain;charset=UTF-8',
-        });
-        return res.end(`Could not find subscription ${req.body.subscription_id}`);
+      if (!identity) {
+        attempt.refused('identity_missing');
+        res.writeHead(400);
+        return res.end();
       }
 
-      customer = await this._stripeAPIService.getCustomer(subscription.get('customer_id'));
-    }
+      let email;
+      try {
+        const claims = await this._tokenService.decodeToken(identity);
+        email = claims && claims.sub;
+      } catch (err) {
+        logging.error(err);
+        attempt.refused('identity_invalid');
+        res.writeHead(401);
+        return res.end('Unauthorized');
+      }
 
-    const configurationId = this._settingsCache.get('stripe_billing_portal_configuration_id');
+      const member = email ? await this._memberRepository.getByEmail(email) : null;
 
-    const siteUrl = this._urlUtils.getSiteUrl();
-    const session = await this._stripeAPIService.createBillingPortalSession(customer, {
-      returnUrl: sanitizeReturnUrl(req.body.returnUrl, siteUrl),
-      ...(configurationId && { configurationId }),
+      if (!member) {
+        attempt.refused('member_not_found');
+        res.writeHead(403);
+        return res.end('Bad Request.');
+      }
+
+      const subscriptions = await member.related('stripeSubscriptions').fetch();
+
+      let customer;
+      if (!req.body.subscription_id) {
+        const activeSubscription = this._getActiveSubscription(subscriptions);
+        customer = await this._getCustomerForSubscription(member, activeSubscription);
+      } else {
+        const subscription = subscriptions.models.find((sub) => {
+          return sub.get('subscription_id') === req.body.subscription_id;
+        });
+
+        if (!subscription) {
+          attempt.refused('subscription_not_found');
+          res.writeHead(404, {
+            'Content-Type': 'text/plain;charset=UTF-8',
+          });
+          return res.end(`Could not find subscription ${req.body.subscription_id}`);
+        }
+
+        customer = await this._stripeAPIService.getCustomer(subscription.get('customer_id'));
+      }
+
+      const configurationId = this._settingsCache.get('stripe_billing_portal_configuration_id');
+
+      const siteUrl = this._urlUtils.getSiteUrl();
+      const session = await this._stripeAPIService.createBillingPortalSession(customer, {
+        returnUrl: sanitizeReturnUrl(req.body.returnUrl, siteUrl),
+        ...(configurationId && { configurationId }),
+      });
+      const sessionInfo = {
+        url: session.url,
+      };
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+      });
+
+      res.end(JSON.stringify(sessionInfo));
     });
-    const sessionInfo = {
-      url: session.url,
-    };
-    res.writeHead(200, {
-      'Content-Type': 'application/json',
-    });
-
-    res.end(JSON.stringify(sessionInfo));
   }
 
   /**

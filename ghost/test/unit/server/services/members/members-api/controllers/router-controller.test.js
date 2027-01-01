@@ -7,12 +7,17 @@ const { parseFilter } = require('../../../../../../../core/server/lib/filters');
 const { createTracer } = require('../../../../../../../core/server/lib/tracing/create-tracer');
 const { createMeter } = require('../../../../../../../core/server/lib/tracing/create-meter');
 const { stripeTracking } = require('../../../../../../../core/server/services/stripe/tracking');
+const {
+  stripeRefusalOf,
+} = require('../../../../../../../core/server/services/stripe/stripe-refusals');
+const { membersTracking } = require('../../../../../../../core/server/services/members/tracking');
 
 const shipNothing = { transport: { metric: async () => null }, logging: { error() {} } };
 const tracking = stripeTracking({
   tracer: createTracer(shipNothing),
   meter: createMeter(shipNothing),
 });
+const recordedNowhere = membersTracking({ tracer: createTracer(shipNothing), stripeRefusalOf });
 
 describe('RouterController', function () {
   let offersAPI;
@@ -1282,6 +1287,7 @@ describe('RouterController', function () {
         memberRepository: { getByEmail: sinon.stub().resolves(memberStub) },
         urlUtils,
         checkouts: { read: async () => null },
+        membersTracking: recordedNowhere,
       });
     }
 
@@ -1371,6 +1377,7 @@ describe('RouterController', function () {
           get: sinon.stub().withArgs('stripe_billing_portal_configuration_id').returns(null),
         },
         urlUtils,
+        membersTracking: recordedNowhere,
       });
     }
 
@@ -1478,6 +1485,7 @@ describe('RouterController', function () {
         stripeAPIService: stripeService,
         tokenService: { decodeToken: sinon.stub().resolves({ sub: 'member@example.com' }) },
         memberRepository: { getByEmail: sinon.stub().resolves({ related }) },
+        membersTracking: recordedNowhere,
         settingsCache: { get: sinon.stub().returns(null) },
         checkouts: { read: async () => null },
         urlUtils,

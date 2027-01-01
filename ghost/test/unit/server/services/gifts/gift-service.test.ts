@@ -10,6 +10,9 @@ import type {
   GiftRepository,
 } from '../../../../../core/server/services/gifts/gift-bookshelf-repository';
 import { buildGift } from './utils';
+import { createTracer } from '../../../../../core/server/lib/tracing/create-tracer';
+import { trackOutcome } from '../../../../../core/server/lib/tracing/outcome';
+import { giftsTracking } from '../../../../../core/server/services/gifts/tracking';
 
 const transacting = 'trx' as unknown as Knex.Transaction;
 const outerTransacting = 'outer_trx' as unknown as Knex.Transaction;
@@ -245,6 +248,10 @@ describe('GiftService', function () {
       settingsCache: {
         get: settingsCacheGet,
       },
+      tracking: giftsTracking({
+        tracer: createTracer({ transport: { metric: async () => null }, logging: { error() {} } }),
+        trackOutcome,
+      }),
     });
   }
 
