@@ -1,4 +1,5 @@
 import React from 'react';
+import {isImeKeydown} from '../../utils/isImeKeydown';
 
 const Group = ({children}: {children: React.ReactNode}) => {
     return (
@@ -50,6 +51,11 @@ export function KeyboardSelectionWithGroups<T extends GroupItem>({groups, getIte
     }, [defaultIndex]);
 
     const handleKeydown = React.useCallback((event: KeyboardEvent) => {
+        // leave the event for the IME when it's navigating or confirming a composition
+        if (isImeKeydown(event)) {
+            return;
+        }
+
         if (event.key === 'ArrowDown') {
             // The stop propagation is required for Safari
             event.preventDefault();

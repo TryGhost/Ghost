@@ -193,6 +193,46 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
         };
     }, [editor]);
 
+    // when composing text (e.g. with a Japanese IME) in an empty search node the browser
+    // inserts the text into the preceding ZWNJ node instead. Lexical ignores text in that
+    // node so we need to move it to the search node once the composition has ended,
+    // otherwise the text is lost and we get stuck in an update loop normalizing the selection
+    React.useEffect(() => {
+        const handleCompositionEnd = () => {
+            editor.update(() => {
+                $nodesOfType(AtLinkNode).forEach((atLinkNode) => {
+                    const zwnjNode = atLinkNode.getFirstChild();
+                    const searchNode = atLinkNode.getChildAtIndex(1);
+
+                    if (!$isZWNJNode(zwnjNode) || !$isAtLinkSearchNode(searchNode)) {
+                        return;
+                    }
+
+                    const composedText = editor.getElementByKey(zwnjNode.getKey())?.textContent.replace(/\u200C/g, '');
+
+                    // Lexical adds a zero-width space to the search node when composition starts
+                    const existingText = searchNode.getTextContent().replace(/\u200B/g, '');
+
+                    if (composedText) {
+                        // ZWNJ nodes never update their DOM, replace it to clear the composed text
+                        zwnjNode.replace($createZWNJNode());
+                        searchNode.setTextContent(composedText + existingText);
+                        searchNode.select(composedText.length, composedText.length);
+                    } else if (!existingText) {
+                        // composition was cancelled without leaving any text
+                        searchNode.setTextContent('');
+                    }
+                });
+            });
+        };
+
+        // capture phase is required so this runs before Lexical's own compositionend handler
+        return editor.registerRootListener((rootElement, prevRootElement) => {
+            prevRootElement?.removeEventListener('compositionend', handleCompositionEnd, {capture: true});
+            rootElement?.addEventListener('compositionend', handleCompositionEnd, {capture: true});
+        });
+    }, [editor]);
+
     // register an update listener
     // - update plugin state with a focused at-link node
     // - update plugin state with search query based on at-link-search node text content
@@ -250,6 +290,13 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
                         const searchNodeText = searchNode?.getTextContent?.();
 
                         setQuery(searchNodeText);
+
+                        // Lexical re-reads the DOM selection for every update made during a
+                        // compositionend event, so normalizing it here would loop forever.
+                        // The selection is already in the right place for typing to continue.
+                        if (window.event?.type === 'compositionend') {
+                            return;
+                        }
 
                         // normalize selection to be inside the search node when on zwnj
                         // - handles case where text is backspaced to empty
