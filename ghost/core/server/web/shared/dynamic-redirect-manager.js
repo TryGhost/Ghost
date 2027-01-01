@@ -43,6 +43,13 @@ class DynamicRedirectManager {
       string += '/?$';
     }
 
+    // Express matches the encoded pathname. Keep each literal and its encoded form
+    // together so quantifiers and capture numbers still work. Leave escapes,
+    // character classes and named groups alone because they can contain regex syntax.
+    if (string.isWellFormed() && !/\\|\[|\(\?</.test(string)) {
+      string = string.replace(/\P{ASCII}/gu, (char) => `(?:${char}|${encodeURIComponent(char)})`);
+    }
+
     return new RegExp(string, flags);
   }
 

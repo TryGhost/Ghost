@@ -544,6 +544,49 @@ describe('DynamicRedirectManager', function () {
         assert.equal(status, 302);
         assert.equal(location, '/joloonii-angilal/а-ангилал');
       });
+
+      it.each([
+        ['/café/', '/caf%C3%A9/'],
+        ['/café/', '/caf%C3%A9'],
+        ['/日本語/', '/%E6%97%A5%E6%9C%AC%E8%AA%9E/'],
+        ['/🍵/', '/%F0%9F%8D%B5/'],
+        ['/%C3%BCber/', '/%C3%BCber/'],
+        ['/é+/', '/%C3%A9%C3%A9/'],
+      ])('matches %s against the request path %s', function (from, url) {
+        manager.addRedirect(from, '/ok/', { permanent: true });
+
+        req.url = url;
+        manager.handleRequest(req, res, assert.fail);
+
+        assert.equal(status, 301);
+        assert.equal(location, '/ok/');
+      });
+
+      it.each(['/café/', '/(?<é>ok)/', '/\\é/', '/\uD800/'])(
+        'keeps the original redirect ID for %s',
+        function (from) {
+          assert.equal(manager.addRedirect(from, '/ok/'), from);
+        },
+      );
+
+      it('keeps capture numbers after an encoded path segment', function () {
+        manager.addRedirect('/café/(.*)', '/ok/$1');
+
+        req.url = '/caf%C3%A9/menu';
+        manager.handleRequest(req, res, assert.fail);
+
+        assert.equal(location, '/ok/menu');
+      });
+
+      it('does not turn a character class into a set of percent-encoding characters', function () {
+        manager.addRedirect('/[é]/', '/wrong/');
+        manager.addRedirect('/C/', '/right/');
+
+        req.url = '/C/';
+        manager.handleRequest(req, res, assert.fail);
+
+        assert.equal(location, '/right/');
+      });
     });
   });
 
