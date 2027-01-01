@@ -150,6 +150,13 @@ describe('Activity Feed API', function () {
     sinon.restore();
   });
 
+  it('Returns the total and no events for a limit of 0', async function () {
+    const { body } = await agent.get('/members/events?limit=0').expectStatus(200);
+
+    assert.equal(body.events.length, 0);
+    assert.ok(body.meta.pagination.total > 0);
+  });
+
   describe('Filter splitting', function () {
     it('Can use NQL OR for type only', async function () {
       // Check activity feed

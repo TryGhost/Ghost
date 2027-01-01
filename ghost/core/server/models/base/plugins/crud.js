@@ -22,16 +22,6 @@ const requiredForExcerpt = (requestedColumns) => {
   }
 };
 
-const parsePositiveInteger = (value, defaultValue) => {
-  const parsedValue = Number.parseInt(value, 10);
-
-  if (Number.isNaN(parsedValue)) {
-    return defaultValue;
-  }
-
-  return Math.max(parsedValue, 1);
-};
-
 // Pre-applies limit/offset so callers can use fetchPage's limit='all'
 // short-circuit (which skips the count query) while still fetching only
 // the requested window.
@@ -40,8 +30,8 @@ const applyManualPaginationWindow = (itemCollection, options) => {
     return;
   }
 
-  const limit = parsePositiveInteger(options.limit, 15);
-  const page = parsePositiveInteger(options.page, 1);
+  const limit = Math.max(options.limit ?? 15, 1);
+  const page = Math.max(options.page ?? 1, 1);
 
   itemCollection.query('limit', limit).query('offset', limit * (page - 1));
 

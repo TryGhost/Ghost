@@ -324,6 +324,12 @@ describe('Admin API - Max Limit Cap', function () {
       assert.equal(body.meta.pagination.limit, MAX_LIMIT);
     });
 
+    it('refuses a limit written in exponent notation', async function () {
+      const { body } = await agent.get('posts/?limit=1e3').expectStatus(422);
+
+      assert.equal(body.errors[0].type, 'ValidationError');
+    });
+
     it('should handle limit=0', async function () {
       const { body } = await agent.get('posts/?limit=0').expectStatus(200);
 
@@ -331,6 +337,7 @@ describe('Admin API - Max Limit Cap', function () {
       // The actual behavior depends on Ghost's internal handling
       // Since we have 14 posts in test data, we get all 14
       assert(body.posts.length <= 15);
+      assert.equal(body.meta.pagination.limit, 15);
     });
   });
 });

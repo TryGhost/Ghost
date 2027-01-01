@@ -244,6 +244,12 @@ describe('Stats API', function () {
           assert.ok(Array.isArray(body.stats), 'body.stats should be an array');
         });
     });
+
+    it('refuses a limit written in exponent notation', async function () {
+      const { body } = await agent.get('/stats/top-posts/?limit=1e1').expectStatus(422);
+
+      assert.equal(body.errors[0].type, 'ValidationError');
+    });
   });
 
   describe('Top Referrers for a post', function () {

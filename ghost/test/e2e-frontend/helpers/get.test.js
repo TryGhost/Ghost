@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const logging = require('@tryghost/logging');
 const { assertExists, assertObjectMatches } = require('../../utils/assertions');
 const sinon = require('sinon');
 const testUtils = require('../../utils');
@@ -365,6 +366,21 @@ describe('e2e {{#get}} helper', function () {
         fn.firstCall.args[0].posts.map((post) => post.slug),
         [publicPost.slug],
       );
+    });
+  });
+
+  describe('Pagination', function () {
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    it('renders the else block for a null page, as pagination.next is on the last page', async function () {
+      sinon.stub(logging, 'error');
+
+      await get.call({}, 'posts', { hash: { page: null }, data: locals, fn, inverse });
+
+      sinon.assert.notCalled(fn);
+      sinon.assert.calledOnce(inverse);
     });
   });
 

@@ -37,7 +37,6 @@
     "@tryghost/errors": "catalog:",
     "@tryghost/promise": "catalog:",
     "@tryghost/tpl": "catalog:",
-    "@tryghost/validator": "catalog:",
     "lodash": "catalog:",
     "zod": "catalog:"
   },
