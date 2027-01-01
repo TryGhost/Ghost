@@ -94,6 +94,19 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
   const idsOf = async (id: string, relation: 'authors' | 'tiers'): Promise<string[]> =>
     (await stored(id)).related(relation).map((each: { id: string }) => each.id);
 
+  const emailOnly = async (id: string) =>
+    Boolean((await knex()('posts_meta').where({ post_id: id }).first())?.email_only);
+
+  /** Makes a stored post email-only, as staff left it */
+  async function setEmailOnly(id: string) {
+    await knex()('posts_meta').where({ post_id: id }).delete();
+    await knex()('posts_meta').insert({
+      id: ObjectId().toHexString(),
+      post_id: id,
+      email_only: true,
+    });
+  }
+
   const paidTier = async (): Promise<{ id: string }> =>
     knex()('products').where({ type: 'paid' }).first('id');
 
@@ -583,6 +596,149 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       });
     });
 
+    describe(`A bulk edit of ${resource}`, function () {
+      const bulk = (
+        scopes: readonly string[],
+        target: { id: string },
+        action: string,
+        meta?: object,
+      ) =>
+        answer(
+          agent
+            .put(`${resource}/bulk/?filter=${encodeURIComponent(`id:'${target.id}'`)}`)
+            .body({ bulk: { action, ...(meta ? { meta } : {}) } }),
+          scopes,
+        );
+
+      it('features and tags with tags that exist, for an app approved for post:edit alone', async function () {
+        const target = await existing(resource);
+        const tag = await models.Tag.add(
+          { name: `Bulk tag for ${resource}` },
+          { context: { internal: true } },
+        );
+
+        const featured = await bulk(['post:edit'], target, 'feature');
+        assert.equal(featured.status, 200);
+        assert.deepEqual(featured.body, {
+          bulk: { meta: { stats: { successful: 1, unsuccessful: 0 } } },
+        });
+        assert.equal((await stored(target.id)).get('featured'), true);
+
+        // However the tag is named, and named twice: by id, name, name in another case, and slug
+        const name = tag.get('name') as string;
+        for (const tags of [
+          [{ id: tag.id }],
+          [{ name }],
+          [{ name: name.toUpperCase() }],
+          [{ name: 'Named by its slug', slug: tag.get('slug') }],
+          [{ name }, { name: name.toLowerCase(), slug: 'named-again' }],
+        ]) {
+          const tagged = await existing(resource);
+          const answered = await bulk(['post:edit'], tagged, 'addTag', { tags });
+          assert.equal(answered.status, 200, JSON.stringify(answered.body));
+          const model = await models.Post.findOne(
+            { id: tagged.id, status: 'all' },
+            { withRelated: ['tags'] },
+          );
+          assert.deepEqual(
+            model.related('tags').map((each: { id: string }) => each.id),
+            [tag.id],
+          );
+        }
+        assert.equal((await models.Tag.findOne({ id: tag.id })).get('name'), name);
+      });
+
+      it('does no more for an app approved for post:edit alone', async function () {
+        const published = await existing(resource, { status: 'published' });
+        const scheduled = await existing(resource, {
+          status: 'scheduled',
+          published_at: IN_A_YEAR,
+        });
+        await setEmailOnly(scheduled.id);
+        const name = `Made up in bulk for ${resource}`;
+
+        for (const [target, action, meta, scope] of [
+          [published, 'unpublish', undefined, 'post:set_status'],
+          [scheduled, 'unschedule', undefined, 'post:set_status'],
+          [published, 'access', { visibility: 'paid' }, 'post:set_access'],
+          [published, 'addTag', { tags: [{ name }] }, 'tag:add'],
+          [published, 'addTag', { tags: [{ slug: 5 }] }, 'tag:add'],
+        ] as const) {
+          const refused = await bulk(['post:edit'], target, action, meta);
+          assert.equal(refused.status, 403, action);
+          assert.deepEqual(refused.refusal, lacks(scope));
+        }
+        // Unscheduling in bulk turns email-only off, which is not post:set_status's to change
+        const unscheduling = await bulk(['post:edit', 'post:set_status'], scheduled, 'unschedule');
+        assert.equal(unscheduling.status, 403);
+        assert.deepEqual(unscheduling.refusal, lacks('post:send_newsletter'));
+        // An action the check doesn't know, or none
+        for (const body of [{ bulk: { action: 'archive' } }, {}]) {
+          const refused = await answer(
+            agent
+              .put(`${resource}/bulk/?filter=${encodeURIComponent(`id:'${published.id}'`)}`)
+              .body(body),
+            ['post:edit', 'post:set_status'],
+          );
+          assert.equal(refused.status, 403, JSON.stringify(body));
+          assert.deepEqual(refused.refusal, [
+            'APP_NOT_ALLOWED',
+            'Apps are not allowed to take this bulk action',
+          ]);
+        }
+        assert.equal((await stored(published.id)).get('status'), 'published');
+        assert.equal((await stored(published.id)).get('visibility'), 'public');
+        assert.equal((await stored(scheduled.id)).get('status'), 'scheduled');
+        assert.equal(await emailOnly(scheduled.id), true);
+        assert.equal(await knex()('tags').where({ name }).first(), undefined);
+      });
+
+      it('does each for an app approved for its scope too', async function () {
+        const published = await existing(resource, { status: 'published' });
+        const name = `Created in bulk for ${resource}`;
+
+        assert.equal(
+          (
+            await bulk(['post:edit', 'post:set_access'], published, 'access', {
+              visibility: 'paid',
+            })
+          ).status,
+          200,
+        );
+        assert.equal(
+          (await bulk(['post:edit', 'tag:add'], published, 'addTag', { tags: [{ name }] })).status,
+          200,
+        );
+        assert.equal(
+          (await bulk(['post:edit', 'post:set_status'], published, 'unpublish')).status,
+          200,
+        );
+
+        const scheduled = await existing(resource, {
+          status: 'scheduled',
+          published_at: IN_A_YEAR,
+        });
+        await setEmailOnly(scheduled.id);
+        assert.equal(
+          (
+            await bulk(
+              ['post:edit', 'post:set_status', 'post:send_newsletter'],
+              scheduled,
+              'unschedule',
+            )
+          ).status,
+          200,
+        );
+        assert.equal((await stored(scheduled.id)).get('status'), 'draft');
+        assert.equal(await emailOnly(scheduled.id), false);
+
+        const model = await stored(published.id);
+        assert.equal(model.get('status'), 'draft');
+        assert.equal(model.get('visibility'), 'paid');
+        assert.notEqual(await knex()('tags').where({ name }).first(), undefined);
+      });
+    });
+
     describe(`The date of a scheduled ${one}`, function () {
       it('is not moved by an app approved for post:edit alone', async function () {
         for (const publishedAt of [IN_TWO_YEARS, null]) {
@@ -664,8 +820,6 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
     }
 
     const emailsOf = (id: string) => knex()('emails').where({ post_id: id });
-    const emailOnly = async (id: string) =>
-      Boolean((await knex()('posts_meta').where({ post_id: id }).first())?.email_only);
 
     it('is refused an app that names a newsletter without post:send_newsletter', async function () {
       const target = await existing('posts');

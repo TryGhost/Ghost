@@ -132,6 +132,15 @@ publishing lets the first go out and sends the second again.
 An email-only post is sent and never put on the site, so changing that on a
 scheduled post needs `post:set_status` as well as `post:send_newsletter`.
 
+A bulk edit of posts or pages changes no one post, so its check reads the
+action: `unpublish` needs `post:set_status`, `unschedule` needs it with
+`post:send_newsletter`, as it also turns email-only off, `access` needs
+`post:set_access`, and `addTag` needs `tag:add` when it names a tag that
+doesn't exist. `feature`, `unfeature` and adding a tag that exists need only
+`post:edit`. Ghost refuses a scoped principal any action the check doesn't
+know. A scoped principal's answer holds how many posts the edit applied to and
+how many it failed on, without their rows or errors.
+
 A post's tiers only count while its visibility is `tiers`, so tiers sent for
 any other post are no change of access. They are left out of the write unless
 the principal holds `post:set_access`. A post whose stored visibility is a

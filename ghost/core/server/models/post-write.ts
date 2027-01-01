@@ -1,4 +1,10 @@
-import type { NamedAuthor, PostState, PostWrite, TagUse } from '../auth/policy/post-writes';
+import type {
+  BulkPostEdit,
+  NamedAuthor,
+  PostState,
+  PostWrite,
+  TagUse,
+} from '../auth/policy/post-writes';
 
 const ghostBookshelf = require('./base');
 
@@ -177,5 +183,49 @@ export async function describePostWrite(
     changesPublishedAt: changesPublishedAt(attrs.published_at, post?.get('published_at') ?? null),
     authors: Array.isArray(attrs.authors) ? await Promise.all(attrs.authors.map(named)) : undefined,
     tags: Array.isArray(attrs.tags) ? await tagUses(attrs.tags) : undefined,
+  };
+}
+
+/**
+ * What a bulk `addTag` does with each tag entry, as the posts service resolves them: it drops an
+ * entry whose `id`, or else whose `name` in any case, an earlier one has. One with an `id` is
+ * attached, and any other is matched on the slug its `slug` or `name` generates, and created
+ * when no tag has it, or when it gives no `slug` or `name` to match on.
+ */
+async function bulkTagUses(entries: readonly (TagEntry | null)[]): Promise<TagUse[]> {
+  const Tag = ghostBookshelf.model('Tag');
+  const seen = new Set<string>();
+  const uses: TagUse[] = [];
+  for (const entry of entries) {
+    if (!entry || entry.id) {
+      uses.push('attached');
+      continue;
+    }
+    const from = entry.slug || entry.name;
+    if (typeof from !== 'string') {
+      uses.push('created');
+      continue;
+    }
+    const key = typeof entry.name === 'string' ? entry.name.toLocaleLowerCase() : undefined;
+    if (key !== undefined && seen.has(key)) {
+      continue;
+    }
+    if (key !== undefined) {
+      seen.add(key);
+    }
+    const slug = await ghostBookshelf.Model.generateSlug(Tag, from, { skipDuplicateChecks: true });
+    uses.push((await Tag.findOne({ slug })) ? 'attached' : 'created');
+  }
+  return uses;
+}
+
+/** A bulk edit of posts or pages as the scope rules read it. */
+export async function describeBulkPostEdit(
+  bulk: { action?: string; meta?: { tags?: unknown } } | undefined,
+): Promise<BulkPostEdit> {
+  const tags = bulk?.action === 'addTag' ? bulk.meta?.tags : undefined;
+  return {
+    action: bulk?.action,
+    tags: Array.isArray(tags) ? await bulkTagUses(tags) : undefined,
   };
 }

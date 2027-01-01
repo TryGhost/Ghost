@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import type { Principal } from '../principal';
-import { outOfScope } from './authorize';
+import { appInputNotAllowed } from './app-refusals';
+import { noPermission, outOfScope } from './authorize';
 import { capabilities, type Capabilities, type Capability } from './capabilities';
 import { missingScope } from './scopes';
 
@@ -209,4 +210,58 @@ export async function postWriteLimits(
   return scopes === 'unlimited'
     ? { excludedAttrs: [] }
     : limitsFor(principal, scopes, await describe());
+}
+
+/** A bulk edit of posts or pages, as far as the rules read it. */
+export type BulkPostEdit = {
+  /** The action the request names, if it names one */
+  action: string | undefined;
+  /** What an `addTag` would do with each tag it names */
+  tags?: readonly TagUse[];
+};
+
+/**
+ * The scopes a bulk edit needs beside `post:edit`, by what its action does to each post, or
+ * `undefined` for an action the rules don't know, which no scoped principal may take.
+ */
+export function scopesForBulkPostEdit({ action, tags }: BulkPostEdit): Capability[] | undefined {
+  switch (action) {
+    case 'unpublish':
+      return ['post:set_status'];
+    case 'unschedule':
+      // Unscheduling in bulk also turns email-only off
+      return ['post:set_status', 'post:send_newsletter'];
+    case 'access':
+      return ['post:set_access'];
+    case 'addTag':
+      return tags?.includes('created') ? ['tag:add'] : [];
+    case 'feature':
+    case 'unfeature':
+      return [];
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The refusal of a bulk edit the principal's scopes don't allow, naming the first scope it
+ * lacks. As with one post's write, `describe` is only called for a principal that has scopes.
+ */
+export async function bulkPostEditRefusal(
+  principal: Principal | null | undefined,
+  describe: () => Promise<BulkPostEdit>,
+) {
+  if (!principal) {
+    return undefined;
+  }
+  const { scopes } = capabilities(principal);
+  if (scopes === 'unlimited') {
+    return undefined;
+  }
+  const needed = scopesForBulkPostEdit(await describe());
+  if (needed === undefined) {
+    return principal.kind === 'app' ? appInputNotAllowed('take this bulk action') : noPermission();
+  }
+  const missing = missingScope(scopes, needed);
+  return missing === undefined ? undefined : outOfScope(principal, missing);
 }

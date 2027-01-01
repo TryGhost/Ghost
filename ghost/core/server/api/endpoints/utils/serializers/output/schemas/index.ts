@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { meta } from './api-contracts';
+import { posts as adminPosts } from './api-contracts/admin';
 import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
 import { emailPostSchema, pageSchema, postSchema, previewSchema } from './posts';
@@ -36,6 +37,8 @@ export function responseSchema(reader: Reader) {
     slugs: z.array(slugSchema(reader)).optional(),
     site: siteSchema(reader).optional(),
     stats: unrecorded,
+    // A bulk edit's failed rows and errors have no record, so a scoped reader gets its counts alone
+    bulk: isScoped(reader) ? adminPosts.bulkEditRecord.optional() : unrecorded,
     // Each staff endpoint adds its own keys to `meta`, so `meta` has a record only for a scoped
     // reader
     meta: isScoped(reader) ? meta.optional() : unrecorded,
