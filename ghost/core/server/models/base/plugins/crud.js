@@ -250,43 +250,44 @@ module.exports = function (Bookshelf) {
        */
       edit: async function edit(data, unfilteredOptions) {
         const options = this.filterOptions(unfilteredOptions, 'edit');
-        const id = options.id;
-        const model = this.forge({ id });
+        return this.prototype.withActionTransaction(options, async (writeOptions) => {
+          const model = this.forge({ id: writeOptions.id });
 
-        data = this.filterData(data);
-        // The row to update is the one identified by `options.id`
-        delete data.id;
+          const patch = this.filterData(data);
+          // The row to update is the one identified by `options.id`
+          delete patch.id;
 
-        // @NOTE: The API layer decides if this option is allowed
-        if (options.filter) {
-          const filter = await this.resolveFilter(options);
-          filter.applyTo(model);
-        }
+          // @NOTE: The API layer decides if this option is allowed
+          if (writeOptions.filter) {
+            const filter = await this.resolveFilter(writeOptions);
+            filter.applyTo(model);
+          }
 
-        // We allow you to disable timestamps when run migration, so that the posts `updated_at` value is the same
-        if (options.importing) {
-          model.hasTimestamps = false;
-        }
+          // We allow you to disable timestamps when run migration, so that the posts `updated_at` value is the same
+          if (writeOptions.importing) {
+            model.hasTimestamps = false;
+          }
 
-        // Lock only this row. Bookshelf's `lock` option would also lock every
-        // eager-loaded relation, e.g. tags shared with other posts, and
-        // concurrent edits of different records would deadlock on them.
-        //
-        // The relations are then plain reads, which come from the transaction's
-        // snapshot. A caller passing its own transaction must lock this row
-        // before any plain read in it, or the edit can diff its relations
-        // against rows another edit has since changed
-        if (options.transacting) {
-          model.query((qb) => qb.forUpdate());
-        }
+          // Lock only this row. Bookshelf's `lock` option would also lock every
+          // eager-loaded relation, e.g. tags shared with other posts, and
+          // concurrent edits of different records would deadlock on them.
+          //
+          // The relations are then plain reads, which come from the transaction's
+          // snapshot. A caller passing its own transaction must lock this row
+          // before any plain read in it, or the edit can diff its relations
+          // against rows another edit has since changed
+          if (writeOptions.transacting) {
+            model.query((qb) => qb.forUpdate());
+          }
 
-        const object = await model.fetch(options);
-        if (object) {
-          options.method = 'update';
-          return object.save(data, options);
-        }
+          const object = await model.fetch(writeOptions);
+          if (object) {
+            writeOptions.method = 'update';
+            return object.save(patch, writeOptions);
+          }
 
-        throw new errors.NotFoundError();
+          throw new errors.NotFoundError();
+        });
       },
 
       /**
@@ -322,23 +323,17 @@ module.exports = function (Bookshelf) {
        */
       destroy: function destroy(unfilteredOptions) {
         const options = this.filterOptions(unfilteredOptions, 'destroy');
+        return this.prototype.withActionTransaction(options, async (writeOptions) => {
+          const model = this.forge(writeOptions.destroyBy ?? { id: writeOptions.id });
 
-        if (!options.destroyBy) {
-          options.destroyBy = {
-            id: options.id,
-          };
-        }
+          // Relations are removed before the row, so lock it first as an edit would
+          if (writeOptions.transacting) {
+            model.query((qb) => qb.forUpdate());
+          }
 
-        const model = this.forge(options.destroyBy);
-
-        // Relations are removed before the row, so lock it first as an edit would
-        if (options.transacting) {
-          model.query((qb) => qb.forUpdate());
-        }
-
-        // Fetch the object before destroying it, so that the changed data is available to events
-        return model.fetch(options).then(function then(obj) {
-          return obj.destroy(options);
+          // Fetch the object before destroying it, so that the changed data is available to events
+          const object = await model.fetch(writeOptions);
+          return await object.destroy(writeOptions);
         });
       },
     },

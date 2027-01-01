@@ -38,8 +38,6 @@ const COPIED_POSTS_FIELDS = [
   'custom_template',
 ];
 
-/** The winning save's action is written once it commits, without being awaited. */
-const COLLISION_RECORD_DELAY_MS = 1000;
 /** How far an action's time can be from the winning save's and still be taken as that save. */
 const LAST_SAVE_MATCH_MS = 3000;
 
@@ -263,9 +261,8 @@ class PostsService {
   }
 
   /**
-   * Records a save refused with `UPDATE_COLLISION` as the `post-save-collision` metric. It is
-   * recorded a second later, never awaited and never throws, so the refused save answers exactly
-   * as it would without it.
+   * Schedules the `post-save-collision` metric for a refused save. The lookup runs off the
+   * response path and the winning save's action is already visible with the winning change.
    *
    * @param {unknown} error
    * @param {import('@tryghost/api-framework').Frame} frame
@@ -281,9 +278,9 @@ class PostsService {
       context: frame.options?.context ?? {},
       details: /** @type {{errorDetails?: object}} */ (error).errorDetails ?? {},
     };
-    setTimeout(() => {
+    setImmediate(() => {
       this.#recordUpdateCollision(refused, resource).catch((err) => logging.error(err));
-    }, COLLISION_RECORD_DELAY_MS).unref?.();
+    }).unref?.();
   }
 
   /**
@@ -311,8 +308,8 @@ class PostsService {
 
   /**
    * Who made the save that won, from the first action recorded for the post at its time. Every
-   * save of a post or page by a staff user or integration records one under resource type `post`,
-   * once it commits; other saves, such as a scheduled publish, record none and answer `unknown`.
+   * save of a post or page by a staff user or integration commits its action under resource type
+   * `post`. Other saves, such as a scheduled publish, record none and answer `unknown`.
    * @param {string} id
    * @param {any} context
    * @param {number} savedAt

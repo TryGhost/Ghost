@@ -1,5 +1,5 @@
 const errors = require('@tryghost/errors');
-const logging = require('@tryghost/logging');
+const { recordBookshelfAction } = require('../../../lib/action-log/action-log');
 const { appInstallationIdFrom } = require('../../../lib/actor');
 
 // An app acting for a user is recorded beside that user, the actor. Set last, so a model's own
@@ -21,6 +21,8 @@ const setAppInstallation = (context, options) => {
  * @param {import('bookshelf')} Bookshelf
  */
 module.exports = function (Bookshelf) {
+  const ParentModel = Bookshelf.Model;
+
   /**
    * Insert an action into the database
    *
@@ -33,58 +35,53 @@ module.exports = function (Bookshelf) {
       return;
     }
 
-    const insert = (action) => {
-      return Bookshelf.model('Action')
-        .add(action, { autoRefresh: false })
-        .catch((err) => {
-          if (Array.isArray(err)) {
-            err = err[0];
-          }
-
-          logging.error(
-            new errors.InternalServerError({
-              err,
-            }),
-          );
-        });
-    };
-
-    if (options.transacting) {
-      options.transacting.once('committed', (committed) => {
-        if (!committed) {
-          return;
-        }
-
-        insert(data);
-      });
-    } else {
-      return insert(data);
+    if (!options.transacting) {
+      throw new errors.IncorrectUsageError({ message: 'Action logging requires a transaction.' });
     }
+
+    return recordBookshelfAction(options.transacting, data, Bookshelf.Model.generateId());
   };
 
-  /**
-   * Add an action to the database
-   *
-   * @param {import('bookshelf').Model} model - The model to add the action to
-   * @param {string} event - The event that triggered the action
-   * @param {Object} options - The options object
-   */
-  const addAction = (model, event, options) => {
-    if (!model.wasChanged()) {
-      return;
-    }
+  const actionForModel = (model, event, options) =>
+    model.wasChanged() ? model.getAction?.(event, options) : undefined;
 
-    // CASE: model does not support actions at all
-    if (!model.getAction) {
-      return;
-    }
-
-    const data = model.getAction(event, options);
-    return insertAction(data, options);
-  };
+  const addAction = (model, event, options) =>
+    insertAction(actionForModel(model, event, options), options);
 
   Bookshelf.Model = Bookshelf.Model.extend(
     {
+      actionActor(options) {
+        return this.actionsCollectCRUD && this.actionsResourceType ? this.getActor(options) : null;
+      },
+
+      // When a caller supplies a transaction, it owns rollback if the write rejects.
+      withActionTransaction(options, write) {
+        if (options?.transacting || !this.actionActor(options)) {
+          return write(options);
+        }
+
+        // Use Bookshelf's transaction for standalone writes so existing model events still fire.
+        return Bookshelf.transaction((transacting) => write({ ...options, transacting }));
+      },
+
+      save(key, value, options) {
+        // Bookshelf also accepts `save(key, value, options)`.
+        if (key === null || key === undefined || typeof key === 'object') {
+          return this.withActionTransaction(value, (writeOptions) =>
+            ParentModel.prototype.save.call(this, key, writeOptions),
+          );
+        }
+        return this.withActionTransaction(options, (writeOptions) =>
+          ParentModel.prototype.save.call(this, key, value, writeOptions),
+        );
+      },
+
+      destroy(options) {
+        return this.withActionTransaction(options, (writeOptions) =>
+          ParentModel.prototype.destroy.call(this, writeOptions),
+        );
+      },
+
       /**
        * Constructs data to be stored in the database with info
        * on particular actions
@@ -94,18 +91,8 @@ module.exports = function (Bookshelf) {
        * @returns {Object} The data to be stored in the database
        */
       getAction(event, options) {
-        // Ignore internal updates (`options.context.internal`) for now
-        const actor = this.getActor(options);
+        const actor = this.actionActor(options);
         if (!actor) {
-          return;
-        }
-
-        if (!this.actionsCollectCRUD) {
-          return;
-        }
-
-        const resourceType = this.actionsResourceType;
-        if (!resourceType) {
           return;
         }
 
@@ -135,7 +122,7 @@ module.exports = function (Bookshelf) {
         const data = {
           event,
           resource_id: this.id || this.previous('id'),
-          resource_type: resourceType,
+          resource_type: this.actionsResourceType,
           actor_id: actor.id,
           actor_type: actor.type,
         };
@@ -151,6 +138,7 @@ module.exports = function (Bookshelf) {
     },
     {
       addAction,
+      recordAction: insertAction,
 
       /**
        * Add actions for bulk actions
@@ -160,19 +148,29 @@ module.exports = function (Bookshelf) {
        * @param {Object} options - The options object
        */
       async addActions(event, ids, options) {
-        if (ids.length === 1) {
-          // We want to store an event for a single model in the actions table
-          // This is so we can include the name
-          const model = await this.findOne(
-            { [options.column ?? 'id']: ids[0] },
-            { require: true, transacting: options.transacting, context: { internal: true } },
-          );
-          this.addAction(model, event, options);
+        return insertAction(await this.actionForIds(event, ids, options), options);
+      },
+
+      async actionForIds(event, ids, options) {
+        if (!ids.length || !this.prototype.actionActor(options)) {
           return;
         }
 
-        const existingAction = this.getBulkAction(event, ids.length, options);
-        insertAction(existingAction, options);
+        if (ids.length === 1) {
+          // Read the name before a delete, holding the row lock until the write.
+          const model = await this.findOne(
+            { [options.column ?? 'id']: ids[0] },
+            {
+              require: event !== 'deleted',
+              forUpdate: event === 'deleted',
+              transacting: options.transacting,
+              context: { internal: true },
+            },
+          );
+          return model ? actionForModel(model, event, options) : undefined;
+        }
+
+        return this.getBulkAction(event, ids.length, options);
       },
 
       /**
@@ -184,20 +182,8 @@ module.exports = function (Bookshelf) {
        * @returns {Object} The data to be stored in the database
        */
       getBulkAction(event, count, options) {
-        // Ignore internal updates (`options.context.internal`) for now
-        const actor = this.prototype.getActor(options);
+        const actor = this.prototype.actionActor(options);
         if (!actor) {
-          return;
-        }
-
-        // Models can opt-in to their CRUD actions being collected (we do this so we don't
-        // log every single action)
-        if (!this.prototype.actionsCollectCRUD) {
-          return;
-        }
-
-        const resourceType = this.prototype.actionsResourceType;
-        if (!resourceType) {
           return;
         }
 
@@ -211,7 +197,7 @@ module.exports = function (Bookshelf) {
         const data = {
           event,
           resource_id: null,
-          resource_type: resourceType,
+          resource_type: this.prototype.actionsResourceType,
           actor_id: actor.id,
           actor_type: actor.type,
         };

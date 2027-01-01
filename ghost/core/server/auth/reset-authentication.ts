@@ -1,8 +1,10 @@
 import type { Knex } from 'knex';
+import { ActionLog } from '../lib/action-log/action-log';
 import type { InternalApiKey, InternalKeys } from '../services/internal-keys';
 import internalKeysDefault from '../services/internal-keys';
 const modelsDefault = require('../models');
 const { deleteAllSessions: deleteAllSessionsDefault } = require('./session').default;
+const actionLog = new ActionLog();
 
 interface ResetAuthenticationArgs {
   schedulerAdapter: { rescheduleAll(opts: { previousKey?: InternalApiKey }): Promise<unknown> };
@@ -51,20 +53,19 @@ export default async function resetAuthentication({
       const { count: locked } = await userService.lockAll(txOptions);
 
       if (actorId) {
-        await models.Action.add(
+        await actionLog.record(
+          tx,
+          { actor: { type: 'user', id: actorId } },
           {
             event: 'edited',
-            resource_type: 'security_action',
-            resource_id: null,
-            actor_type: 'user',
-            actor_id: actorId,
+            resourceType: 'security_action',
+            resourceId: null,
+            actionName: 'reset_authentication',
             context: {
-              action_name: 'reset_authentication',
               api_keys_rotated: rotated,
               users_locked: locked,
             },
           },
-          { transacting: tx, autoRefresh: false },
         );
       }
 

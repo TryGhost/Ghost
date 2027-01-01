@@ -1,9 +1,8 @@
 const ghostBookshelf = require('./base');
 const { ACTION_KINDS } = require('../lib/action-log/kinds');
 
-// The kinds logged by services built without Bookshelf point into tables outside the
-// Bookshelf registry. Each gets a plain read model, so `include=resource` can load an
-// action's resource from its kind's table.
+// Kinds recorded explicitly get a read model for `include=resource`. Bookshelf hook
+// kinds are resolved through the model registry below.
 const loggedKinds = Object.entries(ACTION_KINDS).map(([kind, { table }]) => [
   ghostBookshelf.Model.extend({ tableName: table }),
   kind,
@@ -21,14 +20,7 @@ const Action = ghostBookshelf.Model.extend(
     },
 
     resourceCandidates() {
-      const candidates = this.candidates();
-
-      const User = ghostBookshelf.registry.models.User;
-      if (User) {
-        candidates.push([User, 'security_action']);
-      }
-
-      return [...candidates, ...loggedKinds];
+      return [...this.candidates(), ...loggedKinds];
     },
 
     actor() {

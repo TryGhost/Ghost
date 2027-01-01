@@ -118,7 +118,7 @@ export class Invites {
 
     return this.invitationLimiter
       .run(invites[0].email, (transacting) => {
-        const inviteOptions = transacting ? { ...options, transacting } : options;
+        const inviteOptions = { ...options, transacting };
         return InviteModel.findOne({ email: invites[0].email }, inviteOptions)
           .then((existingInvite) => {
             if (!existingInvite) {

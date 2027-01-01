@@ -1,5 +1,6 @@
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
+const { actorFrom, readFrameIdentity } = require('../../../lib/actor');
 
 const messages = {
   missingContext: 'missing context',
@@ -10,22 +11,8 @@ const messages = {
  */
 module.exports = function (Bookshelf, pluginOptions) {
   Bookshelf.Model = Bookshelf.Model.extend({
-    getActor(options = { context: {} }) {
-      if (options.context && options.context.integration) {
-        return {
-          id: options.context.integration.id,
-          type: 'integration',
-        };
-      }
-
-      if (options.context && options.context.user) {
-        return {
-          id: options.context.user,
-          type: 'user',
-        };
-      }
-
-      return null;
+    getActor(options) {
+      return actorFrom(readFrameIdentity(options?.context));
     },
 
     // Get the user from the options object
