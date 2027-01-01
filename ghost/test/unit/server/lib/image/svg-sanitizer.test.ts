@@ -5,7 +5,14 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import sinon from 'sinon';
 import logging from '@tryghost/logging';
-import { sanitizeSvgFile } from '../../../../../core/server/lib/image/svg-sanitizer';
+import {
+  sanitizeSvgContent,
+  sanitizeSvgFile,
+} from '../../../../../core/server/lib/image/svg-sanitizer';
+
+// The first SVG sanitized in a worker loads jsdom's ~1,000 modules, which can outlast a test's
+// time limit on a busy runner. Sanitize one as the file is imported, where no limit applies
+sanitizeSvgContent('<svg><rect/></svg>');
 
 const fixturePath = (fixture: string) =>
   path.join(__dirname, '../../../../utils/fixtures/images', fixture);

@@ -13,6 +13,11 @@ const ExternalMediaInliner = require('../../../../../../core/server/services/med
 const {
   createOriginSchemes,
 } = require('../../../../../../core/server/services/media-inliner/origin-schemes');
+const { sanitizeSvgContent } = require('../../../../../../core/server/lib/image/svg-sanitizer');
+
+// The first SVG sanitized in a worker loads jsdom's ~1,000 modules, which can outlast a test's
+// time limit on a busy runner. Sanitize one as the file is imported, where no limit applies
+sanitizeSvgContent('<svg><rect/></svg>');
 
 let logging;
 

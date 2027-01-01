@@ -10,6 +10,11 @@ const ImageHandler = require('../../../../../../core/server/data/importer/handle
 const adapterManager =
   require('../../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const configUtils = require('../../../../../utils/config-utils');
+const { sanitizeSvgContent } = require('../../../../../../core/server/lib/image/svg-sanitizer');
+
+// The first SVG sanitized in a worker loads jsdom's ~1,000 modules, which can outlast a test's
+// time limit on a busy runner. Sanitize one as the file is imported, where no limit applies
+sanitizeSvgContent('<svg><rect/></svg>');
 
 const imageFixturePath = path.join(__dirname, '../../../../../utils/fixtures/images');
 
