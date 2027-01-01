@@ -1,4 +1,5 @@
 import { t } from '../../../../utils/i18n';
+import { openInSitePage } from '../../../../utils/links';
 import { isHttpUrl } from '../../../../utils/safe-url';
 
 export const TransistorPodcastsActionStyles = `
@@ -73,6 +74,7 @@ const TransistorPodcastsAction = ({ hasPodcasts, memberUuid, settings = {} }) =>
         rel="noopener noreferrer"
         className="gh-portal-btn gh-portal-btn-list"
         target="_parent"
+        onClick={openInSitePage}
       >
         {buttonText}
       </a>

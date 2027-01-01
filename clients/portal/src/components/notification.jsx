@@ -9,6 +9,7 @@ import WarningIcon from '../images/icons/warning-fill.svg?react';
 import NotificationParser, { clearURLParams } from '../utils/notifications';
 import { getGiftRedemptionSuccessMessage } from '../utils/gift-redemption-notification';
 import { getPortalLink } from '../utils/helpers';
+import { openInSitePage } from '../utils/links';
 import { t } from '../utils/i18n';
 
 const Styles = () => {
@@ -61,7 +62,7 @@ const NotificationText = ({ type, status, message, context }) => {
     return (
       <p>
         {t('Could not sign in. Login link expired.')} <br />
-        <a href={signinPortalLink} target="_parent">
+        <a href={signinPortalLink} target="_parent" onClick={openInSitePage}>
           {t('Click here to retry')}
         </a>
       </p>
@@ -101,7 +102,7 @@ const NotificationText = ({ type, status, message, context }) => {
       <p>
         {t('Signup error: Invalid link')}
         <br />
-        <a href={signupPortalLink} target="_parent">
+        <a href={signupPortalLink} target="_parent" onClick={openInSitePage}>
           {t('Click here to retry')}
         </a>
       </p>
@@ -111,7 +112,7 @@ const NotificationText = ({ type, status, message, context }) => {
       <p>
         {t('Signup error: Invalid link')}
         <br />
-        <a href={signupPortalLink} target="_parent">
+        <a href={signupPortalLink} target="_parent" onClick={openInSitePage}>
           {t('Click here to retry')}
         </a>
       </p>

@@ -13,3 +13,20 @@ export const interceptAnchorClicks = (event: MouseEvent<HTMLDivElement>) => {
     }
   }
 };
+
+// A link in Portal's frame can't navigate the site page when the site sits in a
+// sandboxed frame, so a plain click navigates from the site page itself
+export const openInSitePage = (event: MouseEvent<HTMLAnchorElement>) => {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  window.location.href = event.currentTarget.href;
+};
