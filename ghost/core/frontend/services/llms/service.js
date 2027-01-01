@@ -9,7 +9,6 @@ const LLMS_TXT_BUDGET = 50 * 1024;
 const LLMS_FULL_TXT_BUDGET = 5 * 1024 * 1024;
 const LLMS_FULL_TXT_POST_LIMIT = 500;
 const BROWSE_PAGE_SIZE = 100;
-const PAGES_LIMIT = 20;
 
 const LLMS_TXT_INTRO =
   'Public Ghost content for AI and LLM tooling. Use `/llms-full.txt` for consolidated page and post context.';
@@ -65,30 +64,39 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
       return null;
     }
 
-    const pages = await fetchIndexPages();
-    const pagesSection = buildIndexSection(pages);
+    const header = buildHeader();
     const optionalSection = buildOptionalSection();
 
-    const scaffold = (postsSection) => [
-      buildHeader(),
-      LLMS_TXT_INTRO,
-      MARKDOWN_DISCOVERABILITY,
-      '',
-      '## Pages',
-      pagesSection,
-      '',
-      '## Posts',
-      postsSection,
-      '',
-      '## Optional',
-      optionalSection,
-    ];
+    const renderIndex = (pagesSection, postsSection) =>
+      [
+        header,
+        LLMS_TXT_INTRO,
+        MARKDOWN_DISCOVERABILITY,
+        '',
+        '## Pages',
+        pagesSection,
+        '',
+        '## Posts',
+        postsSection,
+        '',
+        '## Optional',
+        optionalSection,
+        '',
+      ].join('\n');
 
-    const fixedBytes = Buffer.byteLength(scaffold('').join('\n'), 'utf8');
-    const postsBudget = Math.max(0, LLMS_TXT_BUDGET - fixedBytes);
-    const postsSection = await buildBudgetedIndexPosts(postsBudget);
+    const fixedBytes = Buffer.byteLength(renderIndex('', ''));
+    const availableBytes = LLMS_TXT_BUDGET - fixedBytes;
+    // Leave room for the empty posts message even if pages fill the index.
+    const pagesSection = await buildBudgetedIndexSection(
+      'page',
+      availableBytes - Buffer.byteLength(EMPTY_SECTION),
+    );
+    const postsSection = await buildBudgetedIndexSection(
+      'post',
+      availableBytes - Buffer.byteLength(pagesSection),
+    );
 
-    return `${scaffold(postsSection).join('\n').trim()}\n`;
+    return renderIndex(pagesSection, postsSection);
   }
 
   async function getLlmsFullTxt() {
@@ -102,9 +110,7 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
     let wasTruncated = false;
     let wasLimited = false;
 
-    const pageResult = await appendBoundedSectionPaginated(output, 'Pages', 'page', {
-      maxEntries: PAGES_LIMIT,
-    });
+    const pageResult = await appendBoundedSectionPaginated(output, 'Pages', 'page');
     output = pageResult.output;
     wasTruncated = pageResult.wasTruncated;
 
@@ -146,7 +152,7 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
       const entries = result.entries;
       hasMore = result.hasMore;
 
-      if (!entries.length && page === 1) {
+      if (!hasMore && !entries.length && entriesRendered === 0) {
         const emptySection = `${output}${EMPTY_SECTION}\n`;
         const emptySectionBytes = Buffer.byteLength(emptySection, 'utf8');
 
@@ -212,22 +218,14 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
     return `${linkLine} - ${description}`;
   }
 
-  function buildIndexSection(entries) {
-    if (!entries.length) {
-      return EMPTY_SECTION;
-    }
-
-    return entries.map(buildIndexLine).join('\n');
-  }
-
-  async function buildBudgetedIndexPosts(budgetBytes) {
+  async function buildBudgetedIndexSection(type, budgetBytes) {
     const lines = [];
     let usedBytes = 0;
     let page = 1;
     let hasMore = true;
 
     while (hasMore) {
-      const { entries, pagination } = await browsePublishedEntries('post', {
+      const { entries, pagination } = await browsePublishedEntries(type, {
         limit: BROWSE_PAGE_SIZE,
         page,
         fields: LLMS_TXT_FIELDS,
@@ -237,20 +235,27 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
 
       for (const entry of entries) {
         const line = buildIndexLine(entry);
-        const lineBytes = Buffer.byteLength(`${line}\n`, 'utf8');
+        const lineBytes = Buffer.byteLength(line) + (lines.length ? 1 : 0);
 
         if (usedBytes + lineBytes > budgetBytes) {
-          return lines.length ? lines.join('\n') : EMPTY_SECTION;
+          if (!lines.length) {
+            return '_See sitemap below._';
+          }
+          hasMore = false;
+          break;
         }
 
-        lines.push(line);
+        lines.push({ url: entry.url, line });
         usedBytes += lineBytes;
       }
 
       page += 1;
     }
 
-    return lines.length ? lines.join('\n') : EMPTY_SECTION;
+    if (type === 'page') {
+      lines.sort((left, right) => left.url.localeCompare(right.url));
+    }
+    return lines.length ? lines.map(({ line }) => line).join('\n') : EMPTY_SECTION;
   }
 
   function buildOptionalSection() {
@@ -310,18 +315,6 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
     const entries = (response?.[responseKey] || []).filter(isDiscoverable);
 
     return { entries, pagination: response?.meta?.pagination };
-  }
-
-  async function fetchIndexPages() {
-    const { entries } = await browsePublishedEntries('page', {
-      limit: PAGES_LIMIT,
-      fields: LLMS_TXT_FIELDS,
-      formats: 'plaintext',
-    });
-
-    entries.sort((left, right) => left.url.localeCompare(right.url));
-
-    return entries;
   }
 
   async function fetchFullEntries(type, pageNum) {
