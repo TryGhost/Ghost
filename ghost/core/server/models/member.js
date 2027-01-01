@@ -616,11 +616,13 @@ const Member = ghostBookshelf.Model.extend(
     },
 
     searchQuery: function searchQuery(queryBuilder, query) {
+      // Escape LIKE wildcards so `_` and `%` in the search text match literally
+      const pattern = `%${String(query).replace(/[!%_]/g, (character) => `!${character}`)}%`;
+
       queryBuilder.where(function () {
-        this.where('members.name', 'like', `%${query}%`).orWhere(
-          'members.email',
-          'like',
-          `%${query}%`,
+        this.whereRaw("members.name LIKE ? ESCAPE '!'", [pattern]).orWhereRaw(
+          "members.email LIKE ? ESCAPE '!'",
+          [pattern],
         );
       });
     },
