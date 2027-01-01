@@ -1,16 +1,33 @@
+import errors from '@tryghost/errors';
 import type { Principal } from '../principal';
 import { outOfScope } from './authorize';
-import { capabilities } from './capabilities';
+import { capabilities, type Capabilities } from './capabilities';
 import { missingScope, type FinerScope } from './scopes';
 
-/** What the rules read of a post or page as it is stored. */
-export type StoredPost = {
+/**
+ * A post or page, as far as the rules read it: as it is stored, or for a new one, as Ghost
+ * creates it when the request says nothing more.
+ */
+export type PostState = {
   status: string;
   /** The newsletter the post goes out to when it is published, if one is set */
   newsletterId: string | null;
   /** The status of the post's email, or `null` when it has none */
   emailStatus: string | null;
   emailOnly: boolean;
+  visibility: string;
+  /** The paid tiers that can read it. They only count while the visibility is `tiers`. */
+  tierIds: readonly string[];
+  /** In order, the primary author first */
+  authorIds: readonly string[];
+};
+
+/** An author the request names. */
+export type NamedAuthor = {
+  /** The staff user the entry matches, if any does */
+  id: string | null;
+  /** The field the entry names them by, if it has one */
+  by: 'id' | 'slug' | 'email' | null;
 };
 
 export type PostWrite = {
@@ -19,62 +36,76 @@ export type PostWrite = {
    * `email_segment` are the query options of those names.
    */
   attrs: Record<string, unknown>;
-  /** The post as stored, for an edit. A create has none. */
-  stored?: StoredPost;
+  /** What the write starts from */
+  from: PostState;
   /** Whether the write stores a `published_at` other than the post's, as the save compares them */
   changesPublishedAt: boolean;
+  /** The authors `attrs.authors` names, in order, when the request names any */
+  authors?: readonly NamedAuthor[];
 };
 
 // Publishing to one of these sends the post's newsletter, as `PostEmailHandler` decides it
 const SENDING_STATUSES = ['published', 'sent'];
 
 // A scheduled post goes out on its date, so moving the date decides when it is published
-const movesSchedule = ({ stored, changesPublishedAt }: PostWrite) =>
-  stored?.status === 'scheduled' && changesPublishedAt;
+const movesSchedule = ({ from, changesPublishedAt }: PostWrite) =>
+  from.status === 'scheduled' && changesPublishedAt;
 
-const changesEmailOnly = (attrs: PostWrite['attrs'], stored: StoredPost) =>
-  attrs.email_only !== undefined && attrs.email_only !== stored.emailOnly;
+const changesEmailOnly = ({ attrs, from }: PostWrite) =>
+  attrs.email_only !== undefined && attrs.email_only !== from.emailOnly;
 
-function changesStatus(write: PostWrite): boolean {
-  const { attrs, stored } = write;
-  if (!stored) {
-    return attrs.status !== undefined && attrs.status !== 'draft';
-  }
-  return (
-    (attrs.status !== undefined && attrs.status !== stored.status) ||
-    movesSchedule(write) ||
-    // Email-only decides whether a scheduled post goes on the site on its date
-    (stored.status === 'scheduled' && changesEmailOnly(attrs, stored))
-  );
-}
+const changesStatus = (write: PostWrite) =>
+  (write.attrs.status !== undefined && write.attrs.status !== write.from.status) ||
+  movesSchedule(write) ||
+  // Email-only decides whether a scheduled post goes on the site on its date
+  (write.from.status === 'scheduled' && changesEmailOnly(write));
 
 // Ghost reads an empty query option as none
 const names = (option: unknown) => option !== undefined && option !== '';
 
 function sendsNewsletter(write: PostWrite): boolean {
-  const { attrs, stored } = write;
+  const { attrs, from } = write;
   // Naming a newsletter or its audience asks for a send
   if (names(attrs.newsletter) || names(attrs.email_segment)) {
     return true;
   }
-  if (!stored) {
-    return attrs.email_only === true;
-  }
-  if (changesEmailOnly(attrs, stored)) {
+  if (changesEmailOnly(write)) {
     return true;
   }
   // A post that has a newsletter is emailed when it is published, unless its email has been
   // sent. One that is waiting goes out then, and one that failed is sent again
-  const awaitsSend = stored.newsletterId !== null && stored.emailStatus !== 'submitted';
+  const awaitsSend = from.newsletterId !== null && from.emailStatus !== 'submitted';
   if (!awaitsSend) {
     return false;
   }
-  const status = (attrs.status ?? stored.status) as string;
-  const publishes = SENDING_STATUSES.includes(status) && !SENDING_STATUSES.includes(stored.status);
-  const schedules =
-    status === 'scheduled' && (stored.status !== 'scheduled' || movesSchedule(write));
+  const status = (attrs.status ?? from.status) as string;
+  const publishes = SENDING_STATUSES.includes(status) && !SENDING_STATUSES.includes(from.status);
+  const schedules = status === 'scheduled' && (from.status !== 'scheduled' || movesSchedule(write));
   return publishes || schedules;
 }
+
+const visibilityAfter = ({ attrs, from }: PostWrite) =>
+  attrs.visibility !== undefined ? attrs.visibility : from.visibility;
+
+const idsOf = (tiers: unknown): unknown[] =>
+  Array.isArray(tiers) ? tiers.map((tier: { id?: unknown } | null) => tier?.id) : [];
+
+function changesAccess(write: PostWrite): boolean {
+  const { attrs, from } = write;
+  if (visibilityAfter(write) !== from.visibility) {
+    return true;
+  }
+  if (from.visibility !== 'tiers' || attrs.tiers === undefined) {
+    return false;
+  }
+  const sent = new Set(idsOf(attrs.tiers));
+  return sent.size !== from.tierIds.length || from.tierIds.some((id) => !sent.has(id));
+}
+
+const changesAuthors = ({ authors, from }: PostWrite) =>
+  authors !== undefined &&
+  (authors.length !== from.authorIds.length ||
+    authors.some((author, index) => author.id !== from.authorIds[index]));
 
 /**
  * The finer scopes a post or page write needs, beside `post:add` or `post:edit`. Each is judged
@@ -88,25 +119,79 @@ export function finerScopesFor(write: PostWrite): FinerScope[] {
   if (sendsNewsletter(write)) {
     needed.push('post:send_newsletter');
   }
+  if (changesAccess(write)) {
+    needed.push('post:set_access');
+  }
+  if (changesAuthors(write)) {
+    needed.push('post:set_authors');
+  }
   return needed;
 }
 
+const invalidAuthors = (message: string) =>
+  new errors.ValidationError({ message, property: 'authors' });
+
 /**
- * The refusal of a post or page write the principal's scopes don't allow, naming the first
- * finer scope it lacks. `undefined` when they allow the write, as they always do for a principal
- * with no scopes to limit it, such as a staff user: `describe` is only called for one that has.
+ * The refusal of authors named as a scoped principal may not: by no field, or by email, unless
+ * the principal reads staff emails. It doesn't depend on whom the entry matches.
  */
-export async function postWriteRefusal(
+function namingRefusal(scopes: ReadonlySet<string>, authors: readonly NamedAuthor[] = []) {
+  const misnamed = authors.some(
+    ({ by }) => by === null || (by === 'email' && !scopes.has('user:read_private')),
+  );
+  return misnamed ? invalidAuthors('Name each author by `id` or `slug`.') : undefined;
+}
+
+/** The refusal of an author who is no staff user, as the post would go to the Owner instead. */
+const unknownAuthorRefusal = (authors: readonly NamedAuthor[] = []) =>
+  authors.some((author) => author.id === null)
+    ? invalidAuthors('No staff user has the `id` or `slug` an author is named by.')
+    : undefined;
+
+/**
+ * The fields of a write to leave out for these scopes. A post's tiers only count while its
+ * visibility is `tiers`, so tiers sent for any other post are not a change of access, and are
+ * dropped unless the scopes allow one.
+ */
+function fieldsLeftOut(scopes: ReadonlySet<string>, write: PostWrite): string[] {
+  const idleTiers = write.attrs.tiers !== undefined && visibilityAfter(write) !== 'tiers';
+  return idleTiers && !scopes.has('post:set_access') ? ['tiers'] : [];
+}
+
+export type PostWriteLimits = {
+  /** Why the scopes don't allow the write, when they don't */
+  refusal?: Error;
+  /** The fields to leave out of a write they allow */
+  excludedAttrs: string[];
+};
+
+function limitsFor(
+  principal: Principal,
+  scopes: Exclude<Capabilities['scopes'], 'unlimited'>,
+  write: PostWrite,
+): PostWriteLimits {
+  const missing = missingScope(scopes, finerScopesFor(write));
+  const refusal =
+    namingRefusal(scopes, write.authors) ??
+    (missing === undefined ? unknownAuthorRefusal(write.authors) : outOfScope(principal, missing));
+  return refusal ? { refusal, excludedAttrs: [] } : { excludedAttrs: fieldsLeftOut(scopes, write) };
+}
+
+/**
+ * How the principal's scopes limit a post or page write: the refusal of one they don't allow,
+ * naming the first finer scope it lacks, or the fields to leave out of one they do. A principal
+ * with no scopes to limit it, such as a staff user, has no limits, and `describe` is only called
+ * for one that has.
+ */
+export async function postWriteLimits(
   principal: Principal | null | undefined,
   describe: () => Promise<PostWrite>,
-) {
+): Promise<PostWriteLimits> {
   if (!principal) {
-    return undefined;
+    return { excludedAttrs: [] };
   }
   const { scopes } = capabilities(principal);
-  if (scopes === 'unlimited') {
-    return undefined;
-  }
-  const missing = missingScope(scopes, finerScopesFor(await describe()));
-  return missing === undefined ? undefined : outOfScope(principal, missing);
+  return scopes === 'unlimited'
+    ? { excludedAttrs: [] }
+    : limitsFor(principal, scopes, await describe());
 }

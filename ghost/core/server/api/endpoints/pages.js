@@ -7,7 +7,7 @@ const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
 const { pages } = require('./utils/serializers/output/schemas/api-contracts/admin');
 // The fields of a write the permission check reads, for its role and scope rules
-const UNSAFE_ATTRS = ['status', 'authors', 'visibility', 'type', 'published_at'];
+const UNSAFE_ATTRS = ['status', 'authors', 'visibility', 'tiers', 'type', 'published_at'];
 const pagesOnly = narrow(f.eq('type', 'page'));
 const pageFilterTransforms = [
   pagesOnly,
