@@ -48,6 +48,8 @@
         "src/components/ui/Portal.tsx",
         "src/components/ui/ProgressBar.stories.tsx",
         "src/components/ui/ProgressBar.tsx",
+        "src/components/ui/SettingsPanel.stories.tsx",
+        "src/components/ui/SettingsPanel.tsx",
         "src/components/ui/Slider.tsx",
         "src/components/ui/Spinner.tsx",
         "src/components/ui/TabView.tsx",

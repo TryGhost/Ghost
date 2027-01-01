@@ -70,7 +70,6 @@ function PopulatedVideoCard({
             <MediaUploadSetting
                 alt='Custom thumbnail'
                 borderStyle={'rounded'}
-                dataTestId="custom-thumbnail-replace"
                 errors={customThumbnailUploader.errors}
                 filePicker={onPickCustomThumbnail}
                 icon='file'

@@ -401,7 +401,7 @@ export function SignupCard({alignment,
                         isExpanded={backgroundColorPickerExpanded}
                         label='Background'
                         swatches={[
-                            (layout !== 'split' && {
+                            ...(layout !== 'split' ? [{
                                 title: 'Image',
                                 customContent: (
                                     <button
@@ -422,11 +422,11 @@ export function SignupCard({alignment,
                                         <Tooltip label='Image' />
                                     </button>
                                 )
-                            }),
+                            }] : []),
                             {title: 'Grey', hex: '#F0F0F0'},
                             {title: 'Black', hex: '#000000'},
                             {title: 'Brand color', accent: true}
-                        ].filter(Boolean)}
+                        ]}
                         value={(showBackgroundImage && layout !== 'split') ? 'image' : backgroundColor}
                         onPickerChange={color => handleBackgroundColor(color, matchingTextColor(color))}
                         onSwatchChange={(color) => {
