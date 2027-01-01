@@ -1,7 +1,11 @@
 import CommentComponent from './comment';
 import React, { useCallback } from 'react';
 import ReplyTree from './reply-tree';
-import { buildCommentPermalink, buildCommentsRootPermalink } from '../../utils/helpers';
+import {
+  buildCommentPermalink,
+  buildCommentsRootPermalink,
+  openInSitePage,
+} from '../../utils/helpers';
 import { useAppContext } from '../../app-context';
 import { useNavActions } from '../../utils/nav-actions';
 import type { ThreadWindow } from '../../utils/thread-graph';
@@ -40,6 +44,7 @@ const FocusedThread: React.FC<FocusedThreadProps> = ({ focusedThread }) => {
           data-testid="see-full-discussion"
           href={buildCommentsRootPermalink()}
           target="_parent"
+          onClick={openInSitePage}
         >
           {t('See full discussion')}
         </a>

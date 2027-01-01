@@ -16,6 +16,7 @@ import {
   formatExplicitTime,
   getCommentInReplyToSnippet,
   getMemberNameFromComment,
+  openInSitePage,
 } from '../../utils/helpers';
 import { useRelativeTime } from '../../utils/hooks';
 
@@ -434,6 +435,7 @@ const CommentHeader: React.FC<CommentHeaderProps> = ({ comment, className = '' }
       href={buildCommentPermalink(comment.id)}
       target="_parent"
       title={formatExplicitTime(comment.created_at)}
+      onClick={openInSitePage}
     >
       <span className="mx-[0.3em]">·</span>
       {createdAtRelative}
