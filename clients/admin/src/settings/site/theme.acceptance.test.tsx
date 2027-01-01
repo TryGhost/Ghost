@@ -9,6 +9,7 @@ import {
   fakeAdminEndpoint,
   fakeEditSettings,
   fakeSettingsScreens,
+  fakeSiteWithLinks,
   fakeThemes,
   fakeThemeUpload,
   renderAdminApp,
@@ -173,6 +174,19 @@ describe('Theme settings', () => {
     await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/overwrite/i);
     await settingsScreen.confirmationModal().getByRole('button', { name: 'Overwrite' }).click();
     await expect.poll(() => installApi.lastRequest?.url).toContain('ref=TryGhost%2FEdition');
+  });
+
+  it('keeps Admin where it is when a link in a theme preview targets the window above it', async () => {
+    fakeThemeWorld();
+    const site = await fakeSiteWithLinks('https://demo.ghost.io');
+    await renderAdminApp('/settings/design/change-theme');
+
+    const modal = settingsScreen.themeModal();
+    await modal.getByRole('button', { name: /Casper/ }).click();
+    await site.followLinks(modal.getByTitle('Theme preview'));
+
+    await expect.poll(site.lastPage).toBe('https://demo.ghost.io/next/');
+    expect(site.topStayed()).toBe(true);
   });
 
   it('lists a theme once after updating it', async () => {
