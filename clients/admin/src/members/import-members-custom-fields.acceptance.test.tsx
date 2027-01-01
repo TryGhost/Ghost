@@ -150,10 +150,10 @@ describe('Import members custom fields', () => {
       const headers = table.querySelectorAll('th');
       const cells = table.querySelectorAll('tbody tr:first-child td');
 
-      expect.soft(getComputedStyle(headers[0]).paddingLeft).toBe('8px');
-      expect.soft(getComputedStyle(headers[3]).paddingRight).toBe('8px');
+      expect.soft(getComputedStyle(headers[0]).paddingLeft).toBe(admin7Design ? '16px' : '8px');
+      expect.soft(getComputedStyle(headers[3]).paddingRight).toBe(admin7Design ? '16px' : '8px');
       expect.soft(getComputedStyle(cells[0]).paddingLeft).toBe('16px');
-      expect.soft(getComputedStyle(cells[3]).paddingRight).toBe('10px');
+      expect.soft(getComputedStyle(cells[3]).paddingRight).toBe(admin7Design ? '16px' : '10px');
       expect.soft(scroller.scrollWidth).toBe(scroller.clientWidth);
 
       const fieldText = document.createRange();

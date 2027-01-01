@@ -133,7 +133,7 @@ function CommentsList({
               const row = (
                 <div
                   {...props}
-                  className="grid w-full grid-cols-1 items-start justify-between gap-4 px-0 py-4 md:py-6 lg:grid-cols-[minmax(0,1fr)_120px] lg:gap-8"
+                  className="grid w-full grid-cols-1 items-start justify-between gap-4 py-4 md:py-6 lg:grid-cols-[minmax(0,1fr)_120px] lg:gap-8"
                   data-testid="comment-list-row"
                   onClick={() => {
                     // Close sidebar when clicking on a comment in the main list

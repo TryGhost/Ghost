@@ -265,13 +265,13 @@ describe('Managing apps', () => {
   });
 
   it.each([
-    { admin7Design: false, edge: false },
-    { admin7Design: false, edge: true },
-    { admin7Design: true, edge: false },
-    { admin7Design: true, edge: true },
+    { admin7Design: false, offset: -8 },
+    { admin7Design: false, offset: 8 },
+    { admin7Design: true, offset: -8 },
+    { admin7Design: true, offset: -2 },
   ])(
-    'opens from blank action-cell space with admin7Design $admin7Design and edge $edge',
-    async ({ admin7Design, edge }) => {
+    'opens from blank action-cell space with admin7Design $admin7Design and right edge offset $offset',
+    async ({ admin7Design, offset }) => {
       fakeInstallations([installation()]);
       fakeAdminStats.memberCount();
       fakeAdminStats.mrr();
@@ -280,7 +280,9 @@ describe('Managing apps', () => {
       const row = appsScreen.row('Podcast');
       await expect.element(row).toBeVisible();
       const bounds = row.element().getBoundingClientRect();
-      await row.click({ position: { x: bounds.width + (edge ? 8 : -8), y: bounds.height - 4 } });
+      await row.click({
+        position: { x: bounds.width + offset, y: bounds.height - 4 },
+      });
       await expect.poll(currentRoute).toBe(APP_ROUTE);
       await expect.element(appsScreen.frame()).toBeVisible();
     },

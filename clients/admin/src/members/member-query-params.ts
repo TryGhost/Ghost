@@ -1,4 +1,3 @@
-import moment from 'moment-timezone';
 import { type ActiveColumn, type FilterPredicate, resolveField } from '@/shared/filters';
 import { memberFields } from './member-fields';
 import { formatMemberCustomFieldValue } from '@tryghost/admin-x-framework/api/member-custom-fields';
@@ -24,12 +23,10 @@ export interface MemberActiveColumnOptions {
   customFields?: readonly MemberColumnCustomField[];
 }
 
-export type ColumnValue = {
-  text: string;
-  subtext?: string;
-};
+// Keep timestamps intact so the list can update their labels as time passes.
+export type ColumnValue = { text: string } | { date: string };
 
-type ColumnValueReader = (member: Member, timezone: string) => ColumnValue | null;
+type ColumnValueReader = (member: Member) => ColumnValue | null;
 
 /**
  * A column the member list appends, carrying how to read one member's value for it.
@@ -161,14 +158,8 @@ export function buildMemberOperationParams({ nql, search }: BuildMemberOperation
   };
 }
 
-function formatDateColumn(date: string | undefined, timezone: string): ColumnValue | null {
-  if (!date) {
-    return null;
-  }
-  return {
-    text: moment.tz(date, timezone).format('D MMM YYYY'),
-    subtext: moment(date).fromNow(),
-  };
+function dateColumn(date: string | undefined): ColumnValue | null {
+  return date ? { date } : null;
 }
 
 /**
@@ -204,11 +195,10 @@ const fixedColumnValues: Record<string, ColumnValueReader | undefined> = {
     };
   },
 
-  'subscriptions.start_date': (member, timezone) =>
-    formatDateColumn(member.current_subscription?.start_date, timezone),
+  'subscriptions.start_date': (member) => dateColumn(member.current_subscription?.start_date),
 
-  'subscriptions.current_period_end': (member, timezone) =>
-    formatDateColumn(member.current_subscription?.current_period_end, timezone),
+  'subscriptions.current_period_end': (member) =>
+    dateColumn(member.current_subscription?.current_period_end),
 
   offer_redemptions: (member) => {
     const offers = member.subscriptions?.map((s) => s.offer?.name).filter(Boolean);

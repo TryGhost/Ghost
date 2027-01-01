@@ -130,8 +130,10 @@ milestone-specific scope and exclusions alongside the affected design.
 
 Content-list and table row behavior follows Shade's
 [Lists and tables contract](../../clients/shade/src/docs/list-rows.mdx#shared-defaults)
-in both the current and upcoming UI. Row alignment, feedback, primary actions
-and press behavior are shared defaults, independent of `admin7Design`.
+in both designs. With `admin7Design` on, content has side padding and the
+square highlight and click target stop at the row edges. With the flag off,
+content stays flush and the rounded highlight and click target extend into
+the gutters. Primary actions, keyboard focus and touch behavior are shared.
 
 Test the flag boundary and preserve existing behavioral coverage. Styling-only
 changes need visual review, not tests that assert appearance. Keep permanent
@@ -232,6 +234,28 @@ corners. Colored banners use a flat fill with darker text and no outline.
 
 The `admin7Design` milestone also gives cards 8px corners and makes large titles
 and the space above them follow the width of the page area.
+
+With `admin7Design` on, Posts and Pages show the status and date beside the
+title and byline. Featured stars sit in the gap between columns so titles
+stay aligned. Available metrics sit before the feature image. Staff with
+analytics access can open post analytics from the figures. Page metrics
+remain unlinked. Both lists keep their separate action button with the flag off.
+
+The Admin 7 lists scale with viewport width from 1120px to 2560px. Members,
+Tags and desktop Automations rows grow from 56px to 72px. Posts and Pages
+use the same scale for row height, title size and image proportions.
+
+With `admin7Design` on, Automations shows descriptions inline when space
+allows. Hovering the name or description or focusing the link reveals the
+full description. Run statistics and status share equal column widths on
+desktop. Narrow screens group the statistics below the name. Last started
+follows the same publication calendar as Posts and Members. The flag-off
+layout keeps its stacked descriptions, status badges and original help cards.
+
+With `admin7Design` on, Comments separates the desktop analytics rail from
+the list with a vertical divider. Horizontal rules separate the chart,
+Top posts and Top commenters. The analytics sheet on narrower screens and
+the flag-off layout keep their outlined cards.
 
 The `admin7Design` milestone also moves the member detail sidebar to the right with
 Engagement first, and sections sit under larger headings with a line across the

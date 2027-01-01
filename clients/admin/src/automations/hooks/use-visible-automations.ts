@@ -1,6 +1,7 @@
 import { WELCOME_EMAIL_SLUGS } from '@/settings/api';
 import { checkStripeEnabled, useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useBrowseAutomations } from '@tryghost/admin-x-framework/api/automations';
+import { getSiteTimezone } from '@tryghost/admin-x-framework/utils/get-site-timezone';
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import type { Config } from '@tryghost/admin-x-framework/api/config';
 
@@ -32,6 +33,7 @@ export const useVisibleAutomations = () => {
   return {
     automations,
     allAutomations: data?.automations,
+    timezone: getSiteTimezone(settingsData?.settings ?? []),
     stripeEnabled,
     isStripeReady: !!settingsData && !!configData && !isSettingsFetching && !isConfigFetching,
     automationCount: data?.automations?.length,

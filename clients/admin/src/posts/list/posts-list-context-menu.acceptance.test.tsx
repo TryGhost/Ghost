@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakePosts,
   fakePostsListScreen,
   post,
@@ -41,6 +42,8 @@ function recordClipboard(): string[] {
 describe('Posts list context menu', () => {
   beforeEach(() => {
     fakePostsListScreen();
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
   });
 
   afterEach(() => {
@@ -51,9 +54,9 @@ describe('Posts list context menu', () => {
     }
   });
 
-  it('opens on right-click', async () => {
+  it.each([false, true])('opens on right-click with admin7Design %s', async (admin7Design) => {
     fakePosts([post({ title: 'A draft', status: 'draft' })]);
-    await renderAdminApp('/posts?type=draft');
+    await renderAdminApp('/posts?type=draft', { labs: { admin7Design } });
     await expect.element(postsListScreen.listItems().first()).toBeVisible();
 
     await postsListScreen.listItems().first().click({ button: 'right' });

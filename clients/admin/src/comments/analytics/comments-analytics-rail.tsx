@@ -1,8 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { Box, Stack } from '@tryghost/shade/primitives';
-import { getScrollParent } from '@tryghost/shade/utils';
+import { cn, getScrollParent } from '@tryghost/shade/utils';
 
-const CommentsAnalyticsRail: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const CommentsAnalyticsRail: React.FC<{ children: React.ReactNode; ruled: boolean }> = ({
+  children,
+  ruled,
+}) => {
   const columnRef = useRef<HTMLDivElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -79,10 +82,15 @@ const CommentsAnalyticsRail: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   return (
-    <aside aria-label="Comment analytics" className="w-[420px] shrink-0">
-      <Stack ref={columnRef} className="h-full" gap="none">
+    // Add 16px to the existing 24px column gap to center the divider without narrowing the list.
+    <aside aria-label="Comment analytics" className={cn('w-[420px] shrink-0', ruled && 'pl-4')}>
+      <Stack ref={columnRef} className={cn('h-full', ruled && 'border-l border-border')} gap="none">
         <Box ref={spacerRef} aria-hidden="true" className="shrink-0" />
-        <Box ref={railRef} className="sticky bottom-0 shrink-0 pt-0 pr-0" padding="xl">
+        <Box
+          ref={railRef}
+          className={cn('sticky bottom-0 shrink-0 pt-0 pr-0', ruled && 'pl-10')}
+          padding="xl"
+        >
           {children}
         </Box>
       </Stack>

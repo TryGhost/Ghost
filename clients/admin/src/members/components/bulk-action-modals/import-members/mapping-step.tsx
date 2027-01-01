@@ -48,7 +48,7 @@ import {
 } from 'react';
 import { type FieldTargetGroup } from '@/members/components/bulk-action-modals/import-members/field-targets';
 import { type MemberCustomField } from '@tryghost/admin-x-framework/api/member-custom-fields';
-import { useHandleError } from '@tryghost/admin-x-framework/hooks';
+import { useFeatureFlag, useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { type UseLabelPickerResult } from '@/members/hooks/use-label-picker';
 
 interface ImportLabelAutomationSummaryProps {
@@ -177,6 +177,8 @@ export function MappingStep({
   onColumnsChanged,
   onUpload,
 }: MappingStepProps) {
+  const admin7Design = useFeatureFlag('admin7Design');
+
   // Columns switched on without a target yet, and columns switched off that still have one.
   // Between them and the mapping, a column is either in the import or out of it — and what it
   // was mapped to survives being switched off, because that is a different decision.
@@ -533,7 +535,13 @@ export function MappingStep({
               )}
             >
               <div className="min-h-0 flex-1 overflow-auto">
-                <Table className="table-fixed [&_tr>td:first-child]:pl-4 [&_tr>td:last-child]:pr-2.5 [&_tr>th:first-child]:pl-2 [&_tr>th:last-child]:pr-2">
+                <Table
+                  className={cn(
+                    'table-fixed',
+                    !admin7Design &&
+                      '[&_tr>td:first-child]:pl-4 [&_tr>td:last-child]:pr-2.5 [&_tr>th:first-child]:pl-2 [&_tr>th:last-child]:pr-2',
+                  )}
+                >
                   <TableHeader>
                     <TableRow className={rowSurfaceClasses.inset}>
                       <TableHead className="w-9">

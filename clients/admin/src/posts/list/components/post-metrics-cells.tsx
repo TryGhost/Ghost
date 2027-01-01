@@ -1,4 +1,5 @@
-import { Inline, Text } from '@tryghost/shade/primitives';
+import { AdminLink } from '@/shared/admin-link';
+import { Grid, Inline, Stack, Text } from '@tryghost/shade/primitives';
 import {
   getPostClickRate,
   getPostMetricColumns,
@@ -28,6 +29,9 @@ interface PostMetricsCellsProps {
   paidMembersEnabled?: boolean;
   className?: string;
   hideEmailMetrics?: boolean;
+  editorial: boolean;
+  analyticsPath?: string;
+  hasAdminAccess?: boolean;
 }
 
 const EMAIL_KEYS: PostMetricKey[] = ['opens', 'clicks', 'sent'];
@@ -75,12 +79,42 @@ export function PostMetricsCells({
   paidMembersEnabled,
   className,
   hideEmailMetrics,
+  editorial,
+  analyticsPath,
+  hasAdminAccess,
 }: PostMetricsCellsProps) {
-  const columns = getPostMetricColumns(post, settings, resource).filter(
-    (column) => !(hideEmailMetrics && EMAIL_KEYS.includes(column.key)),
-  );
-  const shown = new Set(columns.map((column) => column.key));
   const members = memberCounts?.[post.id];
+  const visitors = visitorCounts?.[post.uuid ?? ''];
+  const columns = getPostMetricColumns(post, settings, resource).filter(({ key }) => {
+    if (hideEmailMetrics && EMAIL_KEYS.includes(key)) {
+      return false;
+    }
+    if (!editorial) {
+      return true;
+    }
+    // A missing count (including a request still in flight) is different from zero.
+    if (key === 'visitors' || key === 'members') {
+      return (
+        (resource === 'pages' || !post.email_only) &&
+        (key === 'visitors' ? visitors !== undefined : members !== undefined)
+      );
+    }
+    if (
+      resource === 'pages' ||
+      post.email?.status === 'failed' ||
+      typeof post.email?.email_count !== 'number'
+    ) {
+      return false;
+    }
+    if (key === 'opens') {
+      return typeof post.email.opened_count === 'number';
+    }
+    if (key === 'clicks') {
+      return typeof post.count?.clicks === 'number';
+    }
+    return true;
+  });
+  const shown = new Set(columns.map((column) => column.key));
 
   if (columns.length === 0) {
     return null;
@@ -102,6 +136,81 @@ export function PostMetricsCells({
     }
   });
 
+  const tooltipInputs = {
+    visitors,
+    freeMembers: members?.free,
+    paidMembers: members?.paid,
+    paidMembersEnabled,
+    showOpens: shown.has('opens'),
+    showClicks: shown.has('clicks'),
+  };
+
+  if (editorial) {
+    // Each breakdown has one focus target. Opens and Clicks share it so
+    // moving between them keeps the same newsletter panel open.
+    const canLink = resource === 'posts' && hasAdminAccess;
+    return (
+      <Grid
+        className="ml-auto w-full max-w-[348px] auto-cols-[25%] grid-flow-col grid-cols-none grid-rows-1"
+        gap="none"
+        justify="end"
+      >
+        {groups.map((group) => {
+          const first = group[0];
+          const tooltip = getPostMetricTooltip(first.key, post, tooltipInputs);
+          const description = tooltip.rows
+            .map(({ label, value }) => `${label} ${formatNumber(value)}`)
+            .join(', ');
+          const targetClass = cn(
+            'group/stats relative z-10 rounded-sm py-2 focus-visible:ring-1',
+            group.length === 2 && 'col-span-2',
+          );
+          const figures = (
+            <Grid columns={group.length === 2 ? 2 : 1} gap="none">
+              {group.map((column) => (
+                <Stack key={column.key} align="end" className="min-w-0 @[660px]:gap-1.5" gap="xs">
+                  <span className="max-w-full truncate text-[14px] leading-[22px] font-normal tracking-[-0.015em] text-foreground tabular-nums">
+                    {metricValue(column, post, visitorCounts, memberCounts)}
+                  </span>
+                  <span className="text-[12px] leading-4 text-muted-foreground transition-colors group-hover/stats:text-foreground group-focus-visible/stats:text-foreground @[560px]:@max-[840px]:text-[11px]">
+                    {column.label}
+                  </span>
+                </Stack>
+              ))}
+            </Grid>
+          );
+
+          return (
+            <PostMetricTooltip key={first.key} {...tooltip} editorial>
+              {canLink ? (
+                <AdminLink
+                  aria-description={description}
+                  className={cn(targetClass, 'text-foreground no-underline hover:no-underline')}
+                  data-testid="post-list-item-action"
+                  to={analyticsPath ?? `/posts/analytics/${post.id}/${first.tab}`}
+                  data-ignore-select
+                >
+                  <span className="sr-only">View analytics for {post.title}</span>
+                  {figures}
+                </AdminLink>
+              ) : (
+                <div
+                  aria-description={description}
+                  aria-label={tooltip.title}
+                  className={targetClass}
+                  role="group"
+                  tabIndex={0}
+                >
+                  {figures}
+                </div>
+              )}
+            </PostMetricTooltip>
+          );
+        })}
+      </Grid>
+    );
+  }
+
   return (
     // Hidden below 1200px: on a narrow window there is no room for both the
     // title and four columns, so the columns drop rather than crowd the title.
@@ -111,14 +220,7 @@ export function PostMetricsCells({
     // tie this rule to something it has nothing to do with.
     <Inline align="center" className={cn('shrink-0 max-[1200px]:hidden', className)} gap="md">
       {groups.map((group) => {
-        const tooltip = getPostMetricTooltip(group[0].key, post, {
-          visitors: visitorCounts?.[post.uuid ?? ''],
-          freeMembers: members?.free,
-          paidMembers: members?.paid,
-          paidMembersEnabled,
-          showOpens: shown.has('opens'),
-          showClicks: shown.has('clicks'),
-        });
+        const tooltip = getPostMetricTooltip(group[0].key, post, tooltipInputs);
 
         return (
           <PostMetricTooltip key={group[0].key} rows={tooltip.rows} title={tooltip.title}>

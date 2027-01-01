@@ -36,7 +36,7 @@ function FilterBarRoot({ className, children }: FilterBarProps) {
         align="start"
         className={cn(
           'relative w-full [&>[data-slot=filter-bar-actions]]:static',
-          '-mt-1 rounded-control bg-filter-bar-background p-2 [&_[data-slot=filter-item]>*]:bg-background! [&_[data-slot=filter-item]>*:hover]:bg-filter-bar-item-hover! [&_[data-slot=filter-item]>*[data-state=open]]:bg-filter-bar-item-hover! [&_[data-slot=filters-add]]:bg-transparent! [&_[data-slot=filters-add]:hover]:bg-tab-active!',
+          '-mt-1 rounded-control bg-filter-bar-background p-(--filter-bar-padding) [&_[data-slot=filter-item]>*]:bg-background! [&_[data-slot=filter-item]>*:hover]:bg-filter-bar-item-hover! [&_[data-slot=filter-item]>*[data-state=open]]:bg-filter-bar-item-hover! [&_[data-slot=filters-add]]:bg-transparent! [&_[data-slot=filters-add]:hover]:bg-tab-active!',
           className,
         )}
         data-control-shape={controlShape}

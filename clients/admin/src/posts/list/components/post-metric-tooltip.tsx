@@ -14,6 +14,7 @@ interface PostMetricTooltipProps {
   title: string;
   rows: PostMetricTooltipRow[];
   children: ReactNode;
+  editorial?: boolean;
 }
 
 /**
@@ -25,7 +26,7 @@ interface PostMetricTooltipProps {
  * a labelled table and the wrong colour — the semantic text tones inside would
  * be dark-on-dark. No delay, so it opens as soon as the pointer arrives.
  */
-export function PostMetricTooltip({ title, rows, children }: PostMetricTooltipProps) {
+export function PostMetricTooltip({ title, rows, children, editorial }: PostMetricTooltipProps) {
   return (
     <HoverCard closeDelay={0} openDelay={0}>
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
@@ -53,7 +54,9 @@ export function PostMetricTooltip({ title, rows, children }: PostMetricTooltipPr
             return (
               <Inline key={row.label} gap="md" justify="between">
                 <Inline align="center" gap="xs">
-                  <Icon className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+                  {!editorial && (
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+                  )}
                   <Text size="sm" tone="secondary">
                     {row.label}
                   </Text>
@@ -61,7 +64,7 @@ export function PostMetricTooltip({ title, rows, children }: PostMetricTooltipPr
                 {/* Mono, as the analytics tables are: the
                                     figures line up on their digits when several
                                     rows sit under each other. */}
-                <Text className="font-mono" size="sm">
+                <Text className={editorial ? 'font-sans tabular-nums' : 'font-mono'} size="sm">
                   {formatNumber(row.value)}
                 </Text>
               </Inline>

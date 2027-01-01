@@ -10,6 +10,8 @@ import { PageHeader } from '@tryghost/shade/patterns';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { canManageAutomations } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { ListClock } from '@/shared/list-clock';
 import { useVisibleAutomations } from './hooks/use-visible-automations';
 import { useIdlePreload } from '@/shared/use-idle-preload';
 import { lazyAutomationEditorScreen } from './api';
@@ -23,7 +25,9 @@ function preloadAutomationEditor(): void {
 
 const Automations: React.FC = () => {
   const navigate = useNavigate();
-  const { automations, automationCount, error, isError, isLoading } = useVisibleAutomations();
+  const admin7Design = useFeatureFlag('admin7Design');
+  const { automations, automationCount, error, isError, isLoading, timezone } =
+    useVisibleAutomations();
   useIdlePreload(preloadAutomationEditor, true);
   const { data: currentUser } = useCurrentUser();
   const [automationsToShow, setAutomationsToShow] =
@@ -56,7 +60,13 @@ const Automations: React.FC = () => {
                   <PageHeader.Title>
                     <span className="inline-flex items-baseline gap-2">
                       Automations
-                      <Badge variant="secondary">Beta</Badge>
+                      {admin7Design ? (
+                        <sup className="static self-start text-2xs leading-normal font-semibold tracking-wide text-muted-foreground uppercase">
+                          Beta
+                        </sup>
+                      ) : (
+                        <Badge variant="secondary">Beta</Badge>
+                      )}
                     </span>
                   </PageHeader.Title>
                 </PageHeader.Left>
@@ -100,13 +110,17 @@ const Automations: React.FC = () => {
             </div>
           </ListPage.Header>
           <ListPage.Body>
-            <AutomationsList
-              automations={automations ?? []}
-              automationsToShow={automationsToShow}
-              canManage={!!currentUser && canManageAutomations(currentUser)}
-              isLoading={isLoading}
-            />
-            <AutomationsHelpCards />
+            <ListClock enabled={admin7Design}>
+              <AutomationsList
+                admin7Design={admin7Design}
+                automations={automations ?? []}
+                automationsToShow={automationsToShow}
+                canManage={!!currentUser && canManageAutomations(currentUser)}
+                isLoading={isLoading}
+                timezone={timezone}
+              />
+            </ListClock>
+            <AutomationsHelpCards admin7Design={admin7Design} />
           </ListPage.Body>
         </ListPage>
       </Container>

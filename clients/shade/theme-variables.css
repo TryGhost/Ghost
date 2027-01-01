@@ -123,6 +123,10 @@
   --badge-purple-foreground: var(--color-purple-800);
   --state-danger: var(--color-red-600);
   --state-danger-foreground: var(--color-black);
+  --list-row-padding-inline: 16px;
+  --list-row-overhang: 0px;
+  --list-row-radius: 0px;
+  --filter-bar-padding: 8px;
   --control-height: 32px;
   --control-height-lg: 40px;
   --input-group-radius: 9px;
@@ -205,9 +209,20 @@
   --mobile-navbar-height: 64px;
 }
 
-/* admin7Design off: retain the previous control treatment and card corners.
+@media (width < 40rem) {
+  :root,
+  [data-admin7-design] {
+    --list-row-padding-inline: 8px;
+  }
+}
+
+/* admin7Design off: retain the previous control treatment, list rows and card corners.
    The color palette is shared by both designs. Delete with the flag. */
 [data-admin7-design='false'] {
+  --list-row-padding-inline: 0px;
+  --list-row-overhang: 16px;
+  --list-row-radius: var(--radius-md);
+  --filter-bar-padding: calc(2 * var(--spacing));
   --shadow-glass-floating:
     inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(255 255 255 / 0.12),
     0 0 0 0.5px rgb(0 0 0 / 0.06), 0 40px 60px -15px rgb(0 0 0 / 0.18),
