@@ -293,6 +293,15 @@ describe('MemberWelcomeEmailService', function () {
       assert.equal(message.headers, undefined);
     });
 
+    it('logs the member uuid rather than their name or address when sending', async function () {
+      await api.send({ member, memberStatus: 'free' });
+
+      const logged = logging.info.args.map((args) => String(args[1])).join('\n');
+      assert.match(logged, new RegExp(member.uuid));
+      assert.doesNotMatch(logged, new RegExp(member.email));
+      assert.doesNotMatch(logged, new RegExp(member.name));
+    });
+
     it('looks up the email design once for a batch of two recipients', async function () {
       sinon.stub(MailgunClient.prototype, 'send').resolves();
 
