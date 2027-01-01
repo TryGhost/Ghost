@@ -45,12 +45,21 @@ describe('isMembersPath', () => {
     '/Members',
     '/MEMBERS/abc123',
     '/Members-Activity',
+    '/%6dembers',
+    '/%6Dembers/abc123',
   ])('matches %s', (path) => {
     expect(isMembersPath(path)).toBe(true);
   });
 
-  it.each(['/', '/posts', '/membersx', '/settings/members'])('does not match %s', (path) => {
-    expect(isMembersPath(path)).toBe(false);
+  it.each(['/', '/posts', '/membersx', '/settings/members', '/%E0%A4%A'])(
+    'does not match %s',
+    (path) => {
+      expect(isMembersPath(path)).toBe(false);
+    },
+  );
+
+  it('compares the raw path when it has a malformed escape', () => {
+    expect(isMembersPath('/members/%zz')).toBe(true);
   });
 });
 
