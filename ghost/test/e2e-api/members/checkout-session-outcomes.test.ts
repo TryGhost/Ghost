@@ -97,6 +97,90 @@ describe('Checkout session outcomes', function () {
     assert.equal(sessions().length, 1);
   });
 
+  it('continues the trace a request names in its traceparent, and starts a trace for a request that names none it can read', async function () {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const spanId = '00f067aa0ba902b7';
+    for (const traceparent of [`00-${traceId}-${spanId}-01`, `01-${traceId}-${spanId}-01`]) {
+      await membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .header('traceparent', traceparent)
+        .body({ tierId: paidTierId, cadence: 'month' })
+        .expectStatus(200);
+    }
+
+    const [continued, alone] = checkouts();
+    expect(continued).toMatchObject({ trace: { id: traceId }, parent: { id: spanId } });
+    expect(alone).not.toHaveProperty('parent');
+    expect(alone).not.toMatchObject({ trace: { id: traceId } });
+    expect(sessions()).toMatchObject([
+      { trace: { id: traceId }, parent: continued.span },
+      { trace: alone.trace, parent: alone.span },
+    ]);
+  });
+
+  it('records the trace each kind of checkout was started in on its session, as the session’s own span', async function () {
+    const membersService = require('../../../core/server/services/members');
+    const member = await models.Member.findOne({ email: 'member1@test.com' });
+    const identity = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const checkout = '/api/create-stripe-checkout-session/';
+    const requests = [
+      { path: checkout, body: { tierId: paidTierId, cadence: 'month' } },
+      {
+        path: checkout,
+        body: { type: 'donation', customerEmail: 'donor@example.com', metadata: {} },
+      },
+      {
+        path: checkout,
+        body: {
+          type: 'gift',
+          tierId: paidTierId,
+          cadence: 'month',
+          customerEmail: 'gift-buyer@example.com',
+          metadata: {},
+        },
+      },
+      { path: '/api/create-stripe-update-session/', body: { identity } },
+    ];
+    for (const { path, body } of requests) {
+      await membersAgent
+        .post(path)
+        .header('traceparent', `00-${traceId}-00f067aa0ba902b7-01`)
+        .body(body)
+        .expectStatus(200);
+    }
+
+    const Traced = z.object({ span: z.object({ id: z.string() }) });
+    const held: { metadata: Record<string, string> }[] = stripeMocker.checkoutSessions;
+    assert.equal(held.length, requests.length);
+    assert.deepEqual(
+      held.map(({ metadata }) => metadata.ghost_traceparent),
+      sessions().map((span) => `00-${traceId}-${Traced.parse(span).span.id}-01`),
+    );
+  });
+
+  it('records the trace Ghost starts for a checkout no request names a trace for, never one its client’s metadata names', async function () {
+    await membersAgent
+      .post('/api/create-stripe-checkout-session/')
+      .body({
+        tierId: paidTierId,
+        cadence: 'month',
+        metadata: { ghost_traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' },
+      })
+      .expectStatus(200);
+
+    const Traced = z.object({
+      trace: z.object({ id: z.string() }),
+      span: z.object({ id: z.string() }),
+    });
+    const [started] = checkouts().map((span) => Traced.parse(span));
+    const [session] = sessions().map((span) => Traced.parse(span));
+    assert.equal(
+      stripeMocker.checkoutSessions.at(-1).metadata.ghost_traceparent,
+      `00-${started.trace.id}-${session.span.id}-01`,
+    );
+  });
+
   it('records the kind of each checkout a buyer starts', async function () {
     for (const body of [
       { type: 'donation', customerEmail: 'donor@example.com', metadata: {} },

@@ -3,6 +3,11 @@ import { ValidationError } from '@tryghost/errors';
 import { z } from 'zod';
 import { createTracer } from '../../../../../core/server/lib/tracing/create-tracer';
 import { trackOutcome, type Outcome } from '../../../../../core/server/lib/tracing/outcome';
+import {
+  activeTracestate,
+  traceContextOf,
+  withTraceContext,
+} from '../../../../../core/server/lib/tracing/trace-context';
 import type { Span } from '../../../../../core/server/lib/tracing/tracer';
 
 const LogFields = z.object({ event: z.object({ name: z.string() }) });
@@ -314,5 +319,71 @@ describe('createTracer', function () {
       await shipping();
       assert.deepEqual(logged, logs);
     }
+  });
+
+  it('continues the trace of the context a span starts in, as the child of the context’s span', async function () {
+    const { tracer, shipped } = recording();
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const spanId = '00f067aa0ba902b7';
+
+    await withTraceContext(traceContextOf(`00-${traceId}-${spanId}-01`), () =>
+      tracer.track('test.operation', async () => 'paid'),
+    );
+    await tracer.track('test.operation', async () => 'paid');
+
+    await shipping();
+    expect(shipped.map(({ document }) => document)).toEqual([
+      expect.objectContaining({
+        trace: { id: traceId },
+        parent: { id: spanId },
+        span: { id: expect.stringMatching(/^[0-9a-f]{16}$/) },
+      }),
+      expect.not.objectContaining({ parent: expect.anything() }),
+    ]);
+    expect(shipped[0].document).not.toMatchObject({ span: { id: spanId } });
+    expect(shipped[1].document).not.toMatchObject({ trace: { id: traceId } });
+  });
+
+  it('keeps the tracestate of the context a span starts in, for what runs inside the span', async function () {
+    const { tracer } = recording();
+    const context = traceContextOf(
+      '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      'ghost=sign_in.portal.1765213234084',
+    );
+
+    const inside = await withTraceContext(context, () =>
+      tracer.track('test.operation', async () => activeTracestate()),
+    );
+
+    assert.equal(inside, 'ghost=sign_in.portal.1765213234084');
+    assert.equal(await tracer.track('test.operation', async () => activeTracestate()), undefined);
+  });
+
+  it('makes a span started inside another span its child, in the same trace, and logs a failure with its parent', async function () {
+    const { tracer, shipped, lines } = recording();
+    const Ids = z.object({
+      trace: z.object({ id: z.string() }),
+      span: z.object({ id: z.string() }),
+      parent: z.object({ id: z.string() }).optional(),
+    });
+    const failure = new Error('Lost the connection');
+
+    await tracer.track('test.outer', async () => {
+      await assert.rejects(
+        tracer.track('test.inner', async () => {
+          throw failure;
+        }),
+      );
+    });
+
+    await shipping();
+    const [inner, outer] = shipped.map(({ document }) => Ids.parse(document));
+    assert.equal(outer.parent, undefined);
+    assert.deepEqual(inner.trace, outer.trace);
+    assert.deepEqual(inner.parent, outer.span);
+    assert.notDeepEqual(inner.span, outer.span);
+    expect(lines).toEqual([
+      [expect.objectContaining({ trace: outer.trace, span: inner.span, parent: outer.span })],
+    ]);
   });
 });

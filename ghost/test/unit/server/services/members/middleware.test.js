@@ -53,14 +53,16 @@ describe('Members Service Middleware', function () {
     it('redirects correctly on success', async function () {
       // Fake token handling success
       membersService.ssr.exchangeTokenForSession.resolves({
-        subscriptions: [
-          {
-            status: 'active',
-            tier: {
-              welcome_page_url: '',
+        member: {
+          subscriptions: [
+            {
+              status: 'active',
+              tier: {
+                welcome_page_url: '',
+              },
             },
-          },
-        ],
+          ],
+        },
       });
 
       await request(app)
@@ -118,7 +120,7 @@ describe('Members Service Middleware', function () {
 
     it('redirects free member to custom redirect on signup', async function () {
       // Fake token handling failure
-      membersService.ssr.exchangeTokenForSession.resolves({});
+      membersService.ssr.exchangeTokenForSession.resolves({ member: {} });
 
       // Fake welcome page for free tier
       models.Product.findOne.resolves({
@@ -137,14 +139,16 @@ describe('Members Service Middleware', function () {
     it('redirects paid member to custom redirect on signup', async function () {
       // Fake token handling failure
       membersService.ssr.exchangeTokenForSession.resolves({
-        subscriptions: [
-          {
-            status: 'active',
-            tier: {
-              welcome_page_url: 'https://custom.com/paid',
+        member: {
+          subscriptions: [
+            {
+              status: 'active',
+              tier: {
+                welcome_page_url: 'https://custom.com/paid',
+              },
             },
-          },
-        ],
+          ],
+        },
       });
 
       await request(app)
@@ -156,7 +160,7 @@ describe('Members Service Middleware', function () {
 
     it('redirects member to referrer param path on signin if it is on the site', async function () {
       // Fake token handling failure
-      membersService.ssr.exchangeTokenForSession.resolves({});
+      membersService.ssr.exchangeTokenForSession.resolves({ member: {} });
 
       await request(app)
         .get('/members')
@@ -170,7 +174,7 @@ describe('Members Service Middleware', function () {
 
     it('redirects member to referrer param path on signup if it is on the site', async function () {
       // Fake token handling failure
-      membersService.ssr.exchangeTokenForSession.resolves({});
+      membersService.ssr.exchangeTokenForSession.resolves({ member: {} });
 
       await request(app)
         .get('/members')
@@ -201,7 +205,7 @@ describe('Members Service Middleware', function () {
 
     it('does not redirect to referrer param if it is external', async function () {
       // Fake token handling failure
-      membersService.ssr.exchangeTokenForSession.resolves({});
+      membersService.ssr.exchangeTokenForSession.resolves({ member: {} });
 
       await request(app)
         .get('/members')
@@ -224,7 +228,7 @@ describe('Members Service Middleware', function () {
 
     for (const [description, referrer] of offSiteReferrers) {
       it(`does not redirect to referrer param on success: ${description}`, async function () {
-        membersService.ssr.exchangeTokenForSession.resolves({});
+        membersService.ssr.exchangeTokenForSession.resolves({ member: {} });
 
         await request(app)
           .get('/members')

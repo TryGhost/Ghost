@@ -15,6 +15,7 @@ const accountRoutes = require('./account');
 const commentRouter = require('../comments');
 const announcementRouter = require('../announcement');
 const corsMiddleware = require('./middleware/cors');
+const { continueTrace } = require('./middleware/trace-context');
 
 const parseJson = shared.middleware.parseJsonBody({ limit: '100kb' });
 
@@ -30,6 +31,8 @@ module.exports = function setupMembersApp() {
 
   // Support CORS for requests from the frontend
   membersApp.use(corsMiddleware);
+
+  membersApp.use(continueTrace);
 
   // Currently global handling for signing in with ?token= magiclinks
   membersApp.use(middleware.createSessionFromMagicLink);

@@ -233,7 +233,11 @@ describe('Gift Subscriptions', function () {
       const checkoutSession = getLatestCheckoutSession();
 
       assert.ok(checkoutSession, 'Checkout session should be captured');
-      assert.deepEqual(Object.keys(checkoutSession.metadata), ['ghost_gift_id', 'ghost_site_uuid']);
+      assert.deepEqual(Object.keys(checkoutSession.metadata), [
+        'ghost_gift_id',
+        'ghost_site_uuid',
+        'ghost_traceparent',
+      ]);
       const pendingGift = await models.Gift.findOne(
         { id: checkoutSession.metadata.ghost_gift_id },
         { require: true },

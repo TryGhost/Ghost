@@ -479,7 +479,10 @@ const createSessionFromMagicLink = async function createSessionFromMagicLink(req
   });
 
   try {
-    const member = await membersService.ssr.exchangeTokenForSession(req, res);
+    const { member, portalJourney } = await membersService.ssr.exchangeTokenForSession(req, res);
+    if (portalJourney) {
+      searchParams.set('portal_journey', portalJourney);
+    }
     spamPrevention
       .membersAuth()
       .reset({ ip: req.ip, key: spamPrevention.emailKey(member.email) })
@@ -532,6 +535,9 @@ const createSessionFromMagicLink = async function createSessionFromMagicLink(req
           // Add only for non-external URLs
           redirectUrl.searchParams.set('success', 'true');
           redirectUrl.searchParams.set('action', 'signup');
+          if (portalJourney) {
+            redirectUrl.searchParams.set('portal_journey', portalJourney);
+          }
         }
 
         return res.redirect(redirectUrl.href);
