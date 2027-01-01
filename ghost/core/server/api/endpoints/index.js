@@ -55,6 +55,10 @@ module.exports = {
     return apiFramework.pipeline(require('./integrations'), localUtils);
   },
 
+  get privateSiteGrants() {
+    return apiFramework.pipeline(require('./private-site-grants'), localUtils);
+  },
+
   get session() {
     return apiFramework.pipeline(require('./session'), localUtils);
   },

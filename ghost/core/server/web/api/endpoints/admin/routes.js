@@ -129,6 +129,7 @@ module.exports = function apiRoutes() {
   );
 
   router.get('/settings', mw.authAdminApi, http(api.settings.browse));
+  router.get('/settings/private_site_grants', mw.authAdminApi, http(api.privateSiteGrants.read));
   router.put('/settings', mw.authAdminApi, http(api.settings.edit));
   router.post(
     '/settings/access_code/regenerate',

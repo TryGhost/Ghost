@@ -551,4 +551,39 @@ describe('staticTheme', function () {
       assert.equal(options.fallthrough, false);
     });
   });
+
+  describe('serveThemeAsset', function () {
+    function callServeThemeAsset() {
+      return new Promise((resolve) => {
+        staticTheme.serveThemeAsset(req, res, resolve);
+      });
+    }
+
+    it('serves a file under /assets/ without falling through', async function () {
+      req.path = '/assets/built/screen.css';
+
+      await callServeThemeAsset();
+      sinon.assert.calledOnce(expressStaticStub);
+      assert.equal(expressStaticStub.firstCall.args[1].fallthrough, false);
+    });
+
+    for (const path of ['/assets/', '/assets/default.hbs', '/assets/../package.json', '/a.css']) {
+      it(`ends ${path} in a 404`, async function () {
+        req.path = path;
+
+        const err = await callServeThemeAsset();
+        assert.equal(err.statusCode, 404);
+        sinon.assert.notCalled(expressStaticStub);
+      });
+    }
+
+    it('ends in a 404 without an active theme', async function () {
+      activeThemeStub.returns(undefined);
+      req.path = '/assets/built/screen.css';
+
+      const err = await callServeThemeAsset();
+      assert.equal(err.statusCode, 404);
+      sinon.assert.notCalled(expressStaticStub);
+    });
+  });
 });
