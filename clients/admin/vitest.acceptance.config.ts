@@ -73,6 +73,7 @@ const fakeFrameOrigin: BrowserCommand<[origin: string, html: string, delayMs?: n
         setTimeout(resolve, delayMs);
       });
     }
+    await heldFrameLoads.get(page)?.get(fakedOrigin)?.held;
     try {
       await route.fulfill({ contentType: 'text/html', body: html });
     } catch {
@@ -83,10 +84,43 @@ const fakeFrameOrigin: BrowserCommand<[origin: string, html: string, delayMs?: n
   frameFakes.set(page, [...(frameFakes.get(page) ?? []), { matcher, handler }]);
 };
 
+// The pages `fakeFrameOrigin` holds back until the spec releases them, by origin
+type FrameLoadHold = { held: Promise<void>; release: () => void };
+const heldFrameLoads = new WeakMap<BrowserPage, Map<string, FrameLoadHold>>();
+
+const holdFrameLoads: BrowserCommand<[origin: string]> = ({ page }, origin) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const holds = heldFrameLoads.get(page) ?? new Map<string, FrameLoadHold>();
+  holds.set(new URL(origin).origin, { held, release });
+  heldFrameLoads.set(page, holds);
+};
+
+const releaseFrameLoads: BrowserCommand<[origin: string]> = ({ page }, origin) => {
+  const heldOrigin = new URL(origin).origin;
+  heldFrameLoads.get(page)?.get(heldOrigin)?.release();
+  heldFrameLoads.get(page)?.delete(heldOrigin);
+};
+
 const failFrameOrigin: BrowserCommand<[origin: string]> = async ({ page }, origin) => {
   const failedOrigin = new URL(origin).origin;
   const matcher = (url: URL) => url.origin === failedOrigin;
   const handler: FrameRouteHandler = (route) => route.abort('connectionrefused');
+  await page.route(matcher, handler);
+  frameFakes.set(page, [...(frameFakes.get(page) ?? []), { matcher, handler }]);
+};
+
+const fakeFrameFile: BrowserCommand<[url: string, body: string, contentType: string]> = async (
+  { page },
+  url,
+  body,
+  contentType,
+) => {
+  const fakedUrl = new URL(url).href;
+  const matcher = (candidate: URL) => candidate.href === fakedUrl;
+  const handler: FrameRouteHandler = (route) => route.fulfill({ contentType, body });
   await page.route(matcher, handler);
   frameFakes.set(page, [...(frameFakes.get(page) ?? []), { matcher, handler }]);
 };
@@ -240,6 +274,10 @@ const postFrameForm: BrowserCommand<[origin: string, action: string]> = async (
 };
 
 const resetFakeFrameOrigins: BrowserCommand<[]> = async ({ page }) => {
+  for (const { release } of heldFrameLoads.get(page)?.values() ?? []) {
+    release();
+  }
+  heldFrameLoads.delete(page);
   const fakes = frameFakes.get(page) ?? [];
   frameFakes.delete(page);
   await Promise.all(fakes.map(({ matcher, handler }) => page.unroute(matcher, handler)));
@@ -302,6 +340,25 @@ const OUT_OF_PROCESS_FRAME_SPECS = [
 // Web Share is off in Playwright's Chromium, so without it `navigator.canShare` doesn't exist to
 // report whether an app's frame may share.
 const CHROMIUM_ARGS = ['--enable-blink-features=WebShare'];
+
+const BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
+type BrowserName = (typeof BROWSERS)[number];
+
+// Chromium by default. Behaviour that differs between engines, such as how frames are isolated,
+// can be checked with ACCEPTANCE_BROWSERS=chromium,firefox,webkit.
+function acceptanceBrowsers(value: string | undefined): BrowserName[] {
+  const names = (value ?? '')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  const unknown = names.filter((name) => !(BROWSERS as readonly string[]).includes(name));
+  if (unknown.length) {
+    throw new Error(
+      `ACCEPTANCE_BROWSERS: unknown browser ${unknown.join(', ')}; use ${BROWSERS.join(', ')}`,
+    );
+  }
+  return (names.length ? [...new Set(names)] : ['chromium']) as BrowserName[];
+}
 
 export default defineConfig({
   plugins: [tailwindcss() as PluginOption, svgr(), react()],
@@ -367,20 +424,25 @@ export default defineConfig({
         callInFrame,
         failFrameOrigin,
         failModuleLoads,
+        fakeFrameFile,
         fakeFrameOrigin,
         guardFrameNavigations,
+        holdFrameLoads,
         holdModuleLoads,
         postFrameForm,
+        releaseFrameLoads,
         releaseModuleLoads,
         reloadFrame,
         resetModuleRoutes,
         resetFakeFrameOrigins,
       },
       instances: [
-        {
-          browser: 'chromium',
+        ...acceptanceBrowsers(process.env.ACCEPTANCE_BROWSERS).map((browser) => ({
+          browser,
           exclude: [...configDefaults.exclude, ...OUT_OF_PROCESS_FRAME_SPECS],
-        },
+          // CHROMIUM_ARGS are Chromium's own
+          ...(browser === 'chromium' ? {} : { provider: playwright() }),
+        })),
         {
           browser: 'chromium',
           name: 'acceptance (chromium, frames out of process)',

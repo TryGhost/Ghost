@@ -113,7 +113,9 @@ export {
   callAppFrame,
   callHostRaw,
   failFrameOrigin,
+  fakeFrameFile,
   fakeFrameOrigin,
+  holdFrameLoads,
   postFrameForm,
   reloadFrame,
 } from './frames';

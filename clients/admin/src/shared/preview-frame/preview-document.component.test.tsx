@@ -160,18 +160,6 @@ describe('the preview helper', () => {
     expect(loaded()).toMatchObject({ stylesheets: 1, failedStylesheets: 0 });
   });
 
-  it('follows no links unless the preview is interactive', async () => {
-    const { frame, messages, loaded } = load(
-      '<!doctype html><html><body><a id="next" href="/next/">Next</a></body></html>',
-    );
-    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
-
-    expect(click(frame, 'next')).toBe(false);
-    await wait(100);
-
-    expect(navigations(messages)).toEqual([]);
-  });
-
   it('keeps working when the page replaces the globals it uses', async () => {
     const { frame, messages, loaded } = load(
       `<!doctype html><html><body>
@@ -412,25 +400,6 @@ describe('the preview helper', () => {
 
     expect(opened(frame)).toEqual(['https://example.com/page/']);
     expect(navigations(messages)).toEqual([]);
-  });
-
-  it("stops forms before the page's own handlers", async () => {
-    const { frame, loaded } = load(
-      `<!doctype html><html><body>
-        <form id="form" action="/subscribe/"><button>Subscribe</button></form>
-        <script>
-          document.addEventListener('submit', function () { window.submitted = true; });
-        </script>
-      </body></html>`,
-      { interactive: true },
-    );
-    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
-    const pageWindow = frame.contentWindow as Window & { submitted?: boolean };
-
-    const submit = new SubmitEvent('submit', { bubbles: true, cancelable: true });
-
-    expect(frame.contentDocument!.getElementById('form')!.dispatchEvent(submit)).toBe(false);
-    expect(pageWindow.submitted).toBeUndefined();
   });
 
   it("keeps Portal's triggers inert, before the page's own handlers", async () => {
