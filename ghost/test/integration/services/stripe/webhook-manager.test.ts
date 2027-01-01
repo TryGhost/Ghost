@@ -26,7 +26,13 @@ const CREATE_MS = 50;
 const STRIPE_IS_DOWN = [500, { error: { type: 'api_error', message: 'Stripe is down' } }];
 
 type Operation = 'create' | 'update' | 'delete';
-type Endpoint = { id: string; url: string; api_version: string; secret: string };
+type Endpoint = {
+  id: string;
+  url: string;
+  api_version: string;
+  secret: string;
+  enabled_events?: string[];
+};
 
 const operationOf = ({ method, id }: { method: string; id?: string }): Operation => {
   if (method === 'DELETE') {
@@ -165,6 +171,7 @@ describe('Stripe webhook: Ghosts serving one site', function () {
       url: HANDLER_URL,
       api_version: apiVersion,
       secret: 'whsec_old',
+      enabled_events: ['checkout.session.completed'],
     });
 
   async function assertOneNewWebhook(ghosts: Ghost[]) {
@@ -195,6 +202,24 @@ describe('Stripe webhook: Ghosts serving one site', function () {
     assert.deepEqual(calls(), ['update']);
     assertNothingWritten([ghost]);
     assert.deepEqual(await stored(), OLD);
+  });
+
+  it('has Stripe send expired checkouts to a webhook registered before Ghost handled them', async function () {
+    seedOld();
+    await store(OLD);
+
+    await createGhost(OLD).manager.start();
+
+    assert.deepEqual(calls(), ['update']);
+    assert.ok(endpoints()[0].enabled_events?.includes('checkout.session.expired'));
+  });
+
+  it('has Stripe send expired checkouts to a webhook it creates', async function () {
+    await store(NOTHING);
+
+    await createGhost(NOTHING).manager.start();
+
+    assert.ok(endpoints()[0].enabled_events?.includes('checkout.session.expired'));
   });
 
   it('updates the stored webhook from two Ghosts and writes nothing', async function () {

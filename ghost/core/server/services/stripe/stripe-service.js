@@ -171,6 +171,7 @@ module.exports = class StripeService {
       card_update_checkout: cardUpdateCheckoutDeps,
       gift_checkout: giftCheckoutDeps,
       donation_checkout: donationCheckoutDeps,
+      expired_checkout: { tracking },
       subscription: subscriptionDeps,
       invoice: invoiceDeps,
       refund: refundDeps,
