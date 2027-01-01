@@ -297,6 +297,25 @@ describe('Newsletters API', function () {
       });
   });
 
+  it('Can use the system mono font for newsletter titles and body text', async function () {
+    const id = fixtureManager.get('newsletters', 0).id;
+    await agent
+      .put(`newsletters/${id}`)
+      .body({ newsletters: [{ title_font_category: 'mono', body_font_category: 'mono' }] })
+      .expectStatus(200)
+      .expect(({ body }) => {
+        const [newsletter] = body.newsletters;
+        assert.equal(newsletter.title_font_category, 'mono');
+        assert.equal(newsletter.body_font_category, 'mono');
+      });
+
+    // Put the fonts back so later snapshots of this newsletter are unchanged
+    await agent
+      .put(`newsletters/${id}`)
+      .body({ newsletters: [{ title_font_category: 'serif', body_font_category: 'serif' }] })
+      .expectStatus(200);
+  });
+
   it('Can include members, active members & posts counts when editing newsletters', async function () {
     const id = fixtureManager.get('newsletters', 0).id;
     await agent
@@ -316,6 +335,78 @@ describe('Newsletters API', function () {
         'content-version': anyContentVersion,
         etag: anyEtag,
       });
+  });
+
+  it('Can edit the newsletter design options', async function () {
+    const id = fixtureManager.get('newsletters', 0).id;
+    await agent
+      .put(`newsletters/${id}`)
+      .body({
+        newsletters: [
+          {
+            layout: 'card',
+            card_color: '#f5f5f5',
+            card_corners: 'square',
+            content_width: 'narrow',
+            line_spacing: 'loose',
+            divider_style: 'dots',
+            show_byline: false,
+            show_view_in_browser: false,
+          },
+        ],
+      })
+      .expectStatus(200)
+      .expect(({ body }) => {
+        const [newsletter] = body.newsletters;
+        assert.equal(newsletter.layout, 'card');
+        assert.equal(newsletter.card_color, '#f5f5f5');
+        assert.equal(newsletter.card_corners, 'square');
+        assert.equal(newsletter.content_width, 'narrow');
+        assert.equal(newsletter.line_spacing, 'loose');
+        assert.equal(newsletter.divider_style, 'dots');
+        assert.equal(newsletter.show_byline, false);
+        assert.equal(newsletter.show_view_in_browser, false);
+      });
+
+    // Put the design back so later snapshots of this newsletter are unchanged
+    await agent
+      .put(`newsletters/${id}`)
+      .body({
+        newsletters: [
+          {
+            layout: 'flat',
+            card_color: null,
+            card_corners: 'rounded',
+            content_width: 'wide',
+            line_spacing: 'default',
+            divider_style: 'thin',
+            show_byline: true,
+            show_view_in_browser: true,
+          },
+        ],
+      })
+      .expectStatus(200);
+  });
+
+  it('Cannot save an invalid newsletter layout', async function () {
+    const id = fixtureManager.get('newsletters', 0).id;
+
+    await agent
+      .put(`newsletters/${id}`)
+      .body({
+        newsletters: [
+          {
+            layout: 'grid',
+          },
+        ],
+      })
+      .expectStatus(422)
+      .expect(({ body }) => {
+        assert.equal(body.errors[0].type, 'ValidationError');
+      });
+
+    const newsletter = await getNewsletter(id);
+    assert.equal(newsletter.layout, 'flat');
   });
 
   it(`Can't add multiple newsletters with same name`, async function () {

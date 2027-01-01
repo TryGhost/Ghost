@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 import {
   browseResponse,
@@ -124,6 +125,155 @@ describe('Newsletter settings', () => {
       newsletters: [
         { id: activeNewsletter.id, name: updated.name, body_font_category: 'sans_serif' },
       ],
+    });
+  });
+
+  describe('design options', () => {
+    const DESIGN_OPTIONS_ON = { labs: { newsletterDesignOptions: true } };
+    // Core 6.83+ returns these; the newsletter() builder leaves them out, like older servers.
+    const designNewsletter = {
+      ...activeNewsletter,
+      layout: 'flat',
+      card_color: null,
+      card_corners: 'rounded',
+      content_width: 'wide',
+      line_spacing: 'default',
+      divider_style: 'thin',
+      show_byline: true,
+      show_view_in_browser: true,
+    };
+
+    async function expectNoDesignOptions(modal: ReturnType<typeof settingsScreen.newsletterModal>) {
+      await modal.getByRole('tab', { name: 'Content' }).click();
+      await expect.element(modal.getByLabelText('Post title')).toBeVisible();
+      await expect(modal.getByLabelText('Show byline')).toHaveCount(0);
+      await expect(modal.getByLabelText('Show View in browser')).toHaveCount(0);
+
+      await modal.getByRole('tab', { name: 'Design' }).click();
+      await expect.element(modal.getByLabelText('Divider color', { exact: false })).toBeVisible();
+      await expect(modal.getByText('Layout', { exact: true })).toHaveCount(0);
+      await expect(modal.getByRole('combobox', { name: 'Content width' })).toHaveCount(0);
+      await expect(modal.getByText('Line spacing', { exact: true })).toHaveCount(0);
+      await expect(modal.getByText('Divider style', { exact: true })).toHaveCount(0);
+      await expect(modal.getByRole('radio', { name: 'Mobile' })).toHaveCount(0);
+    }
+
+    it('saves the design options with the newsletter', async () => {
+      const updated = {
+        ...designNewsletter,
+        layout: 'card',
+        card_color: '#f4f1ea',
+        card_corners: 'square',
+        content_width: 'narrow',
+        line_spacing: 'loose',
+        divider_style: 'dots',
+        show_byline: false,
+        show_view_in_browser: false,
+        body_font_category: 'mono' as const,
+      };
+      fakeNewsletterWorld([designNewsletter, archivedNewsletter]);
+      const editApi = fakeNewsletterEdit(updated);
+      await renderAdminApp('/settings/newsletters', DESIGN_OPTIONS_ON);
+
+      const modal = await openNewsletter(activeNewsletter.name);
+      await modal.getByRole('tab', { name: 'Content' }).click();
+      await modal.getByRole('button', { name: 'Title section' }).click();
+      await modal.getByLabelText('Show byline').click();
+      await modal.getByLabelText('Show View in browser').click();
+
+      await modal.getByRole('tab', { name: 'Design' }).click();
+      await expect(modal.getByText('Card corners', { exact: true })).toHaveCount(0);
+      await modal.getByRole('radio', { name: 'Card' }).click();
+      await expect.element(modal.getByText('Card corners', { exact: true })).toBeVisible();
+      await modal.getByRole('button', { name: 'Card color' }).click();
+      await page.getByRole('textbox', { name: 'Hex color' }).fill('#f4f1ea');
+      await userEvent.keyboard('{Escape}');
+      await modal
+        .getByLabelText('Card corners', { exact: true })
+        .getByRole('radio', { name: 'Squared' })
+        .click();
+      await modal.getByRole('combobox', { name: 'Content width' }).click();
+      await settingsScreen.selectOption('Narrow').click();
+      await modal.getByTestId('body-font-select').click();
+      await settingsScreen.selectOption('System mono').click();
+
+      await modal.getByRole('button', { name: 'Body', exact: true }).click();
+      await modal.getByRole('radio', { name: 'Loose' }).click();
+      await modal.getByRole('radio', { name: 'Three dots' }).click();
+      await modal.getByRole('button', { name: 'Save', exact: true }).click();
+
+      await expect.element(modal.getByRole('button', { name: 'Saved' })).toBeVisible();
+      expect(editApi.lastRequest?.body).toMatchObject({
+        newsletters: [
+          {
+            id: activeNewsletter.id,
+            layout: 'card',
+            card_color: '#f4f1ea',
+            card_corners: 'square',
+            content_width: 'narrow',
+            line_spacing: 'loose',
+            divider_style: 'dots',
+            show_byline: false,
+            show_view_in_browser: false,
+            body_font_category: 'mono',
+          },
+        ],
+      });
+    });
+
+    it("shows today's controls when the flag is off", async () => {
+      fakeNewsletterWorld([designNewsletter, archivedNewsletter]);
+      await renderAdminApp('/settings/newsletters');
+
+      await expectNoDesignOptions(await openNewsletter(activeNewsletter.name));
+    });
+
+    it('shows a saved mono font as sans-serif and keeps it when the flag is off', async () => {
+      const monoNewsletter = {
+        ...designNewsletter,
+        title_font_category: 'mono' as const,
+        body_font_category: 'mono' as const,
+      };
+      const updated = { ...monoNewsletter, name: 'Renamed newsletter' };
+      fakeNewsletterWorld([monoNewsletter, archivedNewsletter]);
+      const editApi = fakeNewsletterEdit(updated);
+      await renderAdminApp('/settings/newsletters');
+
+      const modal = await openNewsletter(activeNewsletter.name);
+      await modal.getByRole('tab', { name: 'Design' }).click();
+      await expect
+        .element(modal.getByRole('combobox', { name: 'Heading font' }))
+        .toHaveTextContent('Clean sans-serif');
+      await expect
+        .element(modal.getByTestId('body-font-select'))
+        .toHaveTextContent('Clean sans-serif');
+      await modal.getByTestId('body-font-select').click();
+      await expect.element(settingsScreen.selectOption('Elegant serif')).toBeVisible();
+      await expect(settingsScreen.selectOption('System mono')).toHaveCount(0);
+      await userEvent.keyboard('{Escape}');
+
+      await modal.getByRole('tab', { name: 'General' }).click();
+      await modal.getByPlaceholder('Weekly Roundup').fill(updated.name);
+      await modal.getByRole('button', { name: 'Save', exact: true }).click();
+
+      await expect.element(modal.getByRole('button', { name: 'Saved' })).toBeVisible();
+      expect(editApi.lastRequest?.body).toMatchObject({
+        newsletters: [
+          {
+            id: activeNewsletter.id,
+            name: updated.name,
+            title_font_category: 'mono',
+            body_font_category: 'mono',
+          },
+        ],
+      });
+    });
+
+    it("shows today's controls when the server doesn't return the design options", async () => {
+      fakeNewsletterWorld();
+      await renderAdminApp('/settings/newsletters', DESIGN_OPTIONS_ON);
+
+      await expectNoDesignOptions(await openNewsletter(activeNewsletter.name));
     });
   });
 

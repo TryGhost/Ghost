@@ -336,6 +336,8 @@ export class MemberWelcomeEmailRenderer {
       year,
       ctaBgColors: ['grey', 'blue', 'green', 'yellow', 'red', 'pink', 'purple', 'white'],
       ...design,
+      // The shared partials need these values. Welcome emails have no design options, so they keep today's look.
+      ...emailDesign.getEmailDesignOptions(),
       classes: {
         container: 'container',
         content: bodyFontCategory !== 'serif' ? 'post-content-sans-serif' : 'post-content',
