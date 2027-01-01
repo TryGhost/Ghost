@@ -1,6 +1,7 @@
 const errors = require('@tryghost/errors');
 const ghostBookshelf = require('./base');
-const { alias } = require('../lib/filters');
+const { alias, joinsFor } = require('../lib/filters');
+const { relations: schemaRelations } = require('../data/schema/relations');
 
 // `post_id` names the post of the clicked link, through the relation filterRelations() names.
 const linkPost = alias({ post_id: 'link.post_id' });
@@ -33,17 +34,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
     },
 
     filterRelations() {
-      return {
-        link: {
-          // Mongo-knex doesn't support belongsTo relations
-          tableName: 'redirects',
-          tableNameAs: 'link',
-          type: 'manyToMany',
-          joinTable: 'members_click_events',
-          joinFrom: 'id',
-          joinTo: 'redirect_id',
-        },
-      };
+      return joinsFor(schemaRelations.members_click_events, ['link']);
     },
   },
   {
