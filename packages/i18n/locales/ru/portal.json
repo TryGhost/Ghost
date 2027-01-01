@@ -308,6 +308,7 @@
     "Too many attempts try again in {number} days.": "Слишком много попыток. Повторите попытку через {number} д.",
     "Too many attempts try again in {number} hours.": "Слишком много попыток. Повторите попытку через {number} ч.",
     "Too many attempts try again in {number} minutes.": "Слишком много попыток. Повторите попытку через {number} мин.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "Слишком много разных попыток входа, попробуйте ещё раз через {number} д.",
     "Too many different sign-in attempts, try again in {number} hours": "Слишком много разных попыток входа, попробуйте ещё раз через {number} ч.",
     "Too many different sign-in attempts, try again in {number} minutes": "Слишком много разных попыток входа, попробуйте ещё раз через {number} мин.",

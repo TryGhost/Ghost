@@ -1343,21 +1343,15 @@ describe('sendMagicLink', function () {
     });
 
     describe('Rate limiting', function () {
-      beforeAll(async function () {
-        // Adjust rate limits for faster testing
-        // Note: enumeration limit must be higher than per-code limit for the "limits enforced per code" test
+      beforeEach(async function () {
+        // Keep the IP budget above the per-code limit for each test.
         configUtils.set('spam:otc_verification:freeRetries', 2);
         configUtils.set('spam:otc_verification_enumeration:freeRetries', 5);
         await resetRateLimits();
       });
 
-      afterAll(async function () {
+      afterEach(async function () {
         await configUtils.restore();
-        await resetRateLimits();
-      });
-
-      beforeEach(async function () {
-        await dbUtils.truncate('rate_limits');
         await resetRateLimits();
       });
 
@@ -1394,10 +1388,30 @@ describe('sendMagicLink', function () {
           });
       });
 
+      it('requires a fresh code after the final attempt even when the correct code is supplied', async function () {
+        const email = 'member1@test.com';
+        const response = await sendMagicLinkRequest(email, 'signin', true).expectStatus(201);
+        const otcRef = response.body.otc_ref;
+        const code = mockManager.assert.sentEmail({ to: email }).text.match(/\d{6}/)[0];
+        const wrong = code === '000000' ? '000001' : '000000';
+        const verify = (otc) => postWithIntegrityToken('/api/verify-otc').body({ otcRef, otc });
+
+        for (let i = 0; i < 3; i++) {
+          await verify(wrong).expectStatus(400);
+        }
+        const blocked = await verify(code).expectStatus(429);
+        assert.equal(blocked.body.errors[0].code, 'OTC_CODE_ATTEMPTS_RATE_LIMITED');
+
+        const row = await models.SingleUseToken.findOne({ uuid: otcRef });
+        assert.equal(row.get('first_used_at'), null);
+        assert.equal(row.get('used_count'), 0);
+        assert.equal(row.get('otc_used_count'), 0);
+      });
+
       it('Will rate limit OTC verification for specific otcRef', async function () {
         const otcVerificationLimit =
           configUtils.config.get('spam').otc_verification.freeRetries + 1;
-        const otcRef = 'fake-otc-ref-single';
+        const otcRef = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa0';
 
         // Make multiple failed attempts with the *same* otcRef
         for (let i = 0; i < otcVerificationLimit; i++) {
@@ -1444,7 +1458,7 @@ describe('sendMagicLink', function () {
         for (let i = 0; i < otcVerificationLimit; i++) {
           await postWithIntegrityToken('/api/verify-otc')
             .body({
-              otcRef: 'fake-otc-ref-one',
+              otcRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
               otc: '000000',
             })
             .expectStatus(400);
@@ -1453,7 +1467,7 @@ describe('sendMagicLink', function () {
         // First otcRef should be rate limited
         await postWithIntegrityToken('/api/verify-otc')
           .body({
-            otcRef: 'fake-otc-ref-one',
+            otcRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
             otc: '000000',
           })
           .expectStatus(429);
@@ -1461,7 +1475,7 @@ describe('sendMagicLink', function () {
         // But second otcRef should still work (independent counter)
         await postWithIntegrityToken('/api/verify-otc')
           .body({
-            otcRef: 'fake-otc-ref-two',
+            otcRef: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
             otc: '000000',
           })
           .expectStatus(400);

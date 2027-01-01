@@ -65,7 +65,7 @@ jobs:
         working-directory: ghost/core/server/data/tinybird
     services:
       tinybird:
-        image: tinybirdco/tinybird-local:latest@sha256:e66bff70e5f2ec8170dc3e5b611a80bc5fe3559b340c3c3b6af2c59b3478de53
+        image: tinybirdco/tinybird-local:latest@sha256:44dd8678805d12a74e14068242a0ac9fc036f58bf8a1ac92c6c518482b7874d0
         env:
           TB_LOCAL_CSV_WORKERS: '1'
           TB_LOCAL_MCP: 'false'

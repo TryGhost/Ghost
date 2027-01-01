@@ -306,6 +306,7 @@
     "Too many attempts try again in {number} days.": "För många försök, testa igen om {number} dagar.",
     "Too many attempts try again in {number} hours.": "För många försök, testa igen om {number} timmar.",
     "Too many attempts try again in {number} minutes.": "För många försök, testa igen om {number} minuter.",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "För många olika inloggningsförsök, testa igen om {number} dagar.",
     "Too many different sign-in attempts, try again in {number} hours": "För många olika inloggningsförsök, testa igen om {number} timmar.",
     "Too many different sign-in attempts, try again in {number} minutes": "För många olika inloggningsförsök, testa igen om {number} minuter.",

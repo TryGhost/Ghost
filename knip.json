@@ -19,7 +19,7 @@
       ]
     },
     "ghost": {
-      "ignoreDependencies": ["cssnano", "mysql"],
+      "ignoreDependencies": ["mysql"],
       "paths": {
         "#support/*": ["../framework/support/src/*/index.ts"],
         "#foundation/*": ["../framework/foundation/src/*/index.ts"]

@@ -50,7 +50,7 @@
     "eslint": "catalog:",
     "eslint-plugin-ghost": "catalog:",
     "eslint-plugin-no-relative-import-paths": "1.7.3",
-    "eslint-plugin-playwright": "2.12.2",
+    "eslint-plugin-playwright": "2.12.3",
     "express": "catalog:",
     "knex": "catalog:",
     "stripe": "8.222.0",

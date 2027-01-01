@@ -10,6 +10,7 @@ const HALF_HOUR_MS = 30 * 60 * 1000;
 describe('SingleUseTokenProvider', function () {
   let tokenProvider;
   let mockModel;
+  let consumeOTCAttempt;
   const testAuthSecret = 'a'.repeat(128);
 
   const COMMON_TEST_TOKEN = {
@@ -26,7 +27,9 @@ describe('SingleUseTokenProvider', function () {
       save: sinon.stub(),
     };
 
+    consumeOTCAttempt = sinon.stub().resolves();
     tokenProvider = new SingleUseTokenProvider({
+      consumeOTCAttempt,
       SingleUseTokenModel: mockModel,
       validityPeriod: DAY_MS,
       validityPeriodAfterUsage: HOUR_MS,
@@ -185,96 +188,98 @@ describe('SingleUseTokenProvider', function () {
   });
 
   describe('verifyOTC', function () {
-    const testToken = COMMON_TEST_TOKEN;
+    const uuid = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const token = COMMON_TEST_TOKEN.token;
+    let row;
+    let validOTC;
 
-    it('should return true for valid OTC', async function () {
-      const validOTC = tokenProvider.deriveOTC(testToken.uuid, testToken.token);
-
-      mockModel.findOne.resolves({
-        get: sinon.stub().returns(testToken.token),
-      });
-
-      const result = await tokenProvider.verifyOTC(testToken.uuid, validOTC);
-
-      assert.equal(result, true);
-      sinon.assert.calledOnceWithExactly(mockModel.findOne, { uuid: testToken.uuid });
+    beforeEach(function () {
+      row = { uuid, token, created_at: new Date(), otc_used_count: 0 };
+      mockModel.findOne.resolves({ get: (key) => row[key] });
+      validOTC = tokenProvider.deriveOTC(uuid, token);
     });
 
-    it('should return false for invalid OTC', async function () {
-      const invalidOTC = '123456';
-
-      mockModel.findOne.resolves({
-        get: sinon.stub().returns(testToken.token),
-      });
-
-      const result = await tokenProvider.verifyOTC(testToken.uuid, invalidOTC);
-
-      assert.equal(result, false);
-      sinon.assert.calledOnceWithExactly(mockModel.findOne, { uuid: testToken.uuid });
+    it('returns the verified token from a single lookup', async function () {
+      assert.equal(await tokenProvider.verifyOTC(uuid, validOTC), token);
+      sinon.assert.calledOnceWithExactly(mockModel.findOne, { uuid });
+      sinon.assert.calledOnceWithExactly(consumeOTCAttempt, uuid);
+      sinon.assert.callOrder(mockModel.findOne, consumeOTCAttempt);
     });
 
-    it('should return false for non-numeric OTC', async function () {
-      mockModel.findOne.resolves({ get: sinon.stub().returns(testToken.token) });
-
-      const result = await tokenProvider.verifyOTC(testToken.uuid, '12ab56');
-
-      assert.equal(result, false);
+    it('rejects a wrong code for a valid reference', async function () {
+      const wrong = validOTC === '000000' ? '000001' : '000000';
+      assert.equal(await tokenProvider.verifyOTC(uuid, wrong), null);
+      sinon.assert.calledOnceWithExactly(consumeOTCAttempt, uuid);
     });
 
-    it('should return false when token is not found', async function () {
-      const validOTC = tokenProvider.deriveOTC(testToken.uuid, testToken.token);
+    it('propagates a denied attempt before checking even the correct code', async function () {
+      const blocked = new Error('Attempt denied');
+      consumeOTCAttempt.rejects(blocked);
+      const derive = sinon.spy(tokenProvider, 'deriveCounter');
+      await assert.rejects(tokenProvider.verifyOTC(uuid, validOTC), (thrown) => thrown === blocked);
+      sinon.assert.notCalled(derive);
+    });
 
+    it('cannot verify without an attempt limiter', async function () {
+      tokenProvider.consumeOTCAttempt = undefined;
+      assert.equal(await tokenProvider.verifyOTC(uuid, validOTC), null);
+      sinon.assert.notCalled(mockModel.findOne);
+    });
+
+    it('rejects malformed inputs before any lookup', async function () {
+      for (const ref of [
+        null,
+        '',
+        uuid.toUpperCase(),
+        uuid + ' ',
+        uuid.slice(1),
+        'aaaaaaaa-aaaa-1aaa-8aaa-aaaaaaaaaaaa',
+        'aaaaaaaa-aaaa-4aaa-7aaa-aaaaaaaaaaaa',
+        [uuid],
+        {},
+      ]) {
+        assert.equal(await tokenProvider.verifyOTC(ref, validOTC), null);
+      }
+      for (const code of [
+        null,
+        '',
+        '12345',
+        '1234567',
+        '12ab56',
+        '123456 ',
+        123456,
+        [validOTC],
+        {},
+      ]) {
+        assert.equal(await tokenProvider.verifyOTC(uuid, code), null);
+      }
+      sinon.assert.notCalled(mockModel.findOne);
+      sinon.assert.notCalled(consumeOTCAttempt);
+    });
+
+    it('does not accept a database match for a different stored reference', async function () {
+      row.uuid = uuid.toUpperCase();
+      assert.equal(await tokenProvider.verifyOTC(uuid, validOTC), null);
+      sinon.assert.notCalled(consumeOTCAttempt);
+    });
+
+    it('counts a synthetic reference without verifying a code', async function () {
       mockModel.findOne.resolves(null);
-
-      const result = await tokenProvider.verifyOTC('nonexistent-id', validOTC);
-
-      assert.equal(result, false);
-      sinon.assert.calledOnceWithExactly(mockModel.findOne, { uuid: 'nonexistent-id' });
+      assert.equal(await tokenProvider.verifyOTC(uuid, validOTC), null);
+      sinon.assert.calledOnceWithExactly(consumeOTCAttempt, uuid);
     });
 
-    it('should return false when secret is not configured', async function () {
-      const providerNoSecret = new SingleUseTokenProvider({
-        SingleUseTokenModel: mockModel,
-        validityPeriod: DAY_MS,
-        validityPeriodAfterUsage: HOUR_MS,
-        maxUsageCount: 3,
-      });
-
-      const result = await providerNoSecret.verifyOTC(testToken.id, '123456');
-
-      assert.equal(result, false);
-      sinon.assert.notCalled(mockModel.findOne);
+    it('rejects expired and consumed tokens', async function () {
+      row.created_at = new Date(Date.now() - DAY_MS - 1000);
+      assert.equal(await tokenProvider.verifyOTC(uuid, validOTC), null);
+      row.created_at = new Date();
+      row.otc_used_count = 1;
+      assert.equal(await tokenProvider.verifyOTC(uuid, validOTC), null);
     });
 
-    it('should return false when tokenId is missing', async function () {
-      const validOTC = tokenProvider.deriveOTC(testToken.id, testToken.token);
-
-      const result = await tokenProvider.verifyOTC(null, validOTC);
-
-      assert.equal(result, false);
-      sinon.assert.notCalled(mockModel.findOne);
-    });
-
-    it('should return false when OTC is missing', async function () {
-      const result = await tokenProvider.verifyOTC(testToken.id, null);
-
-      assert.equal(result, false);
-      sinon.assert.notCalled(mockModel.findOne);
-    });
-
-    it('should return false when tokenId is empty string', async function () {
-      const validOTC = tokenProvider.deriveOTC(testToken.id, testToken.token);
-
-      const result = await tokenProvider.verifyOTC('', validOTC);
-
-      assert.equal(result, false);
-      sinon.assert.notCalled(mockModel.findOne);
-    });
-
-    it('should return false when OTC is empty string', async function () {
-      const result = await tokenProvider.verifyOTC(testToken.id, '');
-
-      assert.equal(result, false);
+    it('rejects verification without a configured secret', async function () {
+      tokenProvider.secret = undefined;
+      assert.equal(await tokenProvider.verifyOTC(uuid, validOTC), null);
       sinon.assert.notCalled(mockModel.findOne);
     });
   });

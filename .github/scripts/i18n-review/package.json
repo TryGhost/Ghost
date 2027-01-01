@@ -11,13 +11,13 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.22.0",
+    "@anthropic-ai/sdk": "1.25.0",
     "@octokit/rest": "22.0.1"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "eslint": "9.39.5",
-    "globals": "17.15.0"
+    "globals": "17.15.1"
   },
   "engines": {
     "node": ">=22"

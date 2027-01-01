@@ -5,7 +5,7 @@
 
 services:
   analytics:
-    image: ghost/traffic-analytics:1.0.613@sha256:f2d4024f46ad4b606e8b472e01fcc8a0d661c34b172c612d6c0246651148fbb1
+    image: ghost/traffic-analytics:1.0.624@sha256:0b92cc600bdbf43103a734a9113c17c9ecfb31ae637ade732773da9a31a43eab
     container_name: ghost-dev-analytics
     platform: linux/amd64
     command: ['node', '--enable-source-maps', 'dist/server.js']
@@ -39,7 +39,7 @@ services:
         condition: service_completed_successfully
 
   tinybird-local:
-    image: tinybirdco/tinybird-local:latest@sha256:e66bff70e5f2ec8170dc3e5b611a80bc5fe3559b340c3c3b6af2c59b3478de53
+    image: tinybirdco/tinybird-local:latest@sha256:44dd8678805d12a74e14068242a0ac9fc036f58bf8a1ac92c6c518482b7874d0
     container_name: ghost-dev-tinybird
     platform: linux/amd64
     stop_grace_period: 2s

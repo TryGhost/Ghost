@@ -307,6 +307,7 @@
     "Too many attempts try again in {number} days.": "",
     "Too many attempts try again in {number} hours.": "",
     "Too many attempts try again in {number} minutes.": "",
+    "Too many attempts. Use the link in your email or request a new code.": "",
     "Too many different sign-in attempts, try again in {number} days": "",
     "Too many different sign-in attempts, try again in {number} hours": "",
     "Too many different sign-in attempts, try again in {number} minutes": "",

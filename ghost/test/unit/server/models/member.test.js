@@ -37,7 +37,7 @@ describe('Unit: models/member', function () {
 
       assert.equal(
         json.avatar_image,
-        `https://www.gravatar.com/avatar/55502f40dc8b7c769880b10874abc9d0?s=250&r=g&d=blank`,
+        `https://www.gravatar.com/avatar/973dfe463ec85785f5f95af5ba3906eedb2d931c24e69824a89ea65dba4e813b?s=250&r=g&d=blank`,
       );
     });
 

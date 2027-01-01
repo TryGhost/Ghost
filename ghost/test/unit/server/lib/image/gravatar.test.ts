@@ -26,8 +26,24 @@ describe('lib/image: gravatar', function () {
         size: 180,
         rating: 'r',
       }),
-      'https://www.gravatar.com/avatar/ef6dcde5c99bb8f685dd451ccc3e050a?s=180&r=r&d=blank',
+      'https://www.gravatar.com/avatar/bc4e5437f7c5340602d8911237ba56d219cc27e0a57892a77cfceed479521262?s=180&r=r&d=blank',
     );
+  });
+
+  it('hashes the trimmed, lowercase UTF-8 email with SHA-256 in a custom template', function () {
+    const gravatar = new Gravatar({
+      config: {
+        get: () => ({ url: 'https://images.example.com/{hash}/{size}/{rating}/{_default}' }),
+      },
+      request: () => {},
+    });
+
+    for (const email of ['üser@example.com', ' \tÜsEr@Example.COM\n']) {
+      assert.equal(
+        gravatar.url(email, { default: 'identicon' }),
+        'https://images.example.com/bb2984536940d67bd71817ffd698b1eb6aed6dfe86a3843703b1814414c6e40e/250/g/identicon',
+      );
+    }
   });
 
   it('can successfully lookup a gravatar url', async function () {
@@ -50,7 +66,7 @@ describe('lib/image: gravatar', function () {
     assertExists(result.image);
     assert.equal(
       result.image,
-      'https://www.gravatar.com/avatar/ef6dcde5c99bb8f685dd451ccc3e050a?s=250&r=x&d=mp',
+      'https://www.gravatar.com/avatar/bc4e5437f7c5340602d8911237ba56d219cc27e0a57892a77cfceed479521262?s=250&r=x&d=mp',
     );
   });
 

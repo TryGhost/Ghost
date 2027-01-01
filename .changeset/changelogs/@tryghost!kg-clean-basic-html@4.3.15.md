@@ -1,6 +1,8 @@
-## 2.5.5
+## 4.3.15
 
 ### Patch Changes
+
+- Updated dependencies
 
 - Updated dependencies
 

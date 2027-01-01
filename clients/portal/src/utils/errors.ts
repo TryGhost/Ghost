@@ -178,6 +178,10 @@ export function chooseBestErrorMessage(
     throw new TypeError('An error must be supplied with a default message');
   }
 
+  if (readProperty(error, 'code') === 'OTC_CODE_ATTEMPTS_RATE_LIMITED') {
+    return t('Too many attempts. Use the link in your email or request a new code.');
+  }
+
   const message = readProperty(error, 'message');
   if (error instanceof HumanReadableError || message) {
     // A boxed string has the string methods the message is prepared with
