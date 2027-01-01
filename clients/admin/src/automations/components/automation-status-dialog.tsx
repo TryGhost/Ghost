@@ -1,6 +1,7 @@
 import type { AutomationStatus } from '@tryghost/admin-x-framework/api/automations';
 import type { ReactNode } from 'react';
 import { useMembersCount } from '@tryghost/admin-x-framework/api/members';
+import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import { escapeNqlString } from '@tryghost/nql-string';
 import { formatNumber } from '@tryghost/shade/utils';
 import {
@@ -17,6 +18,7 @@ import {
 
 interface AutomationStatusDialogProps {
   triggerLabel?: { id: string; name?: string };
+  triggerSegmentId?: string;
   status: AutomationStatus;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -64,8 +66,49 @@ const LabelPublishDescription = ({ id, name }: { id: string; name?: string }) =>
   );
 };
 
+const SegmentPublishDescription = ({ id }: { id: string }) => {
+  const { data } = useBrowseSegments({ defaultErrorHandler: false });
+  const segment = data?.segments.find((candidate) => candidate.id === id);
+  // Without a filter the hook reports 0, so the count is unknown until the segment loads.
+  const { count: filterCount } = useMembersCount(segment?.filter);
+  const count = segment ? filterCount : null;
+  const segmentName = segment ? (
+    <>
+      the <strong>{segment.name}</strong> segment
+    </>
+  ) : (
+    'the selected segment'
+  );
+
+  if (count === 0) {
+    return (
+      <AlertDialogDescription>
+        Once published, members who join {segmentName} will start this automation.
+      </AlertDialogDescription>
+    );
+  }
+
+  const existingMembers =
+    count === null ? (
+      'members'
+    ) : (
+      <>
+        the <strong className="font-mono tabular-nums">{formatNumber(count)}</strong>{' '}
+        {count === 1 ? 'member' : 'members'}
+      </>
+    );
+
+  return (
+    <AlertDialogDescription>
+      Once published, {existingMembers} already in {segmentName} will start this automation, along
+      with anyone who joins later.
+    </AlertDialogDescription>
+  );
+};
+
 const AutomationStatusDialog = ({
   triggerLabel,
+  triggerSegmentId,
   status,
   open,
   onOpenChange,
@@ -114,6 +157,8 @@ const AutomationStatusDialog = ({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {status === 'active' && triggerLabel ? (
             <LabelPublishDescription {...triggerLabel} />
+          ) : status === 'active' && triggerSegmentId ? (
+            <SegmentPublishDescription id={triggerSegmentId} />
           ) : (
             <AlertDialogDescription>{description}</AlertDialogDescription>
           )}
