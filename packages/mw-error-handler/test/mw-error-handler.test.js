@@ -165,6 +165,9 @@ describe('Prepare Error', function () {
           assert.equal(err.statusCode, 422);
           assert.equal(err.name, 'ValidationError');
           assert.equal(err.message, 'Invalid value');
+          // The raw driver message contains the generated SQL, so it must
+          // not be exposed to clients via context.
+          assert.equal(err.context, undefined);
           assert.equal(err.code, 'ER_WRONG_VALUE');
           assert.equal(err.sqlErrorCode, 'ER_WRONG_VALUE');
           assert.equal(err.sql, 'select anything from anywhere where something = anything;');
@@ -461,3 +464,4 @@ describe('Resource Not Found', function () {
     });
   });
 });
+
