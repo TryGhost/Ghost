@@ -8,6 +8,8 @@ import {
   type AppOverlayHold,
   type AppOverlayTint,
 } from '../../../../src/lib/app-overlay';
+import { ListPage } from '../../../../src/components/page-templates/list-page';
+import { PageHeader } from '../../../../src/components/patterns/page-header';
 import ShadeApp from '../../../../src/shade-app';
 import {
   Dialog,
@@ -138,6 +140,34 @@ describe('a dialog in an app’s overlay', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' });
 
     await waitFor(() => expect(fake.holds[0].released).toBe(true));
+  });
+
+  it('keeps list titles compact inside a desktop app dialog', async () => {
+    setSafeArea(document, '40px');
+    const list = (title: string) => (
+      <ListPage>
+        <ListPage.Header>
+          <PageHeader>
+            <PageHeader.Title>{title}</PageHeader.Title>
+          </PageHeader>
+        </ListPage.Header>
+      </ListPage>
+    );
+    render(
+      <ShadeApp darkMode={false} overlay={fake.overlay}>
+        {list('Podcast')}
+        <Dialog open>
+          <DialogContent>
+            <DialogTitle>Choose episodes</DialogTitle>
+            <DialogDescription>Pick an episode.</DialogDescription>
+            {list('Recent episodes')}
+          </DialogContent>
+        </Dialog>
+      </ShadeApp>,
+    );
+    expect(document.querySelector('[data-large-title]')?.textContent).toBe('Podcast');
+    const heading = await screen.findByRole('heading', { name: 'Recent episodes' });
+    expect(heading.hasAttribute('data-large-title')).toBe(false);
   });
 
   it('renders content a dialog in the overlay portals, such as a popover, in the overlay too', async () => {

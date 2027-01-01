@@ -4,13 +4,18 @@
 
 @custom-variant dark (&:is(.dark *):not(.light *));
 
+/* Pane-based list grids also read these viewport breakpoints from JavaScript. */
+@theme static {
+  --breakpoint-lg: 1024px;
+  --breakpoint-page-wide: 1380px;
+}
+
 @theme {
   /* Breakpoints */
   /* ---------------------------------------------------------------------- */
   --breakpoint-sm: 480px;
   --breakpoint-md: 640px;
   --breakpoint-sidebar: 800px;
-  --breakpoint-lg: 1024px;
   --breakpoint-sidebarlg: 1240px;
   --breakpoint-xl: 1320px;
   --breakpoint-xxl: 1440px;

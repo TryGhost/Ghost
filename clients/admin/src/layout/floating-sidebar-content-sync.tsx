@@ -1,4 +1,5 @@
 import React from 'react';
+import { getListPageContentStart } from '@tryghost/shade/page-templates';
 import {
   FLOATING_SIDEBAR_CLOSED_FOOTPRINT,
   FLOATING_SIDEBAR_CLOSED_SIZE,
@@ -119,13 +120,20 @@ export function FloatingSidebarContentSync({
 
   // The page column's left edge on screen before the pin change, mid-slide included
   const anchorBefore = React.useRef<number | null>(null);
-  const findAnchor = React.useCallback(
-    () => contentRef.current?.querySelector(PAGE_COLUMN_SELECTOR) ?? null,
-    [contentRef],
-  );
+  const measureAnchor = React.useCallback(() => {
+    const content = contentRef.current;
+    if (!content) {
+      return null;
+    }
+    return (
+      getListPageContentStart(content) ??
+      content.querySelector(PAGE_COLUMN_SELECTOR)?.getBoundingClientRect().left ??
+      null
+    );
+  }, [contentRef]);
   const measureBeforePin = React.useCallback(() => {
-    anchorBefore.current = findAnchor()?.getBoundingClientRect().left ?? null;
-  }, [findAnchor]);
+    anchorBefore.current = measureAnchor();
+  }, [measureAnchor]);
 
   // The variables are set before the slide measures where the page lands.
   React.useLayoutEffect(() => {
@@ -175,11 +183,8 @@ export function FloatingSidebarContentSync({
       return;
     }
     // Measured once the slide in flight is cancelled: where it lands
-    const after = before === null ? null : findAnchor()?.getBoundingClientRect().left;
-    const from =
-      before === null || after === undefined || after === null
-        ? inFlightOffset - shift / 2
-        : before - after;
+    const after = before === null ? null : measureAnchor();
+    const from = before === null || after === null ? inFlightOffset - shift / 2 : before - after;
     // Leaves nothing behind once finished (no fill): a transform left on the
     // page would trap its fixed descendants.
     const timing = { duration, easing };
@@ -198,7 +203,7 @@ export function FloatingSidebarContentSync({
       }
     };
     slide.current = animations;
-  }, [duration, easing, findAnchor, gapWidth, ready, slideRef]);
+  }, [duration, easing, measureAnchor, gapWidth, ready, slideRef]);
   React.useEffect(() => {
     const current = slide;
     return () => {

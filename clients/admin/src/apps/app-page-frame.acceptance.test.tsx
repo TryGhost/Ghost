@@ -3,6 +3,9 @@ import { commands, page, userEvent } from 'vitest/browser';
 import {
   allowUnhandledRequests,
   currentUserResponse,
+  fakePosts,
+  fakePostsListScreen,
+  post,
   renderAdminApp,
   settleTransitions,
 } from '@test-utils/acceptance';
@@ -34,14 +37,22 @@ function withNavigation(mode: 'full' | 'compact') {
 const CLASSIC_SCROLLBARS =
   '::-webkit-scrollbar { width: 15px; height: 15px; } ::-webkit-scrollbar-thumb { background: #999; }';
 
-async function shadeAppPage({ tall = false } = {}) {
+async function shadeAppPage({
+  tall = false,
+  listPage = false,
+  inactiveList = false,
+  noTitle = false,
+  episodeTitle = '',
+  episodeDescription = '',
+} = {}) {
+  const rootScroll = listPage && tall ? 'html { overflow-y: scroll; }' : '';
   const script = await commands.bundleFrameScript('src/apps/app-page-frame.test-app.tsx');
   // A closing tag inside the script or the stylesheet would end it early.
   const literal = (value: unknown) => JSON.stringify(value).replaceAll('</', '<\\/');
   return [
     '<!doctype html><html><head><title>Podcast app</title>',
-    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall })};</script>`,
-    `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}</style>`,
+    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle, episodeTitle, episodeDescription })};</script>`,
+    `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}${rootScroll}</style>`,
     '</head><body>',
     `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
     '</body></html>',
@@ -160,6 +171,268 @@ describe('An app’s page beneath Admin’s chrome', () => {
   beforeEach(() => {
     fakeInstallations();
     pointer = { x: 0, y: 0 };
+  });
+
+  describe('list page titles', () => {
+    beforeEach(() => {
+      fakePostsListScreen();
+      fakePosts([post({ title: 'Field notes', status: 'published' })]);
+    });
+
+    for (const [mode, width, docked] of [
+      ['full', 900, false],
+      ['full', 1600, true],
+      ['compact', 1024, false],
+      ['full', 1380, false],
+      ['compact', 1600, false],
+      ['compact', 1600, true],
+    ] as const) {
+      it(`aligns with Posts at ${width}px with ${mode} navigation${docked ? ' and a docked panel' : ''}`, async () => {
+        await page.viewport(width, 800);
+        onTestFinished(() => page.viewport(1280, 720));
+        await openApp(mode, await shadeAppPage({ listPage: true, tall: width === 1024 }));
+        if (docked) {
+          window.ghost!.sidePanel.open(document.createElement('iframe'), { size: 'default' });
+          await expect.poll(() => appsScreen.frame().element().clientWidth).toBeLessThan(1300);
+        }
+        const selector = '[data-large-title]';
+        await expect.poll(() => inApp('rect', selector)).not.toBeNull();
+        await settleTransitions();
+        const title = (await inApp('rect', selector))!;
+        await expect.poll(() => inApp('opacity', selector)).toBe(1);
+        const frame = appsScreen.frame().element().getBoundingClientRect();
+        window.location.hash = '#/posts';
+        await expect.poll(() => document.querySelector(selector)).not.toBeNull();
+        await expect.element(page.getByText('Field notes').first()).toBeVisible();
+        await settleTransitions();
+        const native = document.querySelector(selector)!.getBoundingClientRect();
+        if (width === 900) {
+          // Posts keeps its mobile gutter even though the desktop sidebar is pinned.
+          const list = document.querySelector('[data-list-page="list-page"]')!;
+          expect(native.left - list.getBoundingClientRect().left).toBe(16);
+        }
+        expect(frame.left + title.left).toBeCloseTo(native.left, 0);
+        expect(frame.top + title.top).toBeCloseTo(native.top, 0);
+        expect(title.height).toBeCloseTo(native.height, 0);
+      });
+    }
+
+    it('uses Admin’s page-area type scale on pin and unpin in the app and Posts', async () => {
+      await page.viewport(1280, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await openApp('compact', await shadeAppPage({ listPage: true }));
+      const heading = '[data-large-title]';
+      for (const surface of ['app', 'Posts']) {
+        if (surface === 'Posts') {
+          window.location.hash = '#/posts';
+        }
+        const height = async () =>
+          surface === 'app'
+            ? (await inApp('rect', heading))?.height
+            : document.querySelector(heading)?.getBoundingClientRect().height;
+        await expect.poll(height).toBeGreaterThan(0);
+        const before = await height();
+        await userEvent.keyboard('{Control>}b{/Control}');
+        await expect.poll(sidebarScreen.floatingState).toBe('pinned');
+        await settleTransitions();
+        await expect.poll(height).toBeCloseTo(28 * 1.15, 0);
+        expect(before!).toBeGreaterThan(40);
+        await userEvent.keyboard('{Control>}b{/Control}');
+        await expect.poll(sidebarScreen.floatingState).toBe('closed');
+        await expect.poll(height).toBeCloseTo(before!, 0);
+      }
+    });
+
+    it('applies the new Posts title size at the start of the existing navigation slide', async () => {
+      await page.viewport(1280, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      allowUnhandledRequests();
+      await renderAdminApp('/posts', {
+        labs: { ...labs, admin7Design: true },
+        boot: { browseMe: { response: withNavigation('compact') } },
+      });
+      const heading = page.getByRole('heading', { name: 'Posts' });
+      await expect.element(heading).toBeVisible();
+      await settleTransitions();
+      const slides: Animation[] = [];
+      onTestFinished(holdSlides(window, slides));
+      for (const direction of ['pin', 'unpin']) {
+        const before = heading.element().getBoundingClientRect().left;
+        await userEvent.keyboard('{Control>}b{/Control}');
+        await expect.poll(() => slides.length).toBeGreaterThan(0);
+        for (const slide of slides) {
+          slide.currentTime = 0;
+        }
+        expect(heading.element().getBoundingClientRect().left, direction).toBeCloseTo(before, 0);
+        const firstFrameHeight = heading.element().getBoundingClientRect().height;
+        for (const slide of slides.splice(0)) {
+          slide.finish();
+        }
+        await settleTransitions();
+        expect(heading.element().getBoundingClientRect().height).toBeCloseTo(firstFrameHeight, 1);
+      }
+    });
+
+    it('fits the app title beside its actions at the start of the sidebar slide and restores it on unpin', async () => {
+      await page.viewport(1050, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await openApp(
+        'compact',
+        await shadeAppPage({
+          listPage: true,
+          episodeTitle: 'Behind the scenes of independent publishing',
+        }),
+      );
+      const title = () => inApp('rect', '[data-large-title]');
+      await expect.poll(title).not.toBeNull();
+      const before = (await title())!;
+      await inApp('holdSlides');
+      await userEvent.keyboard('{Control>}b{/Control}');
+      await expect.poll(async () => (await inApp('slides')).length).toBeGreaterThan(0);
+      await inApp('seek', 0);
+      const overlaps = async () => {
+        const heading = (await title())!;
+        const actions = (await inApp('rect', '[data-page-header="actions"]'))!;
+        return heading.left + heading.width > actions.left - 1;
+      };
+      expect(await overlaps()).toBe(false);
+      const pinnedWidth = (await title())!.width;
+      expect(pinnedWidth).toBeLessThan(before.width);
+      await inApp('endSlides');
+      expect((await title())!.width).toBeCloseTo(pinnedWidth, 1);
+      await userEvent.keyboard('{Control>}b{/Control}');
+      await expect.poll(async () => (await title())!.width).toBeCloseTo(before.width, 0);
+    });
+
+    it('keeps the controls beside a title that wraps at its smallest size', async () => {
+      await page.viewport(1050, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await openApp(
+        'full',
+        await shadeAppPage({
+          listPage: true,
+          episodeTitle:
+            'Behind the scenes of independent publishing and the people making their voices heard around the world',
+        }),
+      );
+      await expect.poll(() => inApp('rect', '[data-large-title]')).not.toBeNull();
+      const heading = (await inApp('rect', '[data-large-title]'))!;
+      const column = (await inApp('rect', '[data-page-header="left"]'))!;
+      const actions = (await inApp('rect', '[data-page-header="actions"]'))!;
+      expect(heading.left + heading.width).toBeLessThan(actions.left);
+      expect(column.top).toBeCloseTo(actions.top, 0);
+      expect(heading.height).toBeGreaterThan(actions.height);
+      // The title wraps to two lines. Its last line shares the controls’ centre.
+      expect(heading.top + (3 * heading.height) / 4).toBeCloseTo(
+        actions.top + actions.height / 2,
+        0,
+      );
+    });
+
+    it('keeps the compact title in classic Admin on desktop', async () => {
+      allowUnhandledRequests();
+      await fakeAppPage(installation(), { html: await shadeAppPage({ listPage: true }) });
+      await renderAdminApp(APP_ROUTE, { labs: { ...labs, admin7Design: false } });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      await expect.poll(() => inApp('opacity', '[data-page-header="title"]')).toBe(1);
+      expect(await inApp('rect', '[data-large-title]')).toBeNull();
+    });
+
+    it.each([
+      { label: 'title', noTitle: false, selector: '[data-large-title]' },
+      { label: 'titleless list body', noTitle: true, selector: '[data-list-page="body"]' },
+    ])(
+      'keeps the visible $label in place at the start of each navigation slide',
+      async ({ noTitle, selector }) => {
+        await openApp('full', await shadeAppPage({ listPage: true, inactiveList: true, noTitle }));
+        const content = () => inApp('rect', `#column [data-large-title-host] ${selector}`);
+        await expect.poll(content).not.toBeNull();
+        for (const direction of ['unpin', 'pin']) {
+          await settleTransitions();
+          const before = (await content())!.left;
+          await inApp('holdSlides');
+          await userEvent.keyboard('{Control>}b{/Control}');
+          await expect.poll(async () => (await inApp('slides')).length).toBeGreaterThan(0);
+          await inApp('seek', 0);
+          expect((await content())!.left, direction).toBeCloseTo(before, 0);
+          await inApp('endSlides');
+        }
+      },
+    );
+
+    it.each([
+      { width: 1050, titleCopies: 1, episodeDescription: '' },
+      { width: 900, titleCopies: 3, episodeDescription: '' },
+      {
+        width: 1700,
+        titleCopies: 1,
+        episodeDescription:
+          'Notes from this week’s conversations with independent publishers. '.repeat(24),
+      },
+    ])(
+      'keeps a title readable on both sides of the handover at $width px',
+      async ({ width, titleCopies, episodeDescription }) => {
+        await page.viewport(width, 720);
+        onTestFinished(() => page.viewport(1280, 720));
+        await openApp(
+          'full',
+          await shadeAppPage({
+            tall: true,
+            episodeDescription,
+            listPage: true,
+            episodeTitle:
+              'Behind the scenes of independent publishing and the people making their voices heard around the world. '
+                .repeat(titleCopies)
+                .trim(),
+          }),
+        );
+        const large = '[data-large-title]';
+        const compact = '[data-page-header="title"]';
+        await expect.poll(() => inApp('opacity', large)).toBe(1);
+        const header = (await inApp('rect', '[data-list-page="header"]'))!;
+        const heading = (await inApp('rect', large))!;
+        if (titleCopies > 1) {
+          expect(header.top - heading.top).toBeGreaterThan(20);
+        }
+        if (episodeDescription) {
+          const description = (await inApp('rect', '[data-page-header="description"]'))!;
+          expect(description.top).toBeGreaterThanOrEqual(heading.top + heading.height);
+        }
+        const beforeHandover = Math.ceil(Math.min(header.top, heading.top)) - 1;
+        const frameHeight = appsScreen.frame().element().clientHeight;
+        for (const [offset, visible, hidden] of [
+          [beforeHandover, large, compact],
+          [beforeHandover + 2, compact, large],
+          [beforeHandover, large, compact],
+        ] as const) {
+          await inApp('scrollTo', offset);
+          await expect.poll(async () => (await inApp('scroll')).y).toBe(offset);
+          await expect.poll(() => inApp('opacity', visible)).toBe(1);
+          expect(await inApp('opacity', hidden)).toBe(0);
+          const title = (await inApp('rect', visible))!;
+          expect(title.top).toBeGreaterThanOrEqual(0);
+          expect(title.top + title.height).toBeLessThan(frameHeight);
+        }
+      },
+    );
+
+    it('hands the title to the sticky header on scroll and uses the compact header in mobile Admin', async () => {
+      await openApp('full', await shadeAppPage({ listPage: true, tall: true }));
+      const heading = '[data-large-title]';
+      await expect.poll(() => inApp('rect', heading)).not.toBeNull();
+      await userEvent.wheel(appsScreen.frame(), { delta: { y: 450 } });
+      await expect
+        .poll(async () => (await inApp('rect', '[data-list-page="header"]'))?.top)
+        .toBe(0);
+      await expect.poll(() => inApp('opacity', heading)).toBe(0);
+      await expect.poll(() => inApp('opacity', '[data-page-header="title"]')).toBe(1);
+      await userEvent.wheel(appsScreen.frame(), { delta: { y: -450 } });
+      await expect.poll(() => inApp('opacity', heading)).toBe(1);
+      await page.viewport(800, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await expect.poll(() => inApp('rect', heading)).toBeNull();
+      await expect.poll(() => inApp('rect', '[data-page-header="title"]')).not.toBeNull();
+    });
   });
 
   describe('Admin 7’s navigation', () => {

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { getListPageContentStart } from './list-page-content-start';
 import { getFloatingSidebarTiming } from '@/components/ui/floating-sidebar-metrics';
 
 const SLIDING_ATTRIBUTE = 'data-ghost-safe-area-sliding';
@@ -18,6 +19,10 @@ function horizontalInsets(document: Document, style: string | null) {
 }
 
 function pageStart(app: HTMLElement) {
+  const listStart = getListPageContentStart(app);
+  if (listStart !== undefined) {
+    return listStart;
+  }
   const column = app.querySelector(PAGE_COLUMN_SELECTOR);
   if (column) {
     return column.getBoundingClientRect().left;
