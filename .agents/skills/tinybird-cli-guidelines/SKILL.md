@@ -27,11 +27,7 @@ Guidance for using the Tinybird CLI (tb) for local development, deployments, dat
 - `rules/build-deploy.md`
 - `rules/local-development.md`
 - `rules/branch-development.md`
-- `rules/ci-cd.md`
 - `rules/data-operations.md`
-- `rules/append-data.md`
-- `rules/mock-data.md`
-- `rules/tokens.md`
 - `rules/secrets.md`
 
 ## Quick Reference
