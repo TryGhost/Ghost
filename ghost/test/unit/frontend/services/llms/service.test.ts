@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import UrlUtils from '@tryghost/url-utils';
 import {
   createLlmsService,
   // @ts-expect-error This module lacks type definitions.
@@ -154,6 +155,14 @@ describe('Unit: frontend/services/llms/service', function () {
     };
   }
 
+  function createSubdirUrlUtils() {
+    return new UrlUtils({
+      getSubdir: () => '/blog',
+      getSiteUrl: () => 'https://example.com/blog/',
+      getAdminUrl: () => 'https://example.com',
+    });
+  }
+
   function createService(opts: ServiceOptions = {}) {
     const pages = opts.pages || [];
     const posts = opts.posts || [];
@@ -293,7 +302,7 @@ describe('Unit: frontend/services/llms/service', function () {
 
     assert.match(llmsFullTxt, /## Pages/);
     assert.doesNotMatch(llmsFullTxt, /## Posts/);
-    assert.match(llmsFullTxt, /Truncated after 5 MiB/);
+    assert.match(llmsFullTxt, /Truncated after 5 MiB\. Use `\/sitemap\.xml`/);
   });
 
   it('limits llms-full.txt to the latest 500 posts', async function () {
@@ -305,7 +314,7 @@ describe('Unit: frontend/services/llms/service', function () {
       type: 'post',
     }));
     const urlMap = Object.fromEntries(
-      posts.map((post) => [post.id, `https://example.com/${post.slug}/`]),
+      posts.map((post) => [post.id, `https://example.com/blog/${post.slug}/`]),
     );
 
     const api = createFakeApi([], posts, urlMap);
@@ -319,7 +328,7 @@ describe('Unit: frontend/services/llms/service', function () {
       return browsePosts(options);
     };
 
-    const service = createService({ api });
+    const service = createService({ api, urlUtils: createSubdirUrlUtils() });
 
     const llmsFullTxt = await service.getLlmsFullTxt();
 
@@ -327,7 +336,10 @@ describe('Unit: frontend/services/llms/service', function () {
     assert.match(llmsFullTxt, /### Post 499/);
     assert.doesNotMatch(llmsFullTxt, /### Post 500/);
     assert.match(llmsFullTxt, /Includes the latest 500 public posts/);
-    assert.match(llmsFullTxt, /Use `\/sitemap\.xml` for the complete archive of public content/);
+    assert.match(
+      llmsFullTxt,
+      /Use `\/blog\/sitemap\.xml` for the complete archive of public content/,
+    );
   });
 
   it('computes fresh output on every call (no cache)', async function () {
@@ -553,6 +565,47 @@ describe('Unit: frontend/services/llms/service', function () {
       llmsTxt,
       /## Optional[\s\S]*\[Full content of pages and posts\]\(http:\/\/127\.0\.0\.1:\d+\/llms-full\.txt\)/m,
     );
+  });
+
+  it('points the llms.txt intro at llms-full.txt under the subdirectory', async function () {
+    const service = createService({ urlUtils: createSubdirUrlUtils() });
+
+    const llmsTxt = await service.getLlmsTxt();
+
+    assert.match(llmsTxt, /Use `\/blog\/llms-full\.txt` for consolidated page and post context\./);
+  });
+
+  it('prefixes the .md example path with the subdirectory', async function () {
+    const service = createService({ urlUtils: createSubdirUrlUtils() });
+
+    const llmsTxt = await service.getLlmsTxt();
+    const llmsFullTxt = await service.getLlmsFullTxt();
+
+    assert.match(llmsTxt, /\(for example, `\/blog\/example-post\.md`\)/);
+    assert.match(llmsFullTxt, /\(for example, `\/blog\/example-post\.md`\)/);
+  });
+
+  it('points the truncation footer at the sitemap under the subdirectory and stays within budget', async function () {
+    const service = createService({
+      pages: [
+        {
+          id: 'page-a',
+          title: 'Large Page',
+          slug: 'large-page',
+          html: `<p>${'x'.repeat(2000)}</p>`,
+          plaintext: 'large page body',
+          type: 'page',
+        },
+      ],
+      fullTxtBudget: 1024,
+      urlUtils: createSubdirUrlUtils(),
+      urlMap: { 'page-a': 'https://example.com/blog/large-page/' },
+    });
+
+    const llmsFullTxt = await service.getLlmsFullTxt();
+
+    assert.match(llmsFullTxt, /Truncated after 5 MiB\. Use `\/blog\/sitemap\.xml`/);
+    assert.ok(Buffer.byteLength(llmsFullTxt, 'utf8') <= 1024);
   });
 
   it('includes the .md discoverability line in llms-full.txt', async function () {
