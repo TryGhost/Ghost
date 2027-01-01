@@ -74,10 +74,7 @@ export const authenticateContentApiKey = async function authenticateContentApiKe
 
     next();
   } catch (err) {
-    if (err instanceof errors.HostLimitError) {
-      next(err);
-    } else {
-      next(new errors.InternalServerError({ err: err as Error }));
-    }
+    // The error handler turns anything unexpected into the same 500 every route gives
+    next(err);
   }
 };

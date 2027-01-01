@@ -173,20 +173,21 @@ describe('Session Service', function () {
   });
 
   describe('logout', function () {
-    it('calls next with InternalServerError if removeSessionForUser errors', function () {
+    it('passes a removeUserForSession error to the error handler unchanged', function () {
       const { promise, resolve } = Promise.withResolvers();
       const req = fakeReq();
       const res = fakeRes();
+      const failure = new Error('oops');
       const middleware = SessionMiddlware({
         sessionService: {
           removeUserForSession: function () {
-            return Promise.reject(new Error('oops'));
+            return Promise.reject(failure);
           },
         },
       });
 
       middleware.logout(req, res, function next(err) {
-        assert.equal(err.errorType, 'InternalServerError');
+        assert.equal(err, failure);
         resolve();
       });
       return promise;
