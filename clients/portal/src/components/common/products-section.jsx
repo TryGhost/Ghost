@@ -620,12 +620,12 @@ function ProductCardTrialDays({ trialDays, discount, selectedInterval }) {
   return null;
 }
 
-function ProductCardPrice({ product }) {
+function ProductCardPrice({ product, showTrial }) {
   const { selectedInterval } = useContext(ProductsContext);
   const { site } = useContext(AppContext);
   const monthlyPrice = product.monthlyPrice;
   const yearlyPrice = product.yearlyPrice;
-  const trialDays = product.trial_days;
+  const trialDays = showTrial ? product.trial_days : null;
   const activePrice = selectedInterval === 'month' ? monthlyPrice : yearlyPrice;
   const alternatePrice = selectedInterval === 'month' ? yearlyPrice : monthlyPrice;
   const interval = activePrice.interval === 'year' ? t('year') : t('month');
@@ -847,7 +847,7 @@ function ProductCard({ product, products, selectedInterval, handleChooseSignup, 
       >
         <div className="gh-portal-product-card-header">
           <h4 className="gh-portal-product-name">{product.name}</h4>
-          <ProductCardPrice product={product} />
+          <ProductCardPrice product={product} showTrial={true} />
         </div>
         <div className="gh-portal-product-card-details">
           <div className="gh-portal-product-card-detaildata">
@@ -1194,7 +1194,8 @@ function ChangeProductCard({ product, onPlanSelect }) {
     >
       <div className="gh-portal-product-card-header">
         <h4 className="gh-portal-product-name">{product.name}</h4>
-        <ProductCardPrice product={product} />
+        {/* Only paid members see this card. Changing plan charges them today, with no trial. */}
+        <ProductCardPrice product={product} showTrial={false} />
       </div>
       <div className="gh-portal-product-card-details">
         <div className="gh-portal-product-card-detaildata">
