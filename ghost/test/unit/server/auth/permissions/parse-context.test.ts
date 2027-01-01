@@ -205,6 +205,25 @@ describe('Permissions', function () {
         assert.equal(parsed.public, true);
       });
 
+      it('keeps a member public, beside a content key or alone', function () {
+        const member = { email: 'member@example.com' };
+        const withKey = parseContext({
+          api_key: contentKey,
+          member: { sub: member.email },
+          principal: { kind: 'member', method: 'members_token', member },
+        });
+        const withSession = parseContext({
+          member: { id: '1', email: member.email },
+          principal: { kind: 'member', method: 'member_session', member },
+        });
+
+        assert.equal(withKey.public, true);
+        assert.deepEqual(withKey.member, { sub: member.email });
+        assert.equal(withKey.principal?.kind, 'member');
+        assert.equal(withSession.public, true);
+        assert.deepEqual(withSession.member, { id: '1', email: member.email });
+      });
+
       it('never treats an internal principal as public', function () {
         const parsed = parseContext({ principal: { kind: 'internal' } });
 

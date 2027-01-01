@@ -45,6 +45,24 @@ const appPrincipal = (roles: string[] | null, scopes: string[] | undefined): Pri
   scopes: scopes as string[],
 });
 
+const memberToken: Principal = {
+  kind: 'member',
+  method: 'members_token',
+  member: { email: 'member@example.com' },
+  apiKey: {
+    id: 'key',
+    type: 'content',
+    user_id: null,
+    integration_id: 'integration',
+    role: null,
+  },
+};
+const memberSession: Principal = {
+  kind: 'member',
+  method: 'member_session',
+  member: { email: 'member@example.com' },
+};
+
 const noPermission = { errorType: 'NoPermissionError' };
 
 describe('Authorization policy', function () {
@@ -82,9 +100,11 @@ describe('Authorization policy', function () {
       assert.equal(capabilities(integration('Owner')).granted.size, 0);
     });
 
-    it('grants a content key and an anonymous request nothing', function () {
+    it('grants a content key, an anonymous request and a member nothing', function () {
       assert.equal(capabilities(integration(null)).granted.size, 0);
       assert.equal(capabilities({ kind: 'anonymous' }).granted.size, 0);
+      assert.equal(capabilities(memberToken).granted.size, 0);
+      assert.equal(capabilities(memberSession).granted.size, 0);
     });
 
     it('grants an app with no user exactly its scopes', function () {
@@ -268,6 +288,13 @@ describe('Authorization policy', function () {
     it('refuses a key that is not granted', async function () {
       await assert.rejects(authorize(user(['Author']), 'edit', 'setting'), noPermission);
       await assert.rejects(authorize({ kind: 'anonymous' }, 'browse', 'post'), noPermission);
+    });
+
+    it('refuses a member what it refuses an anonymous request', async function () {
+      for (const principal of [memberToken, memberSession]) {
+        await assert.rejects(authorize(principal, 'browse', 'post'), noPermission);
+        await assert.rejects(authorize(principal, 'edit', 'post'), noPermission);
+      }
     });
 
     it('refuses a granted key the scopes lack, even for Owner', async function () {
