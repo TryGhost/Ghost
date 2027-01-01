@@ -158,7 +158,7 @@ catalog:
   clsx: 2.1.1
   commander: 15.1.0
   concurrently: 10.1.0
-  country-flag-icons: 1.6.20
+  country-flag-icons: 1.6.22
   css-tree: 3.2.1
   dependency-cruiser: ^18.1.1
   dequal: 2.0.3
