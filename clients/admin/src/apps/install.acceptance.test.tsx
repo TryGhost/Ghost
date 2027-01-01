@@ -148,7 +148,7 @@ describe('Installing an app', () => {
     await expect
       .element(appsScreen.accessItems().first())
       .toMatchTextContent(
-        'Posts and pagesList, search and read every post and page, drafts included.Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
+        'Posts and pagesList, search and read every post and page, drafts included.Edit posts and pages, including ones already published.',
       );
     await expect
       .element(appsScreen.accessItems().nth(1))
@@ -255,9 +255,7 @@ describe('Installing an app', () => {
 
     // A new scope is marked where it's listed.
     await expect(appsScreen.newAccess()).toHaveCount(1);
-    await expect
-      .element(appsScreen.newAccess())
-      .toMatchTextContent('Edit, publish and email posts and pages');
+    await expect.element(appsScreen.newAccess()).toMatchTextContent('Edit posts and pages');
     await expect
       .element(appsScreen.removedAccess())
       .toMatchTextContent('No longer requiresTiersList your tiers and their prices.');

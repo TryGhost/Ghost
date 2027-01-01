@@ -87,9 +87,7 @@ test.describe('Ghost Admin - App access approval', () => {
 
     await expect(appPage.needsApproval).toBeVisible();
     await expect(appPage.frame).toHaveCount(0);
-    await expect(appPage.installDialog.newAccess).toContainText(
-      'Edit, publish and email posts and pages',
-    );
+    await expect(appPage.installDialog.newAccess).toContainText('Edit posts and pages');
     // Until it's approved, the installation stays suspended on what was approved before.
     expect(await storedInstallation(page.request, installationId)).toMatchObject({
       status: 'suspended',
@@ -110,8 +108,6 @@ test.describe('Ghost Admin - App access approval', () => {
     await detailsPage.gotoDetails(installationId);
     await expect(detailsPage.historyTitle(0)).toHaveText(/^Changes approved/);
     await detailsPage.openHistoryEntry(0);
-    await expect(detailsPage.historyEntries.first()).toContainText(
-      'Edit, publish and email posts and pages',
-    );
+    await expect(detailsPage.historyEntries.first()).toContainText('Edit posts and pages');
   });
 });

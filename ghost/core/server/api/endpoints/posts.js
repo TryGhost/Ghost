@@ -7,7 +7,8 @@ const contentImportService = require('../../services/content-import');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
 const { posts } = require('./utils/serializers/output/schemas/api-contracts/admin');
-const unsafeAttrs = ['status', 'authors', 'visibility'];
+// The fields of a write the permission check reads, for its role and scope rules
+const unsafeAttrs = ['status', 'authors', 'visibility', 'published_at'];
 const postFilterTransforms = [
   narrow(f.eq('type', 'post')),
   defaultUnless(
