@@ -540,8 +540,9 @@ describe('AutomationEditor', () => {
         </React.Suspense>,
       );
       const initialLocation = committedLocation;
-      const originalNameField = screen.getByRole('textbox', { name: 'Automation name' });
       try {
+        fireEvent.click(screen.getByRole('button', { name: /^Free member signed up/ }));
+        const originalNameField = screen.getByRole('textbox', { name: 'Automation name' });
         fireEvent.change(originalNameField, { target: { value: 'First automation' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(window.location.hash).toBe('#/automations/created'));
@@ -562,6 +563,7 @@ describe('AutomationEditor', () => {
         expect(originalNameField).toHaveValue('First automation');
 
         window.location.hash = '#/automations/new';
+        fireEvent.click(await screen.findByRole('button', { name: /^Free member signed up/ }));
         await waitFor(() =>
           expect(screen.getByRole('textbox', { name: 'Automation name' })).toHaveValue(
             'New Automation',

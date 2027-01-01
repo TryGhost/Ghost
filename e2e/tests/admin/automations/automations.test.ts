@@ -155,8 +155,6 @@ test.describe('Ghost Admin - Automations', () => {
   });
 
   test.describe('label added', () => {
-    test.use({ labs: { automations: true } });
-
     test('label added to a member sends the published automation email', async ({
       page,
       browser,

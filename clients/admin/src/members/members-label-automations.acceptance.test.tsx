@@ -15,7 +15,7 @@ import {
 import { deferred } from '@/utils/deferred';
 import { membersScreen } from './members.screen';
 
-const flags = { automations: true, automationsLeadMagnets: true };
+const flags = { automations: true };
 const dialog = () => page.getByRole('dialog');
 const button = (name: string) => dialog().getByRole('button', { name, exact: true });
 const bulkResult = { meta: { stats: { successful: 2, unsuccessful: 0 } } };

@@ -16,7 +16,6 @@ export interface ActiveLabelAutomation {
 /** Loads trigger references for label workflows, without retaining email graphs. */
 export function useActiveLabelAutomations({ enabled }: { enabled: boolean }) {
   const automationsEnabled = useFeatureFlag('automations');
-  const leadMagnetsEnabled = useFeatureFlag('automationsLeadMagnets');
   const fetchApi = useFetchApi();
   async function readAutomationTriggers({ id, signal }: { id: string; signal: AbortSignal }) {
     try {
@@ -34,7 +33,7 @@ export function useActiveLabelAutomations({ enabled }: { enabled: boolean }) {
     }
   }
 
-  const shouldCheck = enabled && automationsEnabled && leadMagnetsEnabled;
+  const shouldCheck = enabled && automationsEnabled;
   const query = useQuery({
     // Shares invalidation with automation edits, without mixing browse/detail cache shapes.
     queryKey: ['AutomationsResponseType', 'label-triggers'],
@@ -64,7 +63,7 @@ export function useActiveLabelAutomations({ enabled }: { enabled: boolean }) {
   });
 
   async function checkActiveLabelAutomations() {
-    if (!automationsEnabled || !leadMagnetsEnabled) {
+    if (!automationsEnabled) {
       return [];
     }
     const result = await query.refetch({ throwOnError: true, cancelRefetch: false });
