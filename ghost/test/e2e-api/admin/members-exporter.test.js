@@ -9,6 +9,7 @@ const {
 const { anyContentVersion, anyString } = matchers;
 
 const crypto = require('crypto');
+const ObjectId = require('bson-objectid').default;
 const Papa = require('papaparse');
 const models = require('../../../core/server/models');
 const moment = require('moment');
@@ -390,6 +391,44 @@ describe('Members API — exportCSV', function () {
       },
       [`filter=label:${labels[0].get('slug')}`, 'filter=subscribed:false'],
     );
+  });
+
+  it('Can export every label and tier of a member with many of them', async function () {
+    // MySQL cuts a GROUP_CONCAT off at 1024 characters by default, which is 41 ids
+    const names = Array.from({ length: 45 }, (_, i) => `Many ${String(i).padStart(2, '0')}`);
+    const member = await createMember({ labels: names.map((name) => ({ name })) });
+    const manyTiers = await Promise.all(
+      names.map((name) =>
+        models.Product.add({
+          name,
+          type: 'paid',
+          active: true,
+          visibility: 'none',
+          currency: 'usd',
+          monthly_price: 500,
+          yearly_price: 5000,
+        }),
+      ),
+    );
+
+    try {
+      await db.knex('members_products').insert(
+        manyTiers.map((tier) => ({
+          id: ObjectId().toHexString(),
+          member_id: member.id,
+          product_id: tier.id,
+        })),
+      );
+
+      await testOutput(member, (row) => {
+        assert.deepEqual(row.labels.split(',').sort(), names);
+        assert.deepEqual(row.tiers.split(',').sort(), names);
+      });
+    } finally {
+      await db.knex('members_products').where('member_id', member.id).del();
+      await db.knex('products').whereIn('name', names).del();
+      await db.knex('labels').whereIn('name', names).del();
+    }
   });
 
   it('Can export comped', async function () {
