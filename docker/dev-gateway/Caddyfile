@@ -45,6 +45,23 @@
 		}
 	}
 
+	# Telemetry - proxy public app telemetry to a local ingest service, only
+	# when TELEMETRY_PROXY_TARGET names one. Does what a host's gateway
+	# does: strips the prefix and names the site itself, replacing any
+	# X-Ghost-Site-Id the browser sent, without passing on the reader's IP.
+	# Handles paths like /.ghost/telemetry/* or /blog/.ghost/telemetry/*
+	@telemetry_paths {
+		path_regexp telemetry_match ^(.*)/\.ghost/telemetry(/.*)$
+		expression `{env.TELEMETRY_PROXY_TARGET} != ""`
+	}
+	handle @telemetry_paths {
+		rewrite * {re.telemetry_match.2}
+		reverse_proxy {env.TELEMETRY_PROXY_TARGET} {
+			header_up X-Ghost-Site-Id ghost-dev
+			header_up -X-Forwarded-For
+		}
+	}
+
 	# ActivityPub API - proxy activityPub requests to activityPub service (running in separate project)
 	# Requires activitypub containers to be running via the ActivityPub project's docker-compose
 	#
