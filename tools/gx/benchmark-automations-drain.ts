@@ -110,8 +110,14 @@ async function loadRuntime() {
   const automationsApi2 = createAutomationsApi2({
     domainEvents: { dispatch: () => {} },
     fakeWaitHoursMultiplier: 1,
+    getTinybirdClient: () => null,
     labs: { isSet: () => true },
     repository: createDatabaseAutomationsRepository2({ knex }),
+    urlUtils: {
+      transformReadyToAbsolute: () => {
+        throw new Error('The drain benchmark does not browse action links.');
+      },
+    },
   });
   const automationsApi: Parameters<typeof poll>[0]['automationsApi'] = {
     ...createDatabaseAutomationsRepository({ knex }),

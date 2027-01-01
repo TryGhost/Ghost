@@ -4,7 +4,7 @@ import sinon from 'sinon';
 
 import { AutomationEmailAnalyticsBatchProcessor } from '../../../../../core/server/services/email-analytics/automation-email-analytics-batch-processor';
 import { EventProcessingResult } from '../../../../../core/server/services/email-analytics/event-processing-result';
-import type { AutomatedEmailRecipientWithMailgunId } from '../../../../../core/server/services/automations/automations-repository';
+import type { AutomatedEmailRecipientWithMailgunId } from '../../../../../core/server/services/automations/automations-repository-2';
 
 function buildRecipient(
   overrides: Partial<AutomatedEmailRecipientWithMailgunId> = {},

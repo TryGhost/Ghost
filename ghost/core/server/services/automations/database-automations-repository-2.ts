@@ -1,10 +1,16 @@
+import { automationTriggerRuleSchema } from './trigger-rules';
 import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
-import { toDatabaseDate } from '#support/database';
+import { DbDate, toDatabaseDate } from '#support/database';
 import type { AutomationsRepository2 } from './automations-repository-2';
 
 type Connection = Knex | Knex.Transaction;
+
+const actionLinkRowSchema = z.object({
+  url: z.string(),
+  clicked_count: z.coerce.number().int().nonnegative(),
+});
 
 const emailRecipientIdRowSchema = z.object({
   id: z.string(),
@@ -33,6 +39,34 @@ const nextActionRevisionRowSchema = z.discriminatedUnion('type', [
 const firstActionRevisionRowSchema = nextActionRevisionRowSchema.and(
   z.object({ automation_id: z.string() }),
 );
+
+const claimedStepBaseSchema = z.object({
+  id: z.string(),
+  locked_by: z.string(),
+  automation_run_id: z.string(),
+  automation_id: z.string(),
+  automation_status: z.enum(['active', 'inactive', 'archived']),
+  member_id: z.string().nullable(),
+  member_email: z.string(),
+  action_id: z.string(),
+  automation_action_revision_id: z.string(),
+  ready_at: DbDate,
+  priority: z.number(),
+  step_attempts: z.number(),
+});
+
+const claimedStepSchema = z.discriminatedUnion('type', [
+  claimedStepBaseSchema.extend({
+    type: z.literal('wait'),
+    wait_hours: z.number(),
+  }),
+  claimedStepBaseSchema.extend({
+    type: z.literal('send_email'),
+    email_subject: z.string(),
+    email_lexical: z.string(),
+    email_design_setting_id: z.string().nullable(),
+  }),
+]);
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -182,6 +216,17 @@ export const createDatabaseAutomationsRepository2 = ({
   knex: Knex;
 }>) => {
   return {
+    async automationExists(connection, automationId) {
+      return !!(await connection('automations').where({ id: automationId }).first('id'));
+    },
+
+    async automationHasAction(connection, automationId, actionId) {
+      return !!(await connection('automation_actions')
+        .where({ id: actionId, automation_id: automationId })
+        .whereNull('deleted_at')
+        .first('id'));
+    },
+
     async clearLabelReferences(connection, labelId) {
       await connection('automation_trigger_rules')
         .where('label_id', labelId)
@@ -203,6 +248,16 @@ export const createDatabaseAutomationsRepository2 = ({
         .orderBy('id')
         .forUpdate();
       return z.array(z.object({ id: z.string(), email: z.string() })).parse(rows);
+    },
+
+    async findAutomatedEmailRecipientsByMailgunIds(connection, mailgunMessageIds) {
+      if (mailgunMessageIds.length === 0) {
+        return [];
+      }
+      return await connection('automated_email_recipients')
+        .select('id', 'mailgun_message_id', 'automation_action_revision_id')
+        .whereNotNull('automation_action_revision_id')
+        .whereIn('mailgun_message_id', mailgunMessageIds);
     },
 
     async findAutomationMemberEnrollments(connection, automationIds, memberIds) {
@@ -228,6 +283,8 @@ export const createDatabaseAutomationsRepository2 = ({
           member_id: memberId,
           track_clicks: true,
         })
+        .orderByRaw('clicked_at IS NULL ASC')
+        .orderBy('id', 'asc')
         .forUpdate()
         .first();
       return row === undefined ? undefined : emailRecipientClickRowSchema.parse(row);
@@ -318,6 +375,50 @@ export const createDatabaseAutomationsRepository2 = ({
       return row ? nextActionRevisionRowSchema.parse(row) : null;
     },
 
+    async findNextPendingReadyAt(trx, staleLockCutoff) {
+      const [readyAt] = await trx<{ ready_at: Date }>('automation_run_steps')
+        .where('status', 'pending')
+        .where((builder) => {
+          builder.whereNull('locked_by').orWhere('locked_at', '<', toDatabaseDate(staleLockCutoff));
+        })
+        .orderBy('ready_at')
+        .limit(1)
+        .pluck('ready_at');
+      return readyAt ?? null;
+    },
+
+    async findReadyStepIds(trx, { limit, now, staleLockCutoff }) {
+      const nowString = toDatabaseDate(now);
+      const staleLockCutoffString = toDatabaseDate(staleLockCutoff);
+      return await trx<{ id: string }>('automation_run_steps')
+        .where('status', 'pending')
+        .where('ready_at', '<=', nowString)
+        .where((builder) => {
+          builder.whereNull('locked_by').orWhere('locked_at', '<', staleLockCutoffString);
+        })
+        .orderBy(['priority', 'ready_at', 'created_at', 'id'])
+        .limit(limit)
+        .pluck('id');
+    },
+
+    async getActionLinks(connection, actionId) {
+      const rows = await connection('redirects as redirects')
+        .countDistinct({ clicked_count: 'members_click_events.member_id' })
+        .select(connection.raw('MIN(??) as ??', ['redirects.to', 'url']))
+        .innerJoin(
+          'automation_action_revisions as revisions',
+          'revisions.id',
+          'redirects.automation_action_revision_id',
+        )
+        .leftJoin('members_click_events', 'members_click_events.redirect_id', 'redirects.id')
+        .where('revisions.action_id', actionId)
+        .whereNotNull('redirects.to_hash')
+        .groupBy('redirects.to_hash')
+        .orderBy('clicked_count', 'desc')
+        .orderBy('url', 'asc');
+      return z.array(actionLinkRowSchema).parse(rows);
+    },
+
     async getMemberEnrollments(connection, memberId) {
       const ids = await connection('automation_runs')
         .distinct()
@@ -329,6 +430,25 @@ export const createDatabaseAutomationsRepository2 = ({
     async getNumberOfAutomations(connection) {
       const result = await connection('automations').count({ count: '*' }).first();
       return Number(result?.count ?? 0);
+    },
+
+    async getTriggerRulesForAutomations(trx, automationIds) {
+      if (!automationIds.length) {
+        return [];
+      }
+      const rules = await trx('automation_trigger_rules')
+        .select(
+          'id',
+          'automation_id',
+          'created_at',
+          'trigger_type',
+          'scope',
+          'product_id',
+          'direction',
+          'label_id',
+        )
+        .whereIn('automation_id', automationIds);
+      return rules.map((rule) => automationTriggerRuleSchema.parse(rule));
     },
 
     async hasActiveLabelAddedTrigger(connection, labelId) {
@@ -444,6 +564,41 @@ export const createDatabaseAutomationsRepository2 = ({
         .orderBy(['e.source_action_id', 'e.target_action_id']);
     },
 
+    async loadLockedSteps(trx, candidateIds, lockId) {
+      const rows = await trx('automation_run_steps as step')
+        .select(
+          'step.id as id',
+          'step.locked_by as locked_by',
+          'step.automation_run_id as automation_run_id',
+          'run.automation_id as automation_id',
+          'automation.status as automation_status',
+          'run.member_id as member_id',
+          'run.member_email as member_email',
+          'action.id as action_id',
+          'revision.id as automation_action_revision_id',
+          'action.type as type',
+          'step.ready_at as ready_at',
+          'step.priority as priority',
+          'step.step_attempts as step_attempts',
+          'revision.wait_hours as wait_hours',
+          'revision.email_subject as email_subject',
+          'revision.email_lexical as email_lexical',
+          'revision.email_design_setting_id as email_design_setting_id',
+        )
+        .innerJoin('automation_runs as run', 'run.id', 'step.automation_run_id')
+        .innerJoin('automations as automation', 'automation.id', 'run.automation_id')
+        .innerJoin(
+          'automation_action_revisions as revision',
+          'revision.id',
+          'step.automation_action_revision_id',
+        )
+        .innerJoin('automation_actions as action', 'action.id', 'revision.action_id')
+        .whereIn('step.id', candidateIds)
+        .where('step.locked_by', lockId)
+        .orderBy(['step.priority', 'step.ready_at', 'step.created_at', 'step.id']);
+      return rows.map((row) => claimedStepSchema.parse(row));
+    },
+
     async lockActionRevisions(connection, revisionIds) {
       const ids = [...new Set(revisionIds)];
       if (ids.length === 0) {
@@ -482,6 +637,25 @@ export const createDatabaseAutomationsRepository2 = ({
         .whereNull('opened_at')
         .forUpdate();
       return new Set(rows.map((row) => emailRecipientIdRowSchema.parse(row).id));
+    },
+
+    async lockReadySteps(trx, { candidateIds, lockId, now, staleLockCutoff }) {
+      const nowString = toDatabaseDate(now);
+      const staleLockCutoffString = toDatabaseDate(staleLockCutoff);
+      await trx('automation_run_steps')
+        .update({
+          locked_by: lockId,
+          locked_at: nowString,
+          started_at: nowString,
+          updated_at: nowString,
+        })
+        .increment('step_attempts', 1)
+        .whereIn('id', candidateIds)
+        .where('status', 'pending')
+        .where('ready_at', '<=', nowString)
+        .where((builder) => {
+          builder.whereNull('locked_by').orWhere('locked_at', '<', staleLockCutoffString);
+        });
     },
 
     async setEmailRecipientClickedAt(connection, recipientId, clickedAt) {

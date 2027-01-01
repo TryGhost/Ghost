@@ -1,10 +1,9 @@
-import { finalize } from '../../lib/email-rendering/finalize';
+import { finalize } from './finalize';
 import { IncorrectUsageError } from '@tryghost/errors';
 import Handlebars from 'handlebars';
 import { utils } from '@tryghost/kg-default-nodes';
-import { replace as replaceLinks } from '../../lib/link-replacer';
-import * as emailDesign from '../../lib/email-rendering/email-design';
-import { MESSAGES } from './constants';
+import { replace as replaceLinks } from '../link-replacer';
+import * as emailDesign from './email-design';
 
 const { wrapReplacementStrings } = utils.replacementStrings;
 
@@ -103,7 +102,7 @@ const CODE_WRAPPED_TOKEN_REGEX = new RegExp(
   'g',
 );
 
-export class MemberWelcomeEmailRenderer {
+export class AutomatedEmailRenderer {
   Handlebars: typeof Handlebars;
   #wrapperTemplate: Handlebars.TemplateDelegate;
   #dir: Dependencies['dir'];
@@ -217,7 +216,7 @@ export class MemberWelcomeEmailRenderer {
       content = await this.#renderLexical(absoluteLexical, { target: 'email', design });
     } catch (err) {
       throw new IncorrectUsageError({
-        message: MESSAGES.INVALID_LEXICAL_STRUCTURE,
+        message: 'Member welcome email has invalid content structure',
         context: err instanceof Error ? err.message : undefined,
       });
     }

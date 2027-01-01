@@ -18,8 +18,8 @@ const lexicalLib = require('../../../../../core/server/lib/lexical');
 const { getSenderPolicy } = require('../../../../../core/legacy-registry/mail');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const {
-  MemberWelcomeEmailRenderer,
-}: typeof import('../../../../../core/server/services/member-welcome-emails/member-welcome-email-renderer') = require('../../../../../core/server/services/member-welcome-emails/member-welcome-email-renderer');
+  AutomatedEmailRenderer,
+}: typeof import('../../../../../core/server/lib/email-rendering/automated-email-renderer') = require('../../../../../core/server/lib/email-rendering/automated-email-renderer');
 const constants = require('../../../../../core/server/services/member-welcome-emails/constants');
 const ROOT_PATH = require.resolve('../../../../../core/server/services/member-welcome-emails');
 
@@ -418,7 +418,7 @@ describe('MemberWelcomeEmailService', function () {
     });
 
     it('matches local personalization for names with HTML characters and quotes', async function () {
-      const render = sinon.spy(MemberWelcomeEmailRenderer.prototype, 'render');
+      const render = sinon.spy(AutomatedEmailRenderer.prototype, 'render');
       await sendBatch();
       const template = await render.firstCall.returnValue;
       const renderer = render.firstCall.thisValue;

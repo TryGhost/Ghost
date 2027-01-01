@@ -1,7 +1,7 @@
 import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
 import { type DatabaseDate, fromDatabaseDate } from '#support/database';
 import type {
@@ -79,6 +79,31 @@ describe('database automations repository', function () {
     priority: 10,
   });
 
+  const setupRunSteps = async () => {
+    const trx = await knex.transaction();
+    onTestFinished(async () => {
+      if (!trx.isCompleted()) {
+        await trx.rollback();
+      }
+    });
+    const repository = createDatabaseAutomationsRepository2({ knex });
+    const automation = createAutomation();
+    const member = createMember(ObjectId().toHexString());
+    const run = createRun(automation.id, member.id);
+    const action = createAction(automation.id);
+    const revision = createRevision(action.id);
+    const first = createRunStep(run.id, revision.id);
+    const second = { ...createRunStep(run.id, revision.id), priority: 20 };
+    await trx('automations').insert(automation);
+    await trx('members').insert(member);
+    await trx('automation_runs').insert(run);
+    await trx('automation_actions').insert(action);
+    await trx('automation_action_revisions').insert(revision);
+    await trx('automation_run_steps').insert([second, first]);
+
+    return { trx, repository, automation, member, run, action, revision, first, second };
+  };
+
   const useEmailClickFixture = () => {
     const repository = createDatabaseAutomationsRepository2({ knex });
     let automationId: string;
@@ -125,6 +150,7 @@ describe('database automations repository', function () {
     afterEach(async function () {
       await knex('automated_email_recipients')
         .whereIn('automation_action_revision_id', revisionIds)
+        .orWhere('automation_run_step_id', stepId)
         .delete();
       await knex('automation_run_steps').where('id', stepId).delete();
       await knex('automation_runs').where('id', runId).delete();
@@ -209,6 +235,46 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('automationExists', function () {
+    it('finds automations of any status', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const automation = createAutomation();
+      const archived = { ...createAutomation(), status: 'archived' };
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      await trx('automations').insert([automation, archived]);
+
+      expect(await repository.automationExists(trx, automation.id)).toBe(true);
+      expect(await repository.automationExists(trx, archived.id)).toBe(true);
+      expect(await repository.automationExists(trx, ObjectId().toHexString())).toBe(false);
+    });
+  });
+
+  alphabeticalDescribe('automationHasAction', function () {
+    it('finds non-deleted actions of the requested automation', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const automation = createAutomation();
+      const other = createAutomation();
+      const action = createAction(automation.id);
+      const deleted = { ...createAction(automation.id), deleted_at: '2026-01-05 00:00:00' };
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      await trx('automations').insert([automation, other]);
+      await trx('automation_actions').insert([action, deleted]);
+
+      expect(await repository.automationHasAction(trx, automation.id, action.id)).toBe(true);
+      expect(await repository.automationHasAction(trx, other.id, action.id)).toBe(false);
+      expect(await repository.automationHasAction(trx, automation.id, deleted.id)).toBe(false);
+      expect(
+        await repository.automationHasAction(trx, automation.id, ObjectId().toHexString()),
+      ).toBe(false);
+    });
+  });
+
   alphabeticalDescribe('fetchAndLockMembers', function () {
     let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
     let automationId: string;
@@ -277,6 +343,47 @@ describe('database automations repository', function () {
           otherTrx('members').where('id', memberId).forUpdate().noWait().first(),
         ).resolves.toBeDefined();
       });
+    });
+  });
+
+  alphabeticalDescribe('findAutomatedEmailRecipientsByMailgunIds', function () {
+    it('returns no recipients for no Mailgun message IDs', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      expect(await repository.findAutomatedEmailRecipientsByMailgunIds(knex, [])).toEqual([]);
+    });
+
+    it('returns matching automated recipients', async function () {
+      const { trx, repository, member, action, revision } = await setupRunSteps();
+      const secondRevision = { ...createRevision(action.id), created_at: later };
+      await trx('automation_action_revisions').insert(secondRevision);
+
+      const createRecipient = (revisionId: string | null) => ({
+        id: ObjectId().toHexString(),
+        automation_action_revision_id: revisionId,
+        mailgun_message_id: randomUUID(),
+      });
+      const first = createRecipient(revision.id);
+      const second = createRecipient(secondRevision.id);
+      const nonAutomated = createRecipient(null);
+      const unmatched = createRecipient(revision.id);
+      await trx('automated_email_recipients').insert(
+        [first, second, nonAutomated, unmatched].map((recipient) => ({
+          ...recipient,
+          member_id: member.id,
+          member_uuid: member.uuid,
+          member_email: member.email,
+          created_at: now,
+        })),
+      );
+
+      const recipients = await repository.findAutomatedEmailRecipientsByMailgunIds(trx, [
+        first.mailgun_message_id,
+        second.mailgun_message_id,
+        nonAutomated.mailgun_message_id,
+      ]);
+
+      expect(recipients).toHaveLength(2);
+      expect(recipients).toEqual(expect.arrayContaining([first, second]));
     });
   });
 
@@ -350,6 +457,34 @@ describe('database automations repository', function () {
         clicked_at: null,
       });
 
+      await knex('automated_email_recipients')
+        .where('id', fixture.recipientId)
+        .update({ clicked_at: now });
+
+      expect(await findEmailRecipientForClick()).toEqual({
+        id: fixture.recipientId,
+        clicked_at: now,
+      });
+    });
+
+    it('selects the lowest ID when multiple deliveries match', async function () {
+      const id = '000000000000000000000001';
+      const recipient = await knex('automated_email_recipients')
+        .where('id', fixture.recipientId)
+        .first();
+      await knex('automated_email_recipients').insert({ ...recipient, id, created_at: later });
+
+      expect(await findEmailRecipientForClick()).toEqual({ id, clicked_at: null });
+    });
+
+    it('prefers a clicked recipient over an unclicked recipient with a lower ID', async function () {
+      const recipient = await knex('automated_email_recipients')
+        .where('id', fixture.recipientId)
+        .first();
+      await knex('automated_email_recipients').insert({
+        ...recipient,
+        id: '000000000000000000000001',
+      });
       await knex('automated_email_recipients')
         .where('id', fixture.recipientId)
         .update({ clicked_at: now });
@@ -870,6 +1005,160 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('findNextPendingReadyAt', function () {
+    it('returns the earliest eligible time regardless of priority and skips finished steps', async function () {
+      const { trx, repository, first, second } = await setupRunSteps();
+      await trx('automation_run_steps')
+        .where('id', second.id)
+        .update({ ready_at: later, locked_by: 'old', locked_at: now });
+      assert.deepEqual(await repository.findNextPendingReadyAt(trx, now), readyAt);
+      assert.deepEqual(await repository.findNextPendingReadyAt(trx, later), later);
+      await trx('automation_run_steps')
+        .where('id', second.id)
+        .update({ status: 'finished', locked_by: null, locked_at: null });
+      assert.deepEqual(await repository.findNextPendingReadyAt(trx, later), readyAt);
+    });
+  });
+
+  alphabeticalDescribe('findReadyStepIds', function () {
+    it('reclaims stale locks in priority order and respects the batch limit', async function () {
+      const { trx, repository, first, second, member, automation, action, revision } =
+        await setupRunSteps();
+      await trx('automation_run_steps')
+        .where('id', first.id)
+        .update({ locked_by: 'old', locked_at: now, step_attempts: 1 });
+      assert.deepEqual(
+        await repository.findReadyStepIds(trx, { limit: 1, now: readyAt, staleLockCutoff: now }),
+        [second.id],
+      );
+      assert.deepEqual(
+        await repository.findReadyStepIds(trx, { limit: 1, now: readyAt, staleLockCutoff: later }),
+        [first.id],
+      );
+      const ids = await repository.findReadyStepIds(trx, {
+        limit: 2,
+        now: readyAt,
+        staleLockCutoff: later,
+      });
+      await repository.lockReadySteps(trx, {
+        candidateIds: ids,
+        lockId: 'winner',
+        now: readyAt,
+        staleLockCutoff: later,
+      });
+      await repository.lockReadySteps(trx, {
+        candidateIds: ids,
+        lockId: 'loser',
+        now: readyAt,
+        staleLockCutoff: later,
+      });
+      assert.deepEqual(await repository.loadLockedSteps(trx, ids, 'loser'), []);
+      expect(await repository.loadLockedSteps(trx, ids, 'winner')).toMatchObject([
+        {
+          id: first.id,
+          type: 'wait',
+          wait_hours: 1,
+          ready_at: readyAt,
+          priority: first.priority,
+          automation_run_id: first.automation_run_id,
+          member_id: member.id,
+          member_email: member.email,
+          automation_id: automation.id,
+          automation_status: 'active',
+          action_id: action.id,
+          automation_action_revision_id: revision.id,
+          step_attempts: 2,
+        },
+        { id: second.id, step_attempts: 1 },
+      ]);
+      assert.equal(await repository.findNextPendingReadyAt(trx, later), null);
+    });
+  });
+
+  alphabeticalDescribe('getActionLinks', function () {
+    it('counts distinct clicking members per destination across revisions', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const automation = createAutomation();
+      const action = createAction(automation.id);
+      const otherAction = createAction(automation.id);
+      const actionWithoutLinks = createAction(automation.id);
+      const firstRevision = createRevision(action.id);
+      const laterRevision = { ...createRevision(action.id), created_at: later };
+      const otherRevision = createRevision(otherAction.id);
+      const alice = createMember(ObjectId().toHexString());
+      const bob = createMember(ObjectId().toHexString());
+      const carol = createMember(ObjectId().toHexString());
+      const hash = (url: string) => createHash('sha256').update(url).digest();
+      const redirect = (revisionId: string, to: string, toHash: Buffer | null = hash(to)) => ({
+        id: ObjectId().toHexString(),
+        from: `/r/${ObjectId().toHexString()}`,
+        to,
+        to_hash: toHash,
+        automation_action_revision_id: revisionId,
+        created_at: now,
+      });
+      const redirects = {
+        alpha: redirect(firstRevision.id, 'https://example.com/alpha'),
+        laterAlpha: redirect(laterRevision.id, 'https://example.com/alpha'),
+        archive: redirect(
+          laterRevision.id,
+          '__GHOST_URL__/archive/',
+          hash('https://site/archive/'),
+        ),
+        beta: redirect(laterRevision.id, 'https://example.com/beta'),
+        betaAlias: redirect(
+          firstRevision.id,
+          'https://example.com/beta?ref',
+          hash('https://example.com/beta'),
+        ),
+        zero: redirect(laterRevision.id, 'https://example.com/zero'),
+        aaaZero: redirect(laterRevision.id, 'https://example.com/aaa-zero'),
+        unhashed: redirect(laterRevision.id, 'https://example.com/unhashed', null),
+        otherAction: redirect(otherRevision.id, 'https://example.com/alpha'),
+      };
+      const click = (member: { id: string }, redirectId: string) => ({
+        id: ObjectId().toHexString(),
+        member_id: member.id,
+        redirect_id: redirectId,
+        created_at: now,
+      });
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      await trx('automations').insert(automation);
+      await trx('members').insert([alice, bob, carol]);
+      await trx('automation_actions').insert([action, otherAction, actionWithoutLinks]);
+      await trx('automation_action_revisions').insert([
+        firstRevision,
+        laterRevision,
+        otherRevision,
+      ]);
+      await trx('redirects').insert(Object.values(redirects));
+      await trx('members_click_events').insert([
+        click(alice, redirects.alpha.id),
+        click(alice, redirects.laterAlpha.id),
+        click(bob, redirects.laterAlpha.id),
+        click(alice, redirects.archive.id),
+        click(bob, redirects.archive.id),
+        click(carol, redirects.archive.id),
+        click(carol, redirects.beta.id),
+        click(alice, redirects.betaAlias.id),
+        click(carol, redirects.unhashed.id),
+        click(carol, redirects.otherAction.id),
+      ]);
+
+      expect(await repository.getActionLinks(trx, action.id)).toStrictEqual([
+        { url: '__GHOST_URL__/archive/', clicked_count: 3 },
+        { url: 'https://example.com/alpha', clicked_count: 2 },
+        { url: 'https://example.com/beta', clicked_count: 2 },
+        { url: 'https://example.com/aaa-zero', clicked_count: 0 },
+        { url: 'https://example.com/zero', clicked_count: 0 },
+      ]);
+      expect(await repository.getActionLinks(trx, actionWithoutLinks.id)).toStrictEqual([]);
+    });
+  });
+
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation enrollments for the requested member', async function () {
       const repository = createDatabaseAutomationsRepository2({ knex });
@@ -910,6 +1199,43 @@ describe('database automations repository', function () {
       );
 
       expect(result).toBe(0);
+    });
+  });
+
+  alphabeticalDescribe('getTriggerRulesForAutomations', function () {
+    it('loads current tier rules and rejects malformed rules', async function () {
+      const { trx, repository, automation } = await setupRunSteps();
+      const tiers = [ObjectId().toHexString(), ObjectId().toHexString()];
+      await trx('products').insert(
+        tiers.map((id) => ({ id, name: id, slug: id, type: 'paid', created_at: now })),
+      );
+      await trx('automation_trigger_rules').insert(
+        tiers.map((product_id) => ({
+          id: ObjectId().toHexString(),
+          automation_id: automation.id,
+          created_at: now,
+          trigger_type: 'paid_subscription_started',
+          scope: 'specific_paid_tier',
+          product_id,
+        })),
+      );
+      const load = async () =>
+        (await repository.getTriggerRulesForAutomations(trx, [automation.id]))
+          .map((rule) => rule.product_id)
+          .sort();
+      assert.deepEqual(await repository.getTriggerRulesForAutomations(trx, []), []);
+      assert.deepEqual(
+        await repository.getTriggerRulesForAutomations(trx, [ObjectId().toHexString()]),
+        [],
+      );
+      assert.deepEqual(await load(), tiers);
+      const rules = () => trx('automation_trigger_rules').where('automation_id', automation.id);
+      await rules().where('product_id', tiers[0]).delete();
+      assert.deepEqual(await load(), [tiers[1]]);
+      await rules().update({ product_id: null });
+      await assert.rejects(load(), { name: 'ZodError' });
+      await rules().update({ trigger_type: 'unsupported' });
+      await assert.rejects(load(), { name: 'ZodError' });
     });
   });
 
@@ -1403,6 +1729,31 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('loadLockedSteps', function () {
+    it('loads email fields only for requested steps owned by the runner', async function () {
+      const { trx, repository, run, action, revision, first, second } = await setupRunSteps();
+      await trx('automation_actions').where('id', action.id).update({ type: 'send_email' });
+      await trx('automation_action_revisions').where('id', revision.id).update({
+        wait_hours: null,
+        email_subject: 'Welcome',
+        email_lexical: '{}',
+      });
+      await trx('automation_run_steps')
+        .where('automation_run_id', run.id)
+        .update({ locked_by: 'runner', locked_at: now });
+      expect(await repository.loadLockedSteps(trx, [first.id], 'runner')).toMatchObject([
+        {
+          id: first.id,
+          type: 'send_email',
+          email_subject: 'Welcome',
+          email_lexical: '{}',
+          email_design_setting_id: null,
+        },
+      ]);
+      assert.deepEqual(await repository.loadLockedSteps(trx, [second.id], 'other'), []);
+    });
+  });
+
   alphabeticalDescribe('lockActionRevisions', function () {
     const fixture = useEmailClickFixture();
     const { repository } = fixture;
@@ -1486,6 +1837,63 @@ describe('database automations repository', function () {
       } finally {
         await trx.rollback();
       }
+    });
+  });
+
+  alphabeticalDescribe('lockReadySteps', function () {
+    it('returns each step to only one concurrent runner', async function () {
+      const { trx, repository, automation, member, run, action, first, second } =
+        await setupRunSteps();
+      // Both transactions need to see the same candidates.
+      await trx.commit();
+      onTestFinished(async () => {
+        await knex('automation_run_steps').where('automation_run_id', run.id).delete();
+        await knex('automation_runs').where('id', run.id).delete();
+        await knex('automation_action_revisions').where('action_id', action.id).delete();
+        await knex('automation_actions').where('id', action.id).delete();
+        await knex('automations').where('id', automation.id).delete();
+        await knex('members').where('id', member.id).delete();
+      });
+      const ids = [first.id, second.id];
+      const claim = (owner: string) =>
+        repository.withTransaction(async (connection) => {
+          await repository.lockReadySteps(connection, {
+            candidateIds: ids,
+            lockId: owner,
+            now: readyAt,
+            staleLockCutoff: now,
+          });
+          return await repository.loadLockedSteps(connection, ids, owner);
+        });
+      const batches = await Promise.all([claim('one'), claim('two')]);
+      assert.deepEqual(
+        batches
+          .flat()
+          .map((step) => step.id)
+          .sort(),
+        ids.sort(),
+      );
+    });
+
+    it('skips candidates rescheduled after selection', async function () {
+      const { trx, repository, first, second } = await setupRunSteps();
+      const ids = [first.id, second.id];
+      const future = new Date(readyAt.getTime() + 60000);
+      await trx('automation_run_steps').where('id', second.id).update({ ready_at: future });
+      await repository.lockReadySteps(trx, {
+        candidateIds: ids,
+        lockId: 'runner',
+        now: readyAt,
+        staleLockCutoff: now,
+      });
+      const rows = await trx('automation_run_steps')
+        .whereIn('id', ids)
+        .orderBy('priority')
+        .select('id', 'locked_by', 'step_attempts');
+      assert.deepEqual(rows, [
+        { id: first.id, locked_by: 'runner', step_attempts: 1 },
+        { id: second.id, locked_by: null, step_attempts: 0 },
+      ]);
     });
   });
 

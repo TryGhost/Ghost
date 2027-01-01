@@ -1489,9 +1489,9 @@ describe('MemberRepository', function () {
         const repo = buildRepo();
         await repo.notifyPaidSubscriptionChangedAutomation({
           member: member('free'),
-          previousStatus,
-          previousTierIds: ['basic'],
-          tierIds: [],
+          previousMemberStatus: previousStatus,
+          previousMemberTierIds: ['basic'],
+          memberTierIds: [],
           options: {},
         });
         sinon.assert.calledOnceWithExactly(automationsApi.notify, {
@@ -1517,9 +1517,9 @@ describe('MemberRepository', function () {
         const repo = buildRepo();
         await repo.notifyPaidSubscriptionChangedAutomation({
           member: member(status),
-          previousStatus,
-          previousTierIds: ['basic'],
-          tierIds,
+          previousMemberStatus: previousStatus,
+          previousMemberTierIds: ['basic'],
+          memberTierIds: tierIds,
           options: { context },
         });
         sinon.assert.calledOnceWithExactly(automationsApi.notify, {

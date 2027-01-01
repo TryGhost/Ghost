@@ -1228,6 +1228,14 @@ describe('Automations API', function () {
           automation_action_revision_id: secondRevisionId,
           created_at: new Date(),
         },
+        {
+          id: ObjectId().toHexString(),
+          from: `/r/${ObjectId().toHexString()}`,
+          to: '__GHOST_URL__/archive/',
+          to_hash: hashRedirectDestination(`${configUtils.config.get('url')}/archive/`),
+          automation_action_revision_id: secondRevisionId,
+          created_at: new Date(),
+        },
       ];
       await models.Base.knex('redirects').insert(redirects);
       await models.Base.knex('members_click_events').insert([
@@ -1249,6 +1257,12 @@ describe('Automations API', function () {
           redirect_id: redirects[1].id,
           created_at: new Date(),
         },
+        {
+          id: ObjectId().toHexString(),
+          member_id: fixtureManager.get('members', 1).id,
+          redirect_id: redirects[3].id,
+          created_at: new Date(),
+        },
       ]);
 
       const { body: linksBody } = await agent
@@ -1262,11 +1276,27 @@ describe('Automations API', function () {
             clicked_count: 2,
           },
           {
+            url: `${configUtils.config.get('url')}/archive/`,
+            clicked_count: 1,
+          },
+          {
             url: 'https://example.com/zero',
             clicked_count: 0,
           },
         ],
       });
+    });
+
+    it('returns an empty list for an action without links', async function () {
+      const { body } = await agent.get('automations').expectStatus(200);
+      const action = await models.Base.knex('automation_actions')
+        .where('automation_id', body.automations[1].id)
+        .first();
+
+      const { body: linksBody } = await agent
+        .get(`automations/${body.automations[1].id}/actions/${action.id}/links`)
+        .expectStatus(200);
+      assert.deepEqual(linksBody, { automation_action_links: [] });
     });
 
     it('returns 404 when the action belongs to a different automation', async function () {

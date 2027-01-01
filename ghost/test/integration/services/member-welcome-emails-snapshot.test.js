@@ -10,8 +10,8 @@ const {
   registerHelpers,
 } = require('../../../core/server/services/email-service/helpers/register-helpers');
 const {
-  MemberWelcomeEmailRenderer,
-} = require('../../../core/server/services/member-welcome-emails/member-welcome-email-renderer');
+  AutomatedEmailRenderer,
+} = require('../../../core/server/lib/email-rendering/automated-email-renderer');
 const { readTemplate } = require('../../utils/member-welcome-email-templates');
 
 describe('Member Welcome Email Renderer Snapshots', function () {
@@ -25,7 +25,7 @@ describe('Member Welcome Email Renderer Snapshots', function () {
 
   beforeEach(function () {
     const i18n = i18nLib('en', 'ghost');
-    renderer = new MemberWelcomeEmailRenderer({
+    renderer = new AutomatedEmailRenderer({
       t: i18n.t,
       labs,
       urlUtils,

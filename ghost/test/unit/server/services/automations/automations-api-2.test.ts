@@ -1,6 +1,9 @@
+import errors from '@tryghost/errors';
+import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
 import { noop } from 'lodash';
+import { onTestFinished } from 'vitest';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type {
   AutomationsRepository2,
@@ -35,8 +38,16 @@ describe('automations API', function () {
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
       fakeWaitHoursMultiplier: null,
+      getTinybirdClient: () => {
+        throw new Error('getTinybirdClient should not be called');
+      },
       labs: createFakeLabs(true),
       repository: createTestAutomationsRepository2(),
+      urlUtils: {
+        transformReadyToAbsolute: () => {
+          throw new Error('transformReadyToAbsolute should not be called');
+        },
+      },
       ...overrides,
     });
 
@@ -99,7 +110,266 @@ describe('automations API', function () {
     });
   });
 
+  alphabeticalDescribe('assertAutomationExists', function () {
+    it.each([true, false])('checks automation %s', async function (exists) {
+      const automationExists = vi.fn<Repository['automationExists']>(() => exists);
+      const repository = createTestAutomationsRepository2({ automationExists });
+      const result = createApi({ repository }).assertAutomationExists('automation-id');
+
+      if (exists) {
+        await expect(result).resolves.toBeUndefined();
+      } else {
+        await expect(result).rejects.toBeInstanceOf(errors.NotFoundError);
+      }
+      expect(automationExists).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'automation-id');
+    });
+  });
+
+  alphabeticalDescribe('browseActionLinks', function () {
+    const automationId = ObjectId().toHexString();
+    const actionId = ObjectId().toHexString();
+    const absoluteUrls = new Map([
+      ['__GHOST_URL__/zeta/', 'https://site.example/zeta/'],
+      ['https://example.com/alpha', 'https://example.com/alpha'],
+    ]);
+    const urlUtils = {
+      transformReadyToAbsolute: (url: string) => {
+        const absoluteUrl = absoluteUrls.get(url);
+        if (absoluteUrl === undefined) {
+          throw new Error(`Unexpected URL ${url}`);
+        }
+        return absoluteUrl;
+      },
+    };
+    const automationHasAction: Repository['automationHasAction'] = (_, automation, action) =>
+      automation === automationId && action === actionId;
+
+    it('returns absolute URLs with click counts in repository order', async function () {
+      const getActionLinks = vi.fn<Repository['getActionLinks']>(() => [
+        { url: '__GHOST_URL__/zeta/', clicked_count: 3 },
+        { url: 'https://example.com/alpha', clicked_count: 0 },
+      ]);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationHasAction, getActionLinks }),
+        urlUtils,
+      });
+
+      await expect(api.browseActionLinks(automationId, actionId)).resolves.toEqual([
+        { url: 'https://site.example/zeta/', clicked_count: 3 },
+        { url: 'https://example.com/alpha', clicked_count: 0 },
+      ]);
+      expect(getActionLinks).toHaveBeenCalledExactlyOnceWith(expect.anything(), actionId);
+    });
+
+    it('returns an empty list for an action without links', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          automationHasAction,
+          getActionLinks: () => [],
+        }),
+      });
+
+      await expect(api.browseActionLinks(automationId, actionId)).resolves.toEqual([]);
+    });
+
+    it('rejects an action the automation does not have before reading links', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationHasAction }),
+      });
+
+      await expect(
+        api.browseActionLinks(ObjectId().toHexString(), actionId),
+      ).rejects.toBeInstanceOf(errors.NotFoundError);
+      await expect(
+        api.browseActionLinks(automationId, ObjectId().toHexString()),
+      ).rejects.toBeInstanceOf(errors.NotFoundError);
+    });
+  });
+
   alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
+
+  alphabeticalDescribe('fetchAndLockSteps', function () {
+    it('handles a completely empty queue', async function () {
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => [],
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      assert.deepEqual(await api.fetchAndLockSteps(100), {
+        steps: [],
+        nextStepReadyAt: null,
+      });
+    });
+
+    it('handles a queue with nothing ready yet', async function () {
+      const nextStepReadyAt = new Date();
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => [],
+        findNextPendingReadyAt: () => nextStepReadyAt,
+      });
+      const api = createApi({ repository });
+
+      assert.deepEqual(await api.fetchAndLockSteps(100), {
+        steps: [],
+        nextStepReadyAt,
+      });
+    });
+
+    it('passes appropriate arguments when finding ready steps', async function () {
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: (_trx, options) => {
+          assert.equal(options.limit, 100);
+          assert(options.now instanceof Date);
+          assert(options.staleLockCutoff < options.now);
+          return [];
+        },
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      await api.fetchAndLockSteps(100);
+    });
+
+    it('handles a total failure to lock any steps', async function () {
+      const nextStepReadyAt = new Date();
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => ['first', 'second'],
+        lockReadySteps: noop,
+        loadLockedSteps: () => [],
+        getTriggerRulesForAutomations: () => [],
+        findNextPendingReadyAt: () => nextStepReadyAt,
+      });
+      const api = createApi({ repository });
+
+      assert.deepEqual(await api.fetchAndLockSteps(2), { steps: [], nextStepReadyAt });
+    });
+
+    it('handles locking only some of the candidate steps', async function () {
+      const rule = {
+        id: 'rule',
+        automation_id: 'a',
+        created_at: new Date(),
+        trigger_type: 'free_signup',
+        scope: null,
+        product_id: null,
+        direction: null,
+        label_id: null,
+      } as const;
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => ['1', '2', '3', '4'],
+        lockReadySteps: noop,
+        loadLockedSteps: (_trx, ids, locked_by) =>
+          ids
+            .filter((id) => id !== '4')
+            .map((id) => ({
+              id,
+              locked_by,
+              automation_id: id === '2' ? 'b' : 'a',
+              automation_status: 'active' as const,
+              automation_run_id: 'run',
+              member_id: null,
+              member_email: 'member@example.com',
+              action_id: 'action',
+              automation_action_revision_id: 'revision',
+              ready_at: new Date(),
+              priority: 10,
+              step_attempts: 1,
+              type: 'wait' as const,
+              wait_hours: 1,
+            })),
+        getTriggerRulesForAutomations: () => [rule],
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      const { steps, nextStepReadyAt } = await api.fetchAndLockSteps(4);
+      assert.deepEqual(
+        {
+          claimed: steps.map((step) => ({ id: step.id, rules: step.automation_trigger_rules })),
+          nextStepReadyAt,
+        },
+        {
+          claimed: [
+            { id: '1', rules: [rule] },
+            { id: '2', rules: [] },
+            { id: '3', rules: [rule] },
+          ],
+          nextStepReadyAt: null,
+        },
+      );
+    });
+
+    it('uses the same time and stale lock cutoff for selection and locking', async function () {
+      let selection: Parameters<Repository['findReadyStepIds']>[1] | undefined;
+      let lock: Parameters<Repository['lockReadySteps']>[1] | undefined;
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: (_trx, options) => {
+          selection = options;
+          return ['first'];
+        },
+        lockReadySteps: (_trx, options) => {
+          lock = options;
+        },
+        loadLockedSteps: () => [],
+        getTriggerRulesForAutomations: () => [],
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      await api.fetchAndLockSteps(1);
+      assert.ok(selection);
+      assert.ok(lock);
+      assert.equal(lock.now, selection.now);
+      assert.equal(lock.staleLockCutoff, selection.staleLockCutoff);
+    });
+
+    it.each([null, new Date('2030-01-01T00:00:00Z')])(
+      'locks every candidate with next pending time %s',
+      async function (pendingAt) {
+        const candidateIds = ['first', 'second'];
+        const readyAt = new Date('2026-01-01T00:00:00Z');
+        let lockId: string;
+        const repository = createTestAutomationsRepository2({
+          findReadyStepIds: () => candidateIds,
+          lockReadySteps: (_trx, options) => {
+            assert.deepEqual(options.candidateIds, candidateIds);
+            assert.ok(options.lockId);
+            ({ lockId } = options);
+          },
+          loadLockedSteps: (_trx, ids, owner) => {
+            assert.deepEqual(ids, candidateIds);
+            assert.equal(owner, lockId);
+            return ids.map((id) => ({
+              id,
+              locked_by: owner,
+              automation_id: 'automation',
+              automation_status: 'active' as const,
+              automation_run_id: 'run',
+              member_id: null,
+              member_email: 'member@example.com',
+              action_id: 'action',
+              automation_action_revision_id: 'revision',
+              ready_at: readyAt,
+              priority: 10,
+              step_attempts: 1,
+              type: 'wait' as const,
+              wait_hours: 1,
+            }));
+          },
+          getTriggerRulesForAutomations: () => [],
+          findNextPendingReadyAt: () => pendingAt,
+        });
+        const api = createApi({ repository });
+
+        const { steps, nextStepReadyAt } = await api.fetchAndLockSteps(candidateIds.length);
+        assert.deepEqual(
+          { stepIds: steps.map((step) => step.id), nextStepReadyAt },
+          { stepIds: candidateIds, nextStepReadyAt: pendingAt },
+        );
+      },
+    );
+  });
 
   alphabeticalDescribe('finishStepAndEnqueueNext', function () {
     const step = {
@@ -785,6 +1055,107 @@ describe('automations API', function () {
       await expect(api.notify(event)).rejects.toBe(failure);
 
       expect(domainEvents.dispatch).not.toHaveBeenCalled();
+    });
+  });
+
+  alphabeticalDescribe('readPerformanceStats', function () {
+    const automationId = ObjectId().toHexString();
+    const row = (date: string, inProgress: number) => ({
+      date,
+      in_progress_run_count: inProgress,
+      completed_run_count: 1,
+      exited_early_run_count: 0,
+      invalid_run_count: 0,
+    });
+    const createStatsApi = (rows: unknown) => {
+      const fetch = vi.fn(async () => rows);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationExists: () => true }),
+        getTinybirdClient: () => ({ fetch }),
+      });
+      return { api, fetch };
+    };
+
+    it('rejects a missing automation before reading options or Tinybird', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationExists: () => false }),
+      });
+
+      await expect(
+        api.readPerformanceStats(automationId, { timezone: 'Not/A_Zone' }),
+      ).rejects.toBeInstanceOf(errors.NotFoundError);
+    });
+
+    it('fails when Tinybird is unavailable', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationExists: () => true }),
+        getTinybirdClient: () => null,
+      });
+
+      await expect(
+        api.readPerformanceStats(automationId, { timezone: 'Not/A_Zone' }),
+      ).rejects.toBeInstanceOf(errors.InternalServerError);
+    });
+
+    it('returns the requested window in the requested timezone', async function () {
+      const { api, fetch } = createStatsApi([
+        row('2026-01-01T05:00:00Z', 2),
+        row('2026-01-02T03:00:00Z', 0),
+      ]);
+
+      await expect(
+        api.readPerformanceStats(automationId, {
+          date_from: '2026-01-01',
+          date_to: '2026-01-01',
+          timezone: 'America/New_York',
+        }),
+      ).resolves.toEqual({
+        automation_id: automationId,
+        total_run_count: 4,
+        in_progress_run_count: 2,
+        completed_run_count: 2,
+        exited_early_run_count: 0,
+        entries: [
+          { date: '2026-01-01T05:00:00Z', count: 3 },
+          { date: '2026-01-02T03:00:00Z', count: 1 },
+        ],
+        entry_window: {
+          date_from: '2026-01-01',
+          date_to: '2026-01-02',
+          bucket: 'hour',
+          timezone: 'America/New_York',
+        },
+      });
+      expect(fetch).toHaveBeenCalledExactlyOnceWith('api_automation_performance_stats', {
+        version: '',
+        automationId,
+        timezone: 'America/New_York',
+        dateFrom: '2026-01-01',
+        dateTo: '2026-01-02',
+      });
+    });
+
+    it('returns the window Tinybird covered when none was requested', async function () {
+      const { api } = createStatsApi([row('2026-01-01', 0), row('2026-01-03', 0)]);
+
+      await expect(api.readPerformanceStats(automationId)).resolves.toMatchObject({
+        entry_window: {
+          date_from: '2026-01-01',
+          date_to: '2026-01-04',
+          bucket: 'day',
+          timezone: 'UTC',
+        },
+      });
+    });
+
+    it('fails when Tinybird returns an invalid response', async function () {
+      const logError = vi.spyOn(logging, 'error').mockImplementation(noop);
+      onTestFinished(() => logError.mockRestore());
+      const { api } = createStatsApi([]);
+
+      await expect(api.readPerformanceStats(automationId)).rejects.toBeInstanceOf(
+        errors.InternalServerError,
+      );
     });
   });
 
