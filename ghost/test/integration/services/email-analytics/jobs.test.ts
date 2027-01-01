@@ -90,7 +90,12 @@ describe('email analytics JobsService delivery', function () {
       const matching = events.filter(
         (event) =>
           options.event.split(' OR ').includes(event.event) &&
-          options.tags.split(' AND ').every((tag) => event.tags.includes(tag)) &&
+          options.tags.split(' OR ').some((clause) =>
+            clause
+              .replace(/[()"]/g, '')
+              .split(' AND ')
+              .every((tag) => event.tags.includes(tag)),
+          ) &&
           (options.begin === undefined || event.timestamp >= options.begin) &&
           (options.end === undefined || event.timestamp <= options.end),
       );
@@ -174,6 +179,41 @@ describe('email analytics JobsService delivery', function () {
     const email = await knex('emails').where('id', batch.email_id).first();
     assert.ok(email.delivered_count > 0);
     assert.ok(email.opened_count > 0);
+  });
+  it('stops mail to a member whose complaint has its tags joined into one', async function () {
+    const recipient = fixtureManager.get('email_recipients', 0);
+    const batch = fixtureManager.get('email_batches', 0);
+    await knex('members').where('id', recipient.member_id).update({ email_disabled: false });
+    events = [
+      {
+        ...mailgunEvent(
+          'complained',
+          batch.mailgun_message_id,
+          recipient.member_email,
+          'bulk-email,ghost-email',
+        ),
+        'user-variables': { 'email-id': batch.email_id },
+      },
+    ];
+    try {
+      await dispatchAndWait(
+        new EmailAnalyticsFetchLatestJob(),
+        EmailAnalyticsFetchLatestJob.type,
+        'email-analytics',
+      );
+      const complaint = await knex('email_spam_complaint_events')
+        .where({ member_id: recipient.member_id, email_id: batch.email_id })
+        .first();
+      assert.ok(complaint);
+      await vi.waitFor(async () => {
+        const member = await knex('members').where('id', recipient.member_id).first();
+        assert.equal(Boolean(member.email_disabled), true);
+      });
+    } finally {
+      await knex('email_spam_complaint_events').where('member_id', recipient.member_id).del();
+      await knex('suppressions').where('email', recipient.member_email).del();
+      await knex('members').where('id', recipient.member_id).update({ email_disabled: false });
+    }
   });
   it('persists automation delivery, opens, and its cursor through the booted backend', async function () {
     const now = new Date();
