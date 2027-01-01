@@ -9,6 +9,7 @@ import {
   billingAdminPath,
   billingAlerts,
   billingSubRoute,
+  exceededAlertHtml,
   initialBillingSubRoute,
   isBillingAppRoute,
   isBillingPath,
@@ -140,6 +141,40 @@ describe('parseBillingSubscription', () => {
   it('ignores reports without a usable status', () => {
     for (const value of [true, 'active', { status: 1 }, {}, null]) {
       expect(parseBillingSubscription(value)).toBeNull();
+    }
+  });
+});
+
+describe('exceededAlertHtml', () => {
+  it('only links to checkout for the same legacy product and billing period', () => {
+    const message = {
+      currentPrice: { legacy: true, stripe_price_id: 'price_example' },
+      subscription: {
+        meta: {
+          baseProduct: {
+            stripe_product_id: 'prod_Example',
+            stripe_price_id: 'price_example',
+            billing_period: 'year',
+          },
+        },
+      },
+      checkoutRoute: '/checkout/Example-year',
+    };
+    expect(exceededAlertHtml(message)).toContain('href="#/pro/checkout/Example-year"');
+    for (const currentPrice of [
+      { ...message.currentPrice, legacy: false },
+      { ...message.currentPrice, stripe_price_id: 'price_previous' },
+      { legacy: true },
+    ]) {
+      expect(exceededAlertHtml({ ...message, currentPrice })).toContain('href="#/pro/plans"');
+    }
+    for (const checkoutRoute of [
+      undefined,
+      '/checkout/Other-year',
+      '/checkout/Example-month',
+      '/checkout/Example-year" onclick="alert(1)',
+    ]) {
+      expect(exceededAlertHtml({ ...message, checkoutRoute })).toContain('href="#/pro/plans"');
     }
   });
 });

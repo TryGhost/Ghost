@@ -17,7 +17,6 @@ import { useBillingScreenOpen } from './billing-screen';
 import { reportBillingLoadFailure } from './report-load-failure';
 import {
   type BillingAppMessage,
-  EXCEEDED_ALERT_HTML,
   EXCEEDED_ALERT_KEY,
   PREVIOUS_PAGE_DESTINATION,
   activeDunning,
@@ -25,6 +24,7 @@ import {
   billingAdminPath,
   billingAlerts,
   billingSubRoute,
+  exceededAlertHtml,
   initialBillingSubRoute,
   isBillingAppRoute,
   isBillingPath,
@@ -267,7 +267,7 @@ function BillingAppFrame({ alerts, billingUrl }: BillingFrameProps & { billingUr
 
     const { exceeded } = billingAlerts(message);
     if (exceeded && !dunning) {
-      showAlert(alerts, EXCEEDED_ALERT_KEY, 'warn', EXCEEDED_ALERT_HTML);
+      showAlert(alerts, EXCEEDED_ALERT_KEY, 'warn', exceededAlertHtml(message));
     } else {
       alerts.remove((alert) => alert.key === EXCEEDED_ALERT_KEY);
     }
