@@ -1,0 +1,14 @@
+name: Ghost CodeQL config
+
+# Tests, test data and Storybook stories never ship. kg-simplemde's debug
+# folder holds prebuilt bundles of source that is scanned.
+paths-ignore:
+  - e2e
+  - packages/testing
+  - '**/test'
+  - '**/tests'
+  - '**/test-utils'
+  - '**/.storybook'
+  - '**/*.test.*'
+  - '**/*.stories.*'
+  - koenig/kg-simplemde/debug
