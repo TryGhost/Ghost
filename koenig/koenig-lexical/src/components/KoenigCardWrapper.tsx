@@ -1,6 +1,7 @@
 import CardContext from '../context/CardContext';
 import KoenigComposerContext from '../context/KoenigComposerContext';
 import React from 'react';
+import useHasTouchPointer from '../hooks/useHasTouchPointer';
 import {$getNodeByKey, CLICK_COMMAND, COMMAND_PRIORITY_LOW} from 'lexical';
 import {$isKoenigCard} from '@tryghost/kg-default-nodes';
 import {CardWrapper} from './ui/CardWrapper';
@@ -35,6 +36,23 @@ const KoenigCardWrapper = ({nodeKey, width, wrapperStyle, IndicatorIcon, childre
 
     const isSelected = selectedCardKey === nodeKey;
     const isEditing = isSelected && isEditingCard;
+    const hasTouchPointer = useHasTouchPointer();
+
+    // A selected card keeps the editor focused so that keys such as Backspace
+    // and Enter act on it. On a touch screen that focus would also bring up the
+    // on-screen keyboard, so the editor asks for none while the card is
+    // selected. A hardware keyboard still works, and the caption is an editor
+    // of its own, so tapping it brings the keyboard up as usual.
+    const hidesOnScreenKeyboard = hasTouchPointer && isSelected && !isEditing;
+    React.useEffect(() => {
+        const rootElement = editor.getRootElement();
+        if (!hidesOnScreenKeyboard || !rootElement) {
+            return;
+        }
+
+        rootElement.setAttribute('inputmode', 'none');
+        return () => rootElement.removeAttribute('inputmode');
+    }, [editor, hidesOnScreenKeyboard]);
 
     // the stylesheet takes the pointer from a read-only card, and new focus is refused here. Not
     // `inert`, which would also keep its text out of selections, find-in-page and screen readers
@@ -249,6 +267,7 @@ const KoenigCardWrapper = ({nodeKey, width, wrapperStyle, IndicatorIcon, childre
                 isEditing={isEditing}
                 isSelected={isSelected}
                 isVisibilityActive={isVisibilityActive}
+                showDragHandle={hasTouchPointer && isSelected && !isEditing && !isDragging}
                 wrapperStyle={wrapperStyle}
                 onChangeCapture={refuseChange}
                 onClickCapture={refuseInput}

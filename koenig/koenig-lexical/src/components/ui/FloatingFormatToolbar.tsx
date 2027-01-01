@@ -67,12 +67,10 @@ export function FloatingFormatToolbar({
             });
         };
 
-        document.addEventListener('mouseup', toggle); // desktop
-        document.addEventListener('touchend', toggle); // mobile
+        document.addEventListener('pointerup', toggle);
 
         return () => {
-            document.removeEventListener('mouseup', toggle); // desktop
-            document.removeEventListener('touchend', toggle); // mobile
+            document.removeEventListener('pointerup', toggle);
         };
     }, [editor, showToolbarIfHidden]);
 

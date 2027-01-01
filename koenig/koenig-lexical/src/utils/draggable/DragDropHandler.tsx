@@ -8,8 +8,12 @@ import type {DraggableInfo} from './ScrollHandler';
 
 interface GhostInfo {
     element: GhostElement;
+    // where the ghost renders before it is moved
     positionX: number;
     positionY: number;
+    // the point in the ghost that follows the pointer
+    anchorX: number;
+    anchorY: number;
 }
 
 interface ListenerOptions {
@@ -18,11 +22,23 @@ interface ListenerOptions {
 }
 
 interface DragDropEventMap {
-    mousedown: MouseEvent;
-    mousemove: MouseEvent;
-    mouseup: MouseEvent;
+    pointerdown: PointerEvent;
+    pointermove: PointerEvent;
+    pointerup: PointerEvent;
+    pointercancel: PointerEvent;
     keydown: KeyboardEvent;
+    contextmenu: MouseEvent;
+    dragstart: DragEvent;
 }
+
+interface Point {
+    x: number;
+    y: number;
+}
+
+// how far a press has to move before it becomes a drag, so a click or tap
+// still selects the card
+const MOVE_THRESHOLD = 1;
 
 interface EventHandlerEntry {
     handler: (event: Event) => void;
@@ -58,6 +74,7 @@ export class DragDropHandler {
     _ghostContainerElement: HTMLElement | null = null;
     _rafUpdateGhostElementPosition: (time: number) => void;
     _transformedDroppables: HTMLElement[] = [];
+    _pointerId: number | null = null;
     _waitForDragStartPromise: Promise<void> | null = null;
 
     // lifecycle ---------------------------------------------------------------
@@ -71,6 +88,7 @@ export class DragDropHandler {
 
         // bind any raf handler functions
         this._rafUpdateGhostElementPosition = this._updateGhostElementPosition.bind(this);
+        this._preventDefault = this._preventDefault.bind(this);
 
         // set up document event listeners
         this._addGrabListeners();
@@ -138,56 +156,73 @@ export class DragDropHandler {
 
     // event handlers ----------------------------------------------------------
 
-    // we use a custom "drag" detection rather than native drag events because it
-    // allows better tracking across multiple containers and gives more flexibility
-    // for handling touch events later if required
-    _onMouseDown(event: MouseEvent): void {
-        if (!this.isDragging && (event.button === undefined || event.button === 0)) {
-            const target = event.target instanceof Element ? event.target : null;
-            const grabbed = utils.getParent(target, constants.DRAGGABLE_SELECTOR);
-            const grabbedElement = grabbed instanceof HTMLElement ? grabbed : null;
-            this.grabbedElement = grabbedElement;
+    // Koenig tracks drags with pointer events rather than native drag and
+    // drop so that one drag can cross containers and works the same way for
+    // mouse, touch and pen
+    _onPointerDown(event: PointerEvent): void {
+        if (this.isDragging || !event.isPrimary || event.button !== 0) {
+            return;
+        }
 
-            if (grabbedElement) {
-                // some elements may have explicitly disabled dragging such as
-                // captions where we want to allow text selection instead
-                const dragDisabledElement = utils.getParent(target, constants.DRAG_DISABLED_SELECTOR);
-                if (dragDisabledElement && grabbedElement.contains(dragDisabledElement)) {
-                    return;
+        const target = event.target instanceof Element ? event.target : null;
+        const grabbed = utils.getParent(target, constants.DRAGGABLE_SELECTOR);
+        const grabbedElement = grabbed instanceof HTMLElement ? grabbed : null;
+        this.grabbedElement = grabbedElement;
+
+        if (!grabbedElement) {
+            return;
+        }
+
+        // a touch or pen anywhere but the handle is left to scroll the page
+        if (event.pointerType !== 'mouse' && !utils.getParent(target, constants.DRAG_HANDLE_SELECTOR)) {
+            return;
+        }
+
+        // some elements may have explicitly disabled dragging such as
+        // captions where we want to allow text selection instead
+        const dragDisabledElement = utils.getParent(target, constants.DRAG_DISABLED_SELECTOR);
+        if (dragDisabledElement && grabbedElement.contains(dragDisabledElement)) {
+            return;
+        }
+
+        const containerElement = utils.getParent(grabbedElement, constants.CONTAINER_SELECTOR);
+        const container = this.containers.find(c => c.element === containerElement);
+        this.sourceContainer = container || null;
+
+        if (container?.isDragEnabled) {
+            this._waitForDragStart(event).then((startPosition) => {
+                // stop the drag creating a selection
+                window.getSelection()?.removeAllRanges();
+                // set up the drag details
+                this._initiateDrag(event, startPosition, container, grabbedElement);
+            }).catch((reason) => {
+                if (!(reason as {isCanceled?: boolean}).isCanceled) {
+                    throw reason;
                 }
-
-                const containerElement = utils.getParent(grabbedElement, constants.CONTAINER_SELECTOR);
-                const container = this.containers.find(c => c.element === containerElement);
-                this.sourceContainer = container || null;
-
-                if (container?.isDragEnabled) {
-                    this._waitForDragStart(event).then(() => {
-                        // stop the drag creating a selection
-                        window.getSelection()?.removeAllRanges();
-                        // set up the drag details
-                        this._initiateDrag(event, container, grabbedElement);
-                    }).catch((reason) => {
-                        if (!(reason as {isCanceled?: boolean}).isCanceled) {
-                            throw reason;
-                        }
-                    });
-                }
-            }
+            });
         }
     }
 
-    _onMouseMove(event: MouseEvent): void {
+    _onPointerMove(event: PointerEvent): void {
+        if (event.pointerId !== this._pointerId) {
+            return;
+        }
+
         event.preventDefault();
 
         if (this.draggableInfo) {
-            this.draggableInfo.mousePosition.x = event.clientX;
-            this.draggableInfo.mousePosition.y = event.clientY;
+            this.draggableInfo.pointerPosition.x = event.clientX;
+            this.draggableInfo.pointerPosition.y = event.clientY;
 
             this._handleDrag(this.draggableInfo);
         }
     }
 
-    _onMouseUp(): void {
+    _onPointerUp(event: PointerEvent): void {
+        if (event.pointerId !== this._pointerId) {
+            return;
+        }
+
         const draggableInfo = this.draggableInfo;
 
         if (draggableInfo) {
@@ -212,6 +247,20 @@ export class DragDropHandler {
         this._resetDrag();
     }
 
+    // the browser has taken the pointer for something else, such as a system
+    // gesture, so abandon the drag without dropping
+    _onPointerCancel(event: PointerEvent): void {
+        if (event.pointerId === this._pointerId) {
+            this._resetDrag();
+        }
+    }
+
+    // a press held on the handle would otherwise open the context menu or
+    // start a native drag in the middle of ours
+    _preventDefault(event: Event): void {
+        event.preventDefault();
+    }
+
     // cancel drag on escape
     _onKeyDown(event: KeyboardEvent): void {
         if (this.isDragging && event.key === 'Escape') {
@@ -221,43 +270,59 @@ export class DragDropHandler {
 
     // private -----------------------------------------------------------------
 
-    // called when we detect a mousedown event on a draggable element. Sets
-    // up temporary event handlers for mousemove, mouseup, and drag. If
-    // sufficient movement is detected before the mouse is released and we don't
-    // detect a native drag event then the promise will resolve. Mouseup or drag
-    // events will cancel the promise which will result in a rejection with {isCanceled: true}
-    async _waitForDragStart(startEvent: MouseEvent): Promise<void> {
-        const moveThreshold = 1;
-
+    // Resolves with the pointer position once a press on a draggable moves far
+    // enough to become a drag, or rejects with {isCanceled: true} if the press
+    // ends first
+    async _waitForDragStart(startEvent: PointerEvent): Promise<Point> {
         // if we somehow already have a waiting promise, cancel it and keep the new one
         if (this._waitForDragStartPromise) {
             this.EE.emit('drag-start-canceled');
             this._waitForDragStartPromise = null;
         }
 
-        const onMove = (event: MouseEvent) => {
-            const {clientX: currentX, clientY: currentY} = event;
+        const position: Point = {x: startEvent.clientX, y: startEvent.clientY};
+
+        const onMove = (event: PointerEvent) => {
+            if (event.pointerId !== startEvent.pointerId) {
+                return;
+            }
+
+            position.x = event.clientX;
+            position.y = event.clientY;
 
             if (
-                Math.abs(startEvent.clientX - currentX) > moveThreshold ||
-                Math.abs(startEvent.clientY - currentY) > moveThreshold
+                Math.abs(startEvent.clientX - event.clientX) > MOVE_THRESHOLD ||
+                Math.abs(startEvent.clientY - event.clientY) > MOVE_THRESHOLD
             ) {
                 this.EE.emit('drag-start-conditions-met');
             }
         };
 
-        const onUp = () => {
+        const onEnd = (event: PointerEvent) => {
+            if (event.pointerId === startEvent.pointerId) {
+                this.EE.emit('drag-start-canceled');
+            }
+        };
+
+        // a mouse press on an element with native drag and drop lets the
+        // native drag win
+        const onNativeDrag = () => {
             this.EE.emit('drag-start-canceled');
         };
 
-        const onHtmlDrag = () => {
-            this.EE.emit('drag-start-canceled');
-        };
+        const isMouse = startEvent.pointerType === 'mouse';
 
         const waitForDragStart = (): Promise<void> => {
-            document.addEventListener('mousemove', onMove, {passive: false});
-            document.addEventListener('mouseup', onUp, {passive: false});
-            document.addEventListener('drag', onHtmlDrag, {passive: false});
+            document.addEventListener('pointermove', onMove);
+            document.addEventListener('pointerup', onEnd);
+            document.addEventListener('pointercancel', onEnd);
+
+            if (isMouse) {
+                document.addEventListener('drag', onNativeDrag);
+            } else {
+                document.addEventListener('contextmenu', this._preventDefault);
+                document.addEventListener('dragstart', this._preventDefault);
+            }
 
             return new Promise((resolve, reject) => {
                 const conditionsMet = () => {
@@ -279,17 +344,23 @@ export class DragDropHandler {
             .finally(() => {
                 this._waitForDragStartPromise = null;
 
-                document.removeEventListener('mousemove', onMove);
-                document.removeEventListener('mouseup', onUp);
-                document.removeEventListener('drag', onHtmlDrag);
+                document.removeEventListener('pointermove', onMove);
+                document.removeEventListener('pointerup', onEnd);
+                document.removeEventListener('pointercancel', onEnd);
+                document.removeEventListener('drag', onNativeDrag);
+                document.removeEventListener('contextmenu', this._preventDefault);
+                document.removeEventListener('dragstart', this._preventDefault);
             });
 
-        return this._waitForDragStartPromise;
+        await this._waitForDragStartPromise;
+
+        return position;
     }
 
-    // called once drag start conditions have been met, `startEvent` is the initial mousedown event
-    _initiateDrag(startEvent: MouseEvent, sourceContainer: DragDropContainer, grabbedElement: HTMLElement): void {
+    // called once drag start conditions have been met
+    _initiateDrag(startEvent: PointerEvent, startPosition: Point, sourceContainer: DragDropContainer, grabbedElement: HTMLElement): void {
         this.isDragging = true;
+        this._pointerId = startEvent.pointerId;
         utils.applyUserSelect(document.body, 'none');
 
         const draggableInfoSeed = sourceContainer.getDraggableInfo(grabbedElement);
@@ -304,14 +375,11 @@ export class DragDropHandler {
         // each time a drag is initiated in a new editor instance
         this._appendDropIndicator();
 
-        // merge the live element/mouse position onto the seed to form the full DraggableInfo
+        // merge the live element/pointer position onto the seed to form the full DraggableInfo
         const draggableInfo: DraggableInfo = {
             ...draggableInfoSeed,
             element: grabbedElement,
-            mousePosition: {
-                x: startEvent.clientX,
-                y: startEvent.clientY
-            }
+            pointerPosition: {...startPosition}
         };
         this.draggableInfo = draggableInfo;
 
@@ -328,10 +396,16 @@ export class DragDropHandler {
         if (ghostElement && ghostElement instanceof HTMLElement) {
             this._ghostContainerElement!.appendChild(ghostElement);
             const ghostElementRect = ghostElement.getBoundingClientRect();
+            // a mouse pointer drags the ghost by its top-left corner, so the
+            // ghost sits beside the cursor. A finger would hide that corner and
+            // most of the ghost, so a touch drags it by its centre instead
+            const isMouse = startEvent.pointerType === 'mouse';
             const ghostInfo: GhostInfo = {
                 element: ghostElement,
                 positionX: ghostElementRect.x,
-                positionY: ghostElementRect.y
+                positionY: ghostElementRect.y,
+                anchorX: isMouse ? 0 : ghostElementRect.width / 2,
+                anchorY: isMouse ? 0 : ghostElementRect.height / 2
             };
             this.ghostInfo = ghostInfo;
         } else {
@@ -397,8 +471,8 @@ export class DragDropHandler {
         // when determining the target element under the mouse
         this._ghostContainerElement!.hidden = true;
         const target = document.elementFromPoint(
-            draggableInfo.mousePosition.x,
-            draggableInfo.mousePosition.y
+            draggableInfo.pointerPosition.x,
+            draggableInfo.pointerPosition.y
         );
         draggableInfo.target = target;
         this._ghostContainerElement!.hidden = false;
@@ -451,8 +525,8 @@ export class DragDropHandler {
 
             // get position within the droppable
             const rect = overDroppableElem.getBoundingClientRect();
-            const inTop = draggableInfo.mousePosition.y < (rect.y + rect.height / 2);
-            const inLeft = draggableInfo.mousePosition.x < (rect.x + rect.width / 2);
+            const inTop = draggableInfo.pointerPosition.y < (rect.y + rect.height / 2);
+            const inLeft = draggableInfo.pointerPosition.x < (rect.x + rect.width / 2);
             const position: DroppablePosition = `${inTop ? 'top' : 'bottom'}-${inLeft ? 'left' : 'right'}`;
 
             if (!this._currentOverDroppableElem) {
@@ -483,8 +557,8 @@ export class DragDropHandler {
 
         const {ghostInfo, draggableInfo} = this;
         if (draggableInfo && ghostInfo) {
-            const left = (ghostInfo.positionX * -1) + draggableInfo.mousePosition.x;
-            const top = (ghostInfo.positionY * -1) + draggableInfo.mousePosition.y;
+            const left = draggableInfo.pointerPosition.x - ghostInfo.positionX - ghostInfo.anchorX;
+            const top = draggableInfo.pointerPosition.y - ghostInfo.positionY - ghostInfo.anchorY;
             ghostInfo.element.style.transform = `translate3d(${left}px, ${top}px, 0)`;
         }
     }
@@ -687,6 +761,7 @@ export class DragDropHandler {
         }
 
         this.isDragging = false;
+        this._pointerId = null;
         this.grabbedElement = null;
         this.sourceContainer = null;
 
@@ -753,27 +828,33 @@ export class DragDropHandler {
     }
 
     _addGrabListeners(): void {
-        this._addEventListener('mousedown', this._onMouseDown, {passive: false});
+        this._addEventListener('pointerdown', this._onPointerDown);
     }
 
     _removeGrabListeners(): void {
-        this._removeEventListener('mousedown');
+        this._removeEventListener('pointerdown');
     }
 
     _addMoveListeners(): void {
-        this._addEventListener('mousemove', this._onMouseMove, {passive: false});
+        this._addEventListener('pointermove', this._onPointerMove, {passive: false});
+        this._addEventListener('contextmenu', this._preventDefault, {passive: false});
+        this._addEventListener('dragstart', this._preventDefault, {passive: false});
     }
 
     _removeMoveListeners(): void {
-        this._removeEventListener('mousemove');
+        this._removeEventListener('pointermove');
+        this._removeEventListener('contextmenu');
+        this._removeEventListener('dragstart');
     }
 
     _addReleaseListeners(): void {
-        this._addEventListener('mouseup', this._onMouseUp, {passive: false});
+        this._addEventListener('pointerup', this._onPointerUp);
+        this._addEventListener('pointercancel', this._onPointerCancel);
     }
 
     _removeReleaseListeners(): void {
-        this._removeEventListener('mouseup');
+        this._removeEventListener('pointerup');
+        this._removeEventListener('pointercancel');
     }
 
     _addKeyDownListeners(): void {

@@ -13,6 +13,10 @@ export const DRAGGABLE_SELECTOR = `[data-${kebabCase(DRAGGABLE_DATA_ATTR)}]`;
 export const DROPPABLE_DATA_ATTR = 'koenigDndDroppable';
 export const DROPPABLE_SELECTOR = `[data-${kebabCase(DROPPABLE_DATA_ATTR)}]`;
 
+// a touch drags a card only from its handle, so a touch anywhere else on the card scrolls
+export const DRAG_HANDLE_DATA_ATTR = 'koenigDndHandle';
+export const DRAG_HANDLE_SELECTOR = `[data-${kebabCase(DRAG_HANDLE_DATA_ATTR)}]`;
+
 export const DRAG_DISABLED_DATA_ATTR = 'koenigDndDisabled';
 export const DRAG_DISABLED_SELECTOR = `[data-${kebabCase(DRAG_DISABLED_DATA_ATTR)}]`;
 

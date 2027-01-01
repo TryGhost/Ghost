@@ -427,7 +427,7 @@ test.describe('Product card', async () => {
                         </div>
                     </div>
                     <div>
-                        <div data-kg-settings-panel="true" draggable="true">
+                        <div data-kg-settings-panel="true">
                             <div>
                                 <button type="button">Content</button>
                                 <button type="button">Visibility</button>
@@ -802,7 +802,7 @@ test.describe('Product card', async () => {
                         </div>
                     </div>
                     <div>
-                        <div data-kg-settings-panel="true" draggable="true">
+                        <div data-kg-settings-panel="true">
                             <div>
                                 <button type="button">Content</button>
                                 <button type="button">Visibility</button>

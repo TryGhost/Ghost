@@ -20,7 +20,7 @@ export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, 
     // HexColorInput doesn't support adding a ref on the input itself
     const inputWrapperRef = useRef<HTMLDivElement>(null);
 
-    const stopPropagation = useCallback((e: React.MouseEvent | React.TouchEvent) => {
+    const stopPropagation = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
 
         const inputElement = inputWrapperRef.current?.querySelector('input');
@@ -43,15 +43,15 @@ export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, 
         isUsingColorPicker.current = false;
         inputWrapperRef.current?.querySelector('input')?.focus();
 
-        document.removeEventListener('mouseup', stopUsingColorPicker);
-        document.removeEventListener('touchend', stopUsingColorPicker);
+        document.removeEventListener('pointerup', stopUsingColorPicker);
+        document.removeEventListener('pointercancel', stopUsingColorPicker);
     }, []);
 
     const startUsingColorPicker = useCallback(() => {
         isUsingColorPicker.current = true;
 
-        document.addEventListener('mouseup', stopUsingColorPicker);
-        document.addEventListener('touchend', stopUsingColorPicker);
+        document.addEventListener('pointerup', stopUsingColorPicker);
+        document.addEventListener('pointercancel', stopUsingColorPicker);
     }, [stopUsingColorPicker]);
 
     const openColorPicker = useCallback((e: React.MouseEvent) => {
@@ -90,8 +90,8 @@ export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, 
     }, []);
 
     return (
-        <div onMouseDown={stopPropagation} onTouchStart={stopPropagation}>
-            <HexColorPicker color={hexValue || '#ffffff'} onChange={onChange} onMouseDown={startUsingColorPicker} onTouchStart={startUsingColorPicker} />
+        <div onMouseDown={stopPropagation}>
+            <HexColorPicker color={hexValue || '#ffffff'} onChange={onChange} onPointerDown={startUsingColorPicker} />
             <div className="mt-3 flex gap-2">
                 <div ref={inputWrapperRef} className={`relative flex w-full items-center rounded-lg border border-grey-100 bg-grey-100 px-3 py-1.5 font-sans text-sm font-normal text-grey-900 transition-colors placeholder:text-grey-500 focus-within:border-green focus-within:bg-white focus-within:shadow-[0_0_0_2px_rgba(48,207,67,.25)] focus-within:outline-none dark:border-transparent dark:bg-grey-900 dark:text-white dark:selection:bg-grey-800 dark:placeholder:text-grey-700 dark:focus-within:border-green dark:hover:bg-grey-925 dark:focus:bg-grey-925`} onClick={focusHexInputOnClick}>
                     <span className='ml-1 mr-2 text-grey-700'>#</span>
@@ -200,7 +200,7 @@ export function ColorIndicator({value, swatches, onSwatchChange, onTogglePicker,
 
     useClickOutside(isOpen, popoverRef, () => setIsOpen(false));
 
-    const stopPropagation = useCallback((e: React.MouseEvent | React.TouchEvent) => {
+    const stopPropagation = useCallback((e: React.MouseEvent) => {
         e.stopPropagation();
         e.preventDefault();
     }, []);
@@ -272,7 +272,6 @@ export function ColorIndicator({value, swatches, onSwatchChange, onTogglePicker,
                     )}
                     onClick={stopPropagation}
                     onMouseDown={stopPropagation}
-                    onTouchStart={stopPropagation}
                 >
                     {!isExpanded && (children)}
                     {isExpanded && (

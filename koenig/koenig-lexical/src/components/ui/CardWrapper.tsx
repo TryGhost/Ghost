@@ -26,6 +26,7 @@ interface CardWrapperProps extends React.HTMLAttributes<HTMLDivElement> {
     isEditing?: boolean;
     isSelected?: boolean;
     isVisibilityActive?: boolean;
+    showDragHandle?: boolean;
     onIndicatorClick?: (event: React.MouseEvent) => void;
     wrapperStyle?: string;
 }
@@ -40,6 +41,7 @@ export const CardWrapper = React.forwardRef<HTMLDivElement, CardWrapperProps>(({
     isEditing,
     isSelected,
     isVisibilityActive,
+    showDragHandle,
     onIndicatorClick,
     wrapperStyle,
     children,
@@ -65,6 +67,7 @@ export const CardWrapper = React.forwardRef<HTMLDivElement, CardWrapperProps>(({
         CARD_WIDTH_CLASSES[cardWidth] || '',
         wrapperClass()
     ].join(' ');
+    const hasBorder = wrapperClass() === 'border';
 
     const position: {left?: string; top?: string} = {
         ...DEFAULT_INDICATOR_POSITION,
@@ -201,9 +204,40 @@ export const CardWrapper = React.forwardRef<HTMLDivElement, CardWrapperProps>(({
                 {children}
                 {/* after the card's content, so it doesn't add spacing before the figure */}
                 {insideIndicatorIcon}
+                {showDragHandle && <CardDragHandle hasBorder={hasBorder} />}
             </div>
         </>
     );
 });
 
 CardWrapper.displayName = 'CardWrapper';
+
+// The handle is positioned from the inside of the card's border but is
+// centred on the selection outline, a 2px ring outside the border: half the
+// 44px hit area, plus the border, plus half the ring
+const HANDLE_RIGHT = 'right-[-23px]';
+const HANDLE_RIGHT_WITH_BORDER = 'right-[-24px]';
+
+// Touch screens drag a card by this handle, because a touch anywhere else on
+// the card scrolls the page. It sits on the right edge of the selection
+// outline, clear of the card's toolbar above and the type indicator in the
+// left margin. The hit area is larger than the visible grip, so it is easy to
+// catch with a finger.
+function CardDragHandle({hasBorder}: {hasBorder: boolean}) {
+    return (
+        <div
+            aria-hidden="true"
+            className={`absolute ${hasBorder ? HANDLE_RIGHT_WITH_BORDER : HANDLE_RIGHT} top-1/2 z-30 flex size-11 -translate-y-1/2 touch-none select-none items-center justify-center`}
+            contentEditable={false}
+            data-kg-allow-clickthrough="false"
+            data-koenig-dnd-handle
+        >
+            <span className="flex h-9 w-5 items-center justify-center rounded-full bg-white shadow-[0_0_0_2px] shadow-green dark:bg-grey-950">
+                {/* an up/down arrow, so it reads as "move" rather than "resize" */}
+                <svg className="h-4 w-2.5 fill-none stroke-green" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" viewBox="0 0 10 16">
+                    <path d="M5 1.5v13M1.5 5 5 1.5 8.5 5M1.5 11 5 14.5 8.5 11" />
+                </svg>
+            </span>
+        </div>
+    );
+}
