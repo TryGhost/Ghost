@@ -100,6 +100,22 @@ function changesPublishedAt(sent, stored) {
   return sent !== undefined && column(sent) !== column(stored);
 }
 
+/**
+ * What the scope rules read of a stored post.
+ *
+ * @returns {Promise<import('../auth/policy/post-writes').StoredPost>}
+ */
+async function storedForScopes(postModel) {
+  await postModel.load(['email', 'posts_meta']);
+  const email = postModel.related('email');
+  return {
+    status: postModel.get('status'),
+    newsletterId: postModel.get('newsletter_id') ?? null,
+    emailStatus: email.id ? email.get('status') : null,
+    emailOnly: Boolean(postModel.related('posts_meta').get('email_only')),
+  };
+}
+
 Post = ghostBookshelf.Model.extend(
   {
     tableName: 'posts',
@@ -1577,9 +1593,9 @@ Post = ghostBookshelf.Model.extend(
       const isDestroy = action === 'destroy';
 
       if (isEdit || isAdd) {
-        const refusal = postWriteRefusal(context.principal, () => ({
+        const refusal = await postWriteRefusal(context.principal, async () => ({
           attrs: unsafeAttrs,
-          stored: isEdit ? { status: postModel.get('status') } : undefined,
+          stored: isEdit ? await storedForScopes(postModel) : undefined,
           changesPublishedAt: changesPublishedAt(
             unsafeAttrs.published_at,
             isEdit ? postModel.get('published_at') : null,
