@@ -1,8 +1,8 @@
 import errors from '@tryghost/errors';
 import type { Principal } from '../principal';
 import { outOfScope } from './authorize';
-import { capabilities, type Capabilities } from './capabilities';
-import { missingScope, type FinerScope } from './scopes';
+import { capabilities, type Capabilities, type Capability } from './capabilities';
+import { missingScope } from './scopes';
 
 /**
  * A post or page, as far as the rules read it: as it is stored, or for a new one, as Ghost
@@ -30,6 +30,12 @@ export type NamedAuthor = {
   by: 'id' | 'slug' | 'email' | null;
 };
 
+/**
+ * What a post write does with a tag it names: attaches one that exists, creates one that doesn't,
+ * or changes the name or slug of one that exists.
+ */
+export type TagUse = 'attached' | 'created' | 'edited';
+
 export type PostWrite = {
   /**
    * The fields the request sends, as the permission stage picks them. `newsletter` and
@@ -42,6 +48,8 @@ export type PostWrite = {
   changesPublishedAt: boolean;
   /** The authors `attrs.authors` names, in order, when the request names any */
   authors?: readonly NamedAuthor[];
+  /** What the write would do with each tag entry the save keeps, when the request names any */
+  tags?: readonly TagUse[];
 };
 
 // Publishing to one of these sends the post's newsletter, as `PostEmailHandler` decides it
@@ -108,11 +116,12 @@ const changesAuthors = ({ authors, from }: PostWrite) =>
     authors.some((author, index) => author.id !== from.authorIds[index]));
 
 /**
- * The finer scopes a post or page write needs, beside `post:add` or `post:edit`. Each is judged
- * on what the write would change, so a write that sends back a post as it is stored needs none.
+ * The scopes a post or page write needs, beside `post:add` or `post:edit`: the finer scopes of
+ * what it would change, and the tag scopes of what it would do to tags. A write that sends back
+ * a post as it is stored needs none.
  */
-export function finerScopesFor(write: PostWrite): FinerScope[] {
-  const needed: FinerScope[] = [];
+export function scopesForPostWrite(write: PostWrite): Capability[] {
+  const needed: Capability[] = [];
   if (changesStatus(write)) {
     needed.push('post:set_status');
   }
@@ -124,6 +133,12 @@ export function finerScopesFor(write: PostWrite): FinerScope[] {
   }
   if (changesAuthors(write)) {
     needed.push('post:set_authors');
+  }
+  if (write.tags?.includes('created')) {
+    needed.push('tag:add');
+  }
+  if (write.tags?.includes('edited')) {
+    needed.push('tag:edit');
   }
   return needed;
 }
@@ -170,7 +185,7 @@ function limitsFor(
   scopes: Exclude<Capabilities['scopes'], 'unlimited'>,
   write: PostWrite,
 ): PostWriteLimits {
-  const missing = missingScope(scopes, finerScopesFor(write));
+  const missing = missingScope(scopes, scopesForPostWrite(write));
   const refusal =
     namingRefusal(scopes, write.authors) ??
     (missing === undefined ? unknownAuthorRefusal(write.authors) : outOfScope(principal, missing));
@@ -179,7 +194,7 @@ function limitsFor(
 
 /**
  * How the principal's scopes limit a post or page write: the refusal of one they don't allow,
- * naming the first finer scope it lacks, or the fields to leave out of one they do. A principal
+ * naming the first scope it lacks, or the fields to leave out of one they do. A principal
  * with no scopes to limit it, such as a staff user, has no limits, and `describe` is only called
  * for one that has.
  */

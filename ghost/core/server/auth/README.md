@@ -96,12 +96,16 @@ the count of published posts instead, as the Content API returns it.
 Four more finer scopes split a post or page write: `post:set_status`,
 `post:send_newsletter`, `post:set_access` and `post:set_authors`. Which of
 them a write needs depends on what it would change, so no route names them.
+Saving a post also creates and renames the tags it names, which needs the tag
+scopes; attaching a tag that exists needs neither. A tag named with a `name`
+in another case than the tag stores is renamed to it where the database
+matches the two.
 The post `permissible` hook hands the request's fields and the stored post to
 `policy/post-writes.ts`, which returns the refusal of the first one the
 principal's scopes lack. A write that sends a post back as it is stored needs
 none of them:
 
-| What the write would change                                                        | Finer scope            |
+| What the write would change                                                        | Scope                  |
 | ---------------------------------------------------------------------------------- | ---------------------- |
 | The status: publishing, scheduling, unpublishing                                   | `post:set_status`      |
 | The date of a scheduled post                                                       | `post:set_status`      |
@@ -111,6 +115,8 @@ none of them:
 | Whether the post goes out by email only                                            | `post:send_newsletter` |
 | The visibility, or the tiers while the visibility is `tiers`                       | `post:set_access`      |
 | The authors, or their order                                                        | `post:set_authors`     |
+| A tag it names that doesn't exist, which the save creates                          | `tag:add`              |
+| The name or slug of a tag it names, even only in case                              | `tag:edit`             |
 
 A new post is compared with what Ghost creates when the request says nothing
 more: a draft by the acting staff user, with the site's default visibility. So

@@ -424,6 +424,165 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       });
     });
 
+    describe(`The tags of a ${one}`, function () {
+      const tagNamed = (name: string) => knex()('tags').where({ name }).first('id', 'name', 'slug');
+
+      async function existingTag(name: string) {
+        await models.Tag.add({ name }, { context: { internal: true } });
+        return tagNamed(name) as Promise<{ id: string; name: string; slug: string }>;
+      }
+
+      const namesOf = async (id: string): Promise<string[]> =>
+        (await models.Post.findOne({ id, status: 'all' }, { withRelated: ['tags'] }))
+          .related('tags')
+          .map((tag: { get(attr: string): string }) => tag.get('name'));
+
+      it('are tags that exist, for an app approved for post:edit alone', async function () {
+        const target = await existing(resource);
+        const byId = await existingTag(`By id on a ${one}`);
+        const byName = await existingTag(`By name on a ${one}`);
+        const bySlug = await existingTag(`By slug on a ${one}`);
+
+        const edited = await edit(['post:edit'], target, {
+          tags: [{ id: byId.id }, byName.name, { slug: bySlug.slug }],
+        });
+
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        assert.deepEqual(await namesOf(target.id), [byId.name, byName.name, bySlug.name]);
+
+        // As an app reads them back: each tag with its id, name and slug
+        const sentBack = await edit(['post:edit'], await currentOf(target.id), {
+          tags: [byId, byName, bySlug],
+        });
+        assert.equal(sentBack.status, 200, JSON.stringify(sentBack.body));
+      });
+
+      it('come back from the write by id, name and slug, and whole with tag:read too', async function () {
+        const target = await existing(resource);
+        const { id, name, slug } = await existingTag(`Read back on a ${one}`);
+
+        const edited = await edit(['post:edit'], target, { tags: [{ id }] });
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        const [written] = edited.body[resource];
+        assert.equal(written.title, 'Written by staff');
+        assert.deepEqual(written.tags, [{ id, name, slug }]);
+
+        const withRead = await edit(['post:edit', 'tag:read'], await currentOf(target.id), {
+          tags: [{ id }],
+        });
+        assert.equal(withRead.status, 200, JSON.stringify(withRead.body));
+        assert.equal(withRead.body[resource][0].tags[0].visibility, 'public');
+      });
+
+      it('are not created by an app approved for post:edit or post:add alone', async function () {
+        const name = `Made up for a ${one}`;
+
+        for (const refused of [
+          await edit(['post:edit'], await existing(resource), { tags: [name] }),
+          await edit(['post:edit'], await existing(resource), {
+            tags: [{ name, slug: 'made-up' }],
+          }),
+          await edit(['post:edit'], await existing(resource), {
+            tags: [{ id: '5ddc9141c35e7700383b2937', name }],
+          }),
+          await create(['post:add'], { tags: [name] }),
+        ]) {
+          assert.equal(refused.status, 403);
+          assert.deepEqual(refused.refusal, lacks('tag:add'));
+        }
+        assert.equal(await tagNamed(name), undefined);
+      });
+
+      it('are created by an app approved for tag:add too', async function () {
+        const name = `Created with a ${one}`;
+        const target = await existing(resource);
+
+        const edited = await edit(['post:edit', 'tag:add'], target, { tags: [name] });
+
+        assert.equal(edited.status, 200);
+        assert.deepEqual(await namesOf(target.id), [name]);
+      });
+
+      it('are not renamed by an app approved for post:edit alone', async function () {
+        const tag = await existingTag(`Kept on a ${one}`);
+
+        for (const change of [{ name: 'Renamed' }, { slug: 'renamed' }]) {
+          const refused = await edit(['post:edit'], await existing(resource), {
+            tags: [{ id: tag.id, ...change }],
+          });
+          assert.equal(refused.status, 403);
+          assert.deepEqual(refused.refusal, lacks('tag:edit'));
+        }
+        assert.deepEqual(await tagNamed(tag.name), tag);
+      });
+
+      it('are not renamed by an app approved for post:edit alone that names one in another case', async function () {
+        const tag = await existingTag(`Cased on a ${one}`);
+
+        // MySQL matches the tag whatever the case, which renames it, and SQLite matches none
+        const matched = String(knex().client.config.client).startsWith('mysql');
+
+        for (const tags of [[tag.name.toUpperCase()], [{ name: tag.name.toLowerCase() }]]) {
+          const refused = await edit(['post:edit'], await existing(resource), { tags });
+          assert.equal(refused.status, 403);
+          assert.deepEqual(refused.refusal, lacks(matched ? 'tag:edit' : 'tag:add'));
+        }
+        assert.deepEqual(await tagNamed(tag.name), tag);
+
+        const creating = await edit(['post:edit', 'tag:add'], await existing(resource), {
+          tags: [tag.name.toUpperCase()],
+        });
+        if (matched) {
+          assert.equal(creating.status, 403);
+          assert.deepEqual(creating.refusal, lacks('tag:edit'));
+        } else {
+          assert.equal(creating.status, 200, JSON.stringify(creating.body));
+        }
+        assert.deepEqual(await tagNamed(tag.name), tag);
+      });
+
+      it('are attached as the save tidies them: by an untidy slug, and once when named twice', async function () {
+        const target = await existing(resource);
+        const tag = await existingTag(`Tidied on a ${one}`);
+
+        const edited = await edit(['post:edit'], target, {
+          tags: [
+            { slug: tag.name },
+            { name: tag.name },
+            { name: tag.name.toUpperCase(), slug: 'again' },
+          ],
+        });
+
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        assert.deepEqual(await namesOf(target.id), [tag.name]);
+        assert.deepEqual(await tagNamed(tag.name), tag);
+      });
+
+      it('are not created by renaming one and naming it as it was, without tag:add', async function () {
+        const tag = await existingTag(`Renamed first on a ${one}`);
+
+        const refused = await edit(['post:edit', 'tag:edit'], await existing(resource), {
+          tags: [{ id: tag.id, name: `Renamed on a ${one}` }, { name: tag.name }],
+        });
+
+        assert.equal(refused.status, 403);
+        assert.deepEqual(refused.refusal, lacks('tag:add'));
+        assert.deepEqual(await tagNamed(tag.name), tag);
+      });
+
+      it('are renamed by an app approved for tag:edit too', async function () {
+        const tag = await existingTag(`Before on a ${one}`);
+        const name = `After on a ${one}`;
+
+        const edited = await edit(['post:edit', 'tag:edit'], await existing(resource), {
+          tags: [{ id: tag.id, name }],
+        });
+
+        assert.equal(edited.status, 200);
+        assert.equal((await tagNamed(name))?.id, tag.id);
+      });
+    });
+
     describe(`The date of a scheduled ${one}`, function () {
       it('is not moved by an app approved for post:edit alone', async function () {
         for (const publishedAt of [IN_TWO_YEARS, null]) {
