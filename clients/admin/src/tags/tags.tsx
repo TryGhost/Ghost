@@ -53,9 +53,9 @@ const Tags: React.FC = () => {
                   </ToggleGroup>
                   <PageHeader.ActionGroup.MobileMenu>
                     <PageHeader.ActionGroup.MobileMenuTrigger>
-                      <Button aria-label="More tag actions" size="icon" variant="subtle">
+                      <PageHeader.Action label="More tag actions" iconOnly>
                         <LucideIcon.MoreHorizontal className="size-4" />
-                      </Button>
+                      </PageHeader.Action>
                     </PageHeader.ActionGroup.MobileMenuTrigger>
                     <PageHeader.ActionGroup.MobileMenuContent>
                       <DropdownMenuCheckboxItem
@@ -72,17 +72,17 @@ const Tags: React.FC = () => {
                       </DropdownMenuCheckboxItem>
                     </PageHeader.ActionGroup.MobileMenuContent>
                   </PageHeader.ActionGroup.MobileMenu>
-                </PageHeader.ActionGroup>
-                <PageHeader.ActionGroup>
-                  <Button asChild>
-                    <AdminLink
-                      className="font-bold max-sm:w-(--control-height) max-sm:px-0"
-                      to="/tags/new"
-                    >
-                      <LucideIcon.Plus className="size-4" />
-                      <span className="hidden sm:inline">New tag</span>
-                    </AdminLink>
-                  </Button>
+                  <PageHeader.ActionGroup.Primary>
+                    <PageHeader.Action label="New tag" asChild>
+                      <AdminLink
+                        className="font-bold max-sm:w-(--control-height) max-sm:px-0"
+                        to="/tags/new"
+                      >
+                        <LucideIcon.Plus className="size-4" />
+                        <span className="hidden sm:inline">New tag</span>
+                      </AdminLink>
+                    </PageHeader.Action>
+                  </PageHeader.ActionGroup.Primary>
                 </PageHeader.ActionGroup>
               </PageHeader.Actions>
             </PageHeader>

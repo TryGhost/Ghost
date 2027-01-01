@@ -50,22 +50,19 @@ describe('ListPage large titles', () => {
     );
   });
 
-  it('shows the title large above the header, its header copy a hidden stand-in', () => {
+  it('renders a single large heading and count inside the sticky header', () => {
     render(
       <PageChromeProvider value={{ largeTitles: true }}>
         <MembersPage />
       </PageChromeProvider>,
     );
 
-    // The one heading assistive technology gets is the large title, count included
     const heading = screen.getByRole('heading', { level: 1 });
+    expect(screen.getAllByRole('heading', { level: 1, hidden: true })).toHaveLength(1);
+    expect(screen.getByTestId('list-page-header').contains(heading)).toBe(true);
     expect(heading.getAttribute('data-large-title')).toBe('');
     expect(heading.textContent ?? '').toMatch(/Members\s*12/);
 
-    const standIn = screen
-      .getByTestId('list-page-header')
-      .querySelector('[data-page-header=title]');
-    expect(standIn?.getAttribute('aria-hidden')).toBe('true');
     expect(screen.getByTestId('list-page').hasAttribute('data-large-title-host')).toBe(true);
     expect(screen.getByTestId('list-page-header').hasAttribute('data-large-title-header')).toBe(
       true,

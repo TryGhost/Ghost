@@ -195,7 +195,7 @@ export const BrowseHeader: React.FC = () => (
           {/* The sizes carry the line height, since tailwind-merge drops `leading` before a size */}
           <Text
             as="h1"
-            className="text-4xl/none font-title tracking-[-0.03em] text-balance sm:text-5xl/none"
+            className="page-title text-4xl/none font-title tracking-[-0.03em] text-balance sm:text-5xl/none"
             leading="none"
           >
             Tailor Ghost to your needs with apps

@@ -11,19 +11,17 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
-  type ButtonProps,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  LoadingIndicator,
   Skeleton,
 } from '@tryghost/shade/components';
 import { DetailPage, usePageChrome } from '@tryghost/shade/page-templates';
 import { DirtyConfirmDialog, PageHeader } from '@tryghost/shade/patterns';
 import { Link, useHandleError, useNavigate, useParams } from '@tryghost/admin-x-framework';
-import { LucideIcon, cn } from '@tryghost/shade/utils';
+import { LucideIcon } from '@tryghost/shade/utils';
 import { NotFound } from '@/shared/not-found';
 import {
   buildTagSavePayload,
@@ -50,8 +48,7 @@ type TagImageFieldName = 'featureImage' | 'twitterImage' | 'ogImage';
 type SaveStatus = 'idle' | 'pending' | 'success' | 'error';
 
 const TagDetail: React.FC = () => {
-  // Where list pages show their titles large (admin7Design), the tag's name
-  // shows large under the breadcrumb.
+  // On Admin 7 desktop the tag name sits below the breadcrumb.
   const { largeTitles } = usePageChrome();
   const { tagSlug = '' } = useParams<{ tagSlug: string }>();
   const navigate = useNavigate();
@@ -341,18 +338,11 @@ const TagDetail: React.FC = () => {
 
   // Save button state (Save / Saving / Saved / Retry). Unlike the member
   // screen, the button stays enabled so a clean tag can be re-saved.
-  let saveLabel: React.ReactNode = 'Save';
-  let saveVariant: ButtonProps['variant'] = 'default';
+  let saveLabel = 'Save';
   if (saveStatus === 'pending') {
-    saveLabel = (
-      <>
-        <LoadingIndicator size="sm" />
-        <span className="sr-only">Saving</span>
-      </>
-    );
+    saveLabel = 'Saving';
   } else if (saveStatus === 'error') {
     saveLabel = 'Retry';
-    saveVariant = 'destructive';
   } else if (saveStatus === 'success' && !hasUnsavedChanges) {
     saveLabel = 'Saved';
   }
@@ -382,14 +372,9 @@ const TagDetail: React.FC = () => {
   return (
     <Box className="size-full">
       <Container className="relative flex h-full flex-col" size="page">
-        <DetailPage className={cn(largeTitles && 'h-auto')} data-testid="tag-detail">
-          <DetailPage.Header
-            className={cn(
-              largeTitles &&
-                '-mx-(--page-gutter) gap-1 bg-background px-(--page-gutter) pt-(--large-title-space)! pb-8',
-            )}
-          >
-            <PageHeader blurredBackground={false} sticky={false}>
+        <DetailPage data-testid="tag-detail">
+          <DetailPage.Header>
+            <PageHeader blurredBackground={false} hideTitleOnScroll={largeTitles} sticky={false}>
               <PageHeader.Left>
                 <PageHeader.Breadcrumb>
                   <Breadcrumb>
@@ -419,6 +404,21 @@ const TagDetail: React.FC = () => {
                     </BreadcrumbList>
                   </Breadcrumb>
                 </PageHeader.Breadcrumb>
+                {largeTitles && (
+                  <PageHeader.ExpandedTitle className="flex min-w-0 items-baseline gap-3">
+                    {!isCreating && isLoading ? (
+                      <Skeleton className="page-title-medium h-lh w-64" containerClassName="flex" />
+                    ) : (
+                      <H1
+                        className="page-title-medium min-w-0 break-words"
+                        data-testid="tag-detail-title"
+                      >
+                        {isCreating ? draft?.name || 'New tag' : title}
+                      </H1>
+                    )}
+                    {internalBadge}
+                  </PageHeader.ExpandedTitle>
+                )}
               </PageHeader.Left>
               {showEditor && draft && (
                 <PageHeader.Actions>
@@ -426,14 +426,9 @@ const TagDetail: React.FC = () => {
                     {!isCreating && tag && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button
-                            aria-label="Tag actions"
-                            className="size-(--control-height)"
-                            size="icon"
-                            variant="subtle"
-                          >
+                          <PageHeader.Action label="Tag actions" iconOnly>
                             <LucideIcon.Ellipsis size={16} />
-                          </Button>
+                          </PageHeader.Action>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem asChild>
@@ -458,43 +453,24 @@ const TagDetail: React.FC = () => {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
-                    <Button
-                      className="min-w-16"
-                      disabled={isBusy}
-                      variant={saveVariant}
-                      onClick={onSave}
-                    >
-                      {saveLabel}
-                    </Button>
+                    <PageHeader.ActionGroup.Primary>
+                      <PageHeader.Action
+                        className="min-w-16"
+                        disabled={isBusy}
+                        label={saveLabel}
+                        loading={saveStatus === 'pending'}
+                        onClick={onSave}
+                      >
+                        {saveLabel}
+                      </PageHeader.Action>
+                    </PageHeader.ActionGroup.Primary>
                   </PageHeader.ActionGroup>
                 </PageHeader.Actions>
               )}
             </PageHeader>
-            {/* The title wraps rather than truncates, and stops short of the
-                actions above it on wide screens */}
-            {largeTitles && (
-              <div className="flex min-w-0 items-baseline gap-3 lg:pr-40">
-                {!isCreating && isLoading ? (
-                  <Skeleton className="h-(--large-title-size) w-64" />
-                ) : (
-                  <H1
-                    className="min-w-0 text-[length:var(--large-title-size)]! leading-[1.15]! font-title! tracking-[-0.03em]! break-words"
-                    data-testid="tag-detail-title"
-                  >
-                    {isCreating ? draft?.name || 'New tag' : title}
-                  </H1>
-                )}
-                {internalBadge}
-              </div>
-            )}
           </DetailPage.Header>
 
-          <DetailPage.Body
-            className={cn(
-              'in-data-[admin7-design=true]:-mx-3 in-data-[admin7-design=true]:px-3',
-              largeTitles && 'min-h-auto overflow-visible',
-            )}
-          >
+          <DetailPage.Body className="in-data-[admin7-design=true]:-mx-3 in-data-[admin7-design=true]:px-3">
             {loadError && (
               <div
                 className="flex flex-1 flex-col items-center justify-center gap-3"

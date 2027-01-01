@@ -1,6 +1,6 @@
 ---
 name: shade-page-header
-description: Build or revise a page header with Shade's PageHeader contract. Use when adding a page header, changing its actions, or reviewing action order, search, filtering, dropdowns, tooltips or responsive behaviour in a header.
+description: Build or revise a page header with Shade's PageHeader contract. Use when changing a header's title, count, scrolling behaviour or actions, or reviewing action order, search, filtering, dropdowns, tooltips or responsive behaviour in a header.
 ---
 
 # Shade page header
@@ -22,6 +22,9 @@ instead. Fetch web pages with `curl -s`.
    [Slots](https://shade.ghost.org/docs/components/patterns/page-header.md#slots) and the
    controls in
    [Constructing controls](https://shade.ghost.org/docs/components/patterns/page-header.md#constructing-controls).
+   For list and detail titles, follow
+   [Page titles](https://shade.ghost.org/docs/components/patterns/page-header.md#page-titles)
+   and the [title tokens](https://shade.ghost.org/docs/tokens.md#page-titles).
    For the page around it, use
    [`shade-page-templates`](../shade-page-templates/SKILL.md).
 3. Read PageHeader's current type declarations and any nearby header before

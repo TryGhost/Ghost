@@ -10,9 +10,9 @@ share the same appearance, spacing, tooltip behavior and primary-action treatmen
 Use the same action components in analytics headers whose navigation and metadata
 require a different overall layout.
 
-The blurred background in PageHeader and ListPage.Header uses the page background
-token in both themes, so an unscrolled header blends into the canvas. Its translucent
-gradient and backdrop blur soften content scrolling beneath it.
+The default header uses the page background token in both themes. Its translucent
+gradient and backdrop blur soften content scrolling beneath it. List pages with
+large titles use a solid background throughout the scroll.
 
 ## Slots
 
@@ -21,10 +21,10 @@ PageHeader is composed from named slots rather than configured with props:
 - `PageHeader.Left`: the title block.
 - `PageHeader.Breadcrumb`: the trail above the title, level with the actions. Pass it a
   `Breadcrumb` that leads from the section down to the current page. Placed inside
-  `PageHeader.Title` instead, it stays with the title: under a large title it is
-  drawn above the large heading, for a list page that is part of a section.
+  `PageHeader.Title`, it stays with the heading as a list page scrolls.
 - `PageHeader.Title`: the page's `h1`; it can hold an inline `PageHeader.Count`.
-- `PageHeader.Count`: a secondary count beside the title.
+- `PageHeader.ExpandedTitle`: a custom heading and its supporting content below a breadcrumb.
+- `PageHeader.Count`: a secondary count on the title baseline.
 - `PageHeader.Description`: a paragraph below the title.
 - `PageHeader.Meta`: a small, muted metadata line below the title.
 - `PageHeader.Actions`: the action area at the right.
@@ -33,6 +33,40 @@ PageHeader is composed from named slots rather than configured with props:
 PageHeader owns presentation. Permissions, routing, queries and keyboard-shortcut
 bindings stay in the feature that renders it.
 
+## Page titles
+
+Render one `PageHeader.Title` inside `PageHeader.Left`, with an optional
+`PageHeader.Count` inside the title. For a heading outside `PageHeader`,
+choose the [page title style](?path=/docs/tokens-tokens-guide--docs#page-titles)
+for the screen. Use `page-title` for a member name beside an avatar and
+`page-title-medium` for the tag name on Tag detail or the post title on
+Post analytics.
+
+Let `ListPage.Header` size the title. At the top of an Admin 7 desktop list,
+the title and count scale smoothly with the page gutter. The count shares
+the title's text baseline at every size. At minimum padding they stay
+compact and the header is already in its sticky position. Detail titles
+keep their size as the page scrolls by default.
+
+Scrolling **12px** triggers a **120ms** transition to the compact size.
+Scrolling back above that point restores the size for the current gutter.
+The same heading and count stay visible and the header keeps its height
+so the list scrolls without jumping. With reduced motion the change is immediate.
+
+### Keep the breadcrumb on scroll
+
+Set `hideTitleOnScroll` on `PageHeader` inside `ListPage.Header` or
+`DetailPage.Header` when the breadcrumb can identify the page on its own.
+The option defaults to off. Inside `PageHeader.Left`, put
+`PageHeader.Breadcrumb` above `PageHeader.ExpandedTitle`. Include the heading
+and anything that should disappear with it, such as a count, avatar or badge,
+in the expanded slot. Use a single `PageHeader.Actions` beside `PageHeader.Left`.
+
+The actions align with the title until the page scrolls 12px, then move up
+beside the breadcrumb. The controls stay mounted so they keep focus. The
+page template handles scrolling and sticky positioning, including on detail
+pages. See the [collapsing title example](?path=/story/page-templates-detail-page--collapsing-title).
+
 ## Order and hierarchy
 
 Place actions in reading and keyboard order:
@@ -40,7 +74,7 @@ Place actions in reading and keyboard order:
 1. **Icon-only secondary actions:** ordered by importance or frequency, with the
    overflow menu (•••) last when present.
 2. **Labelled secondary actions:** icon + label, ordered by importance or frequency.
-3. **A gap** separating secondary actions from the primary.
+3. **A wider gap** before the primary when there are two or more secondary actions.
 4. **An optional single primary action:** icon + label, at the right edge.
 
 For example: Search → More actions → Filter → Date range → gap → New member. Importance
@@ -48,14 +82,22 @@ is a product decision within each group. The component preserves the supplied DO
 order; it does not infer importance or sort children. A page without a meaningful
 primary action should omit it.
 
-`PageHeader.ActionGroup` provides **8px** between secondary controls.
-`PageHeader.ActionGroup.Primary` provides **20px** separation from the preceding
-secondary control. Put at most one primary action in that slot. A primary alone
-has no leading separation. Avoid additional margins or gaps on individual actions.
+With just two actions, keep them together in one `PageHeader.ActionGroup`. They
+sit **8px** apart, even when the second action is the primary. With three or more
+actions, secondary controls stay **8px** apart and `PageHeader.ActionGroup.Primary`
+leaves **20px** before the primary. Put at most one primary action in that slot.
+A primary alone has no leading separation. Avoid additional margins or gaps on
+individual actions.
 
 <Canvas of={PageHeaderStories.Structure} />
 
 ## Constructing controls
+
+Header buttons and dropdown triggers have two treatments. Secondary actions
+and selects are **ghost**. The one main action is **primary**. Use
+`PageHeader.Action` or `PageHeader.SelectTrigger` so Shade chooses the
+variant. This applies to overflow menus and retry buttons too. Destructive
+commands inside a menu keep their own treatment.
 
 Use `PageHeader.Action` for buttons. Set `label` to an accessible name that also
 explains the action when a tooltip is shown. Set `iconOnly` for utilities; keep labelled
@@ -187,3 +229,17 @@ exists, compare legacy-mode appearance and interactions against the previous Adm
 including menus rendered through portals. Check the current design on every tab that
 uses the shared header. For ListPage, its header owns stickiness; use
 `sticky={false}` and `blurredBackground={false}` on the nested PageHeader.
+
+At the top of a list, narrow the desktop window and watch the title and
+count shrink together. At minimum padding, check that the header stays put
+from the first pixel of scrolling. In a wide window, scroll 12px and stop.
+The same heading should finish shrinking without shifting the list and stay
+compact as you resize. Return to the top and check that the title expands
+again. At narrow desktop widths, check that long tag names wrap and
+try opening search on a list. Actions can wrap to make room for search,
+but should stay on that row as the title shrinks. Repeat with reduced
+motion enabled.
+
+For an opt-in breadcrumb header, check that the title disappears on scroll
+and returns at the top. Focus an action and check that it stays focused as
+it moves between rows. Try a wrapped title and a page just tall enough to scroll.

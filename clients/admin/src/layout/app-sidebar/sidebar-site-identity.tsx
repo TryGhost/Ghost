@@ -1,6 +1,6 @@
 import { Badge } from '@tryghost/shade/components';
 import { Stack } from '@tryghost/shade/primitives';
-import { cn, LucideIcon } from '@tryghost/shade/utils';
+import { LucideIcon } from '@tryghost/shade/utils';
 import { getSettingValue, useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import { Link } from '@tryghost/admin-x-framework';
@@ -59,19 +59,14 @@ export function SidebarSiteIdentity({ variant }: SidebarSiteIdentityProps) {
 
   if (variant === 'capsule') {
     return (
-      <Stack align="start" className="min-w-0 flex-1" gap="none">
-        <span
-          className={cn(
-            'heading-font-features w-full min-w-0 truncate font-title tracking-tight whitespace-nowrap text-foreground',
-            isPrivate ? 'text-md leading-4.5' : 'text-[18px] leading-tight',
-          )}
-        >
+      <Stack align="start" className="relative min-w-0 flex-1" gap="none">
+        <span className="heading-font-features page-title-compact w-full min-w-0 truncate text-foreground">
           {title}
         </span>
         {isPrivate && (
           <Link
             aria-label="Private site: open access settings"
-            className="mt-0.5 inline-flex shrink-0 rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="absolute top-full mt-0.5 inline-flex rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-focus-ring"
             state={settingsReturnToState}
             to="/settings/members"
           >

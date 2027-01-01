@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { page } from 'vitest/browser';
+import { getScrollParent } from '@tryghost/shade/utils';
 import {
   currentRoute,
   fakeAdminEndpoint,
@@ -56,4 +57,44 @@ it('shows the breadcrumb above a large name that wraps beside the buttons (Admin
   expect(titleBox.right).toBeLessThanOrEqual(searchBox.left);
   expect(searchBox.top).toBeGreaterThanOrEqual(titleBox.top);
   expect(searchBox.bottom).toBeLessThan(titleBox.bottom);
+});
+
+it('keeps the segment count at list size and moves the same actions to the breadcrumb on scroll', async () => {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1800, 900);
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
+  const segment = segmentFixture({ id: 'vips', name: 'VIPs', filter: 'label:[VIP]' });
+  fakeAdminStats.memberCount();
+  fakeAdminStats.mrr();
+  fakeMembers(member.many(48));
+  fakeAdminEndpoint('GET', '/segments/', { segments: [segment] });
+  await renderAdminApp(`/members/segments/${segment.slug}`, { labs: { admin7Design: true } });
+
+  const title = page.getByRole('heading', { level: 1, name: /VIPs\s*48/ });
+  await expect.element(title).toBeVisible();
+  const count = title.getByText('48', { exact: true }).element();
+  expect(getComputedStyle(count).fontSize).toBe('17px');
+  expect(getComputedStyle(count).fontWeight).toBe('500');
+
+  const search = page.getByRole('button', { name: 'Search members', exact: true });
+  const button = search.element();
+  const breadcrumb = page.getByRole('navigation', { name: 'breadcrumb' });
+  const heading = title.element();
+  const scroller = getScrollParent(heading)!;
+  function centerY(element: Element) {
+    const { top, height } = element.getBoundingClientRect();
+    return top + height / 2;
+  }
+  const actionOffset = (row: Element) => Math.abs(centerY(button) - centerY(row));
+  expect(actionOffset(heading)).toBeLessThan(1);
+
+  scroller.scrollTo({ top: 12 });
+  await expect.poll(() => getComputedStyle(heading).visibility).toBe('hidden');
+  await expect.poll(() => actionOffset(breadcrumb.element())).toBeLessThan(1);
+  expect(search.element()).toBe(button);
+
+  scroller.scrollTo({ top: 0 });
+  await expect.element(title).toBeVisible();
+  await expect.poll(() => actionOffset(heading)).toBeLessThan(1);
+  expect(search.element()).toBe(button);
 });

@@ -338,7 +338,7 @@ export const Text: Story = {
 export const Border: Story = {
   render: () => (
     <ColorPalette
-      description="Default border for component outlines, control-border for form controls (inputs, outline buttons, dropdown triggers), strong border for emphasized states, and the focus ring color."
+      description="Compare field outlines with button borders, dividers and the focus ring."
       swatches={[
         { name: 'default', cssVar: '--border-default' },
         { name: 'control-border', cssVar: '--control-border' },
@@ -354,7 +354,7 @@ export const Border: Story = {
     docs: {
       description: {
         story:
-          'Use `--control-border` (not `--border-default`) for inputs, textareas, outline buttons, and dropdown triggers — it lifts a step above the page border in dark mode so form controls keep enough contrast against the page surface.',
+          'Use `--field-border` for inputs, textareas and select triggers. Outline and dropdown buttons use `--control-border`.',
       },
     },
   },

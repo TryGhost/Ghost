@@ -67,12 +67,7 @@ const Automations: React.FC = () => {
                         value={automationsToShow}
                         onValueChange={(value: AutomationsToShow) => setAutomationsToShow(value)}
                       >
-                        <PageHeader.SelectTrigger
-                          label="Automations to show"
-                          tooltip={false}
-                          variant="default"
-                          showChevron
-                        >
+                        <PageHeader.SelectTrigger label="Automations to show" tooltip={false}>
                           <SelectValue />
                         </PageHeader.SelectTrigger>
                         <SelectContent>

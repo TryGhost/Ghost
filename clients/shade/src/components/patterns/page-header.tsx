@@ -14,9 +14,8 @@ import { Inline, Stack, Text } from '@/components/primitives';
 import { cn } from '@/lib/utils';
 
 import React from 'react';
-import { createPortal } from 'react-dom';
 import { ListFilter } from 'lucide-react';
-import { PageHeaderLargeTitleContext } from './page-header-large-title';
+import { ExpandedTitleContext, PageHeaderLargeTitleContext } from './page-header-large-title';
 
 type PropsWithChildrenAndClassName = React.PropsWithChildren & {
   className?: string;
@@ -25,6 +24,8 @@ type PropsWithChildrenAndClassName = React.PropsWithChildren & {
 type PageHeaderProps = PropsWithChildrenAndClassName & {
   sticky?: boolean;
   blurredBackground?: boolean;
+  /** Keep only the breadcrumb and actions when the page scrolls. */
+  hideTitleOnScroll?: boolean;
 };
 
 /**
@@ -51,7 +52,8 @@ function PageHeaderTooltip({
 
 const PrimaryActionContext = React.createContext(false);
 
-type PageHeaderActionProps = ButtonProps & {
+// The header hierarchy owns the variant, including for dropdown triggers.
+type PageHeaderActionProps = Omit<ButtonProps, 'variant'> & {
   label: string;
   iconOnly?: boolean;
   primary?: boolean;
@@ -86,8 +88,8 @@ const PageHeaderAction = React.forwardRef<HTMLButtonElement, PageHeaderActionPro
         aria-label={label}
         className={cn('[&_svg]:stroke-2!', className)}
         size={iconOnly ? 'icon' : undefined}
-        variant={primary ? 'default' : 'ghost'}
         {...props}
+        variant={primary ? 'default' : 'ghost'}
       />
     );
     // A labelled action already shows its name, so its shortcut tooltip shows the keys alone.
@@ -123,7 +125,10 @@ PageHeaderFilterTrigger.displayName = 'PageHeaderFilterTrigger';
 
 const PageHeaderSelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectTrigger>,
-  React.ComponentPropsWithoutRef<typeof SelectTrigger> & { label: string; tooltip?: boolean }
+  Omit<React.ComponentPropsWithoutRef<typeof SelectTrigger>, 'variant'> & {
+    label: string;
+    tooltip?: boolean;
+  }
 >(({ label, tooltip = true, className, ...props }, ref) => {
   const { controlShape } = useShade();
   const trigger = (
@@ -136,8 +141,8 @@ const PageHeaderSelectTrigger = React.forwardRef<
       )}
       shape={controlShape}
       showChevron={false}
-      variant="ghost"
       {...props}
+      variant="ghost"
     />
   );
   return tooltip ? (
@@ -171,8 +176,10 @@ const breadcrumbFitClassName = [
  * belongs to down to the current page.
  */
 function PageHeaderBreadcrumb({ className, children }: PropsWithChildrenAndClassName) {
+  const header = React.useContext(ExpandedTitleContext);
   return (
     <Inline
+      ref={header?.breadcrumb}
       align="center"
       className={cn('text-muted-foreground', breadcrumbFitClassName, className)}
       data-page-header="breadcrumb"
@@ -194,6 +201,15 @@ function PageHeaderCount({ className, children }: PropsWithChildrenAndClassName)
     >
       {children}
     </Text>
+  );
+}
+
+function PageHeaderExpandedTitle({ className, children }: PropsWithChildrenAndClassName) {
+  const header = React.useContext(ExpandedTitleContext);
+  return (
+    <div ref={header?.title} className={cn('min-w-0', className)} data-page-header="expanded-title">
+      {children}
+    </div>
   );
 }
 
@@ -223,12 +239,10 @@ function PageHeaderMeta({ className, children }: PropsWithChildrenAndClassName) 
  * `Title` accepts heading text plus optional `Breadcrumb`, `Count`,
  * `Description`, and `Meta` children. `Count` flows inline inside the H1;
  * `Description` and `Meta` stack below the heading. A `Breadcrumb` stacks
- * above it, so under a large title it is drawn above the large heading
- * rather than in the header row beside it.
+ * above the heading.
  */
 function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName) {
-  const largeTitle = React.useContext(PageHeaderLargeTitleContext);
-  const registerLargeTitle = largeTitle?.registerTitle;
+  const registerLargeTitle = React.useContext(PageHeaderLargeTitleContext);
   React.useLayoutEffect(() => registerLargeTitle?.(), [registerLargeTitle]);
 
   const headingChildren: React.ReactNode[] = [];
@@ -259,47 +273,23 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
     });
   collect(children);
 
-  // Shown large above the page's header, the title is that heading; the one
-  // in the header is a stand-in, fading in as the header takes over
-  if (largeTitle) {
-    return (
-      <>
-        <H1
-          aria-hidden="true"
-          className={cn(
-            'large-title-header-title text-lg font-semibold tracking-[0.1px] whitespace-nowrap',
-            className,
-          )}
-          data-page-header="title"
-        >
-          {headingChildren}
-        </H1>
-        {largeTitle.slot &&
-          createPortal(
-            <Stack data-page-header="large-title" gap="none">
-              {aboveChildren}
-              <H1
-                className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
-                data-large-title=""
-                // Inline, over Text's own line height
-                style={{ fontSize: 'var(--large-title-size)', lineHeight: 1.15 }}
-              >
-                {headingChildren}
-              </H1>
-              {subTextChildren}
-            </Stack>,
-            largeTitle.slot,
-          )}
-      </>
-    );
-  }
-
   const heading = (
     <H1
-      className={cn('text-lg font-semibold tracking-[0.1px] whitespace-nowrap', className)}
+      className={cn(
+        'whitespace-nowrap',
+        registerLargeTitle
+          ? 'page-title flex h-(--control-height) items-center'
+          : 'text-lg font-semibold tracking-[0.1px]',
+        className,
+      )}
+      data-large-title={registerLargeTitle ? '' : undefined}
       data-page-header="title"
     >
-      {headingChildren}
+      {registerLargeTitle ? (
+        <span className="flex items-baseline gap-2">{headingChildren}</span>
+      ) : (
+        headingChildren
+      )}
     </H1>
   );
 
@@ -335,13 +325,14 @@ function PageHeaderLeft({ className, children }: PropsWithChildrenAndClassName) 
 
 type PageHeaderActionGroupPrimaryProps = PropsWithChildrenAndClassName;
 function PageHeaderActionGroupPrimary({ children, className }: PageHeaderActionGroupPrimaryProps) {
+  const { admin7Design } = useShade();
   if (React.Children.toArray(children).length === 0) {
     return null;
   }
   return (
     <PrimaryActionContext.Provider value={true}>
       <Inline
-        className={cn('ms-3 shrink-0 first:ms-0', className)}
+        className={cn('shrink-0', admin7Design ? 'nth-[n+3]:ms-3' : 'ms-3 first:ms-0', className)}
         data-page-header="primary"
         gap="none"
       >
@@ -545,6 +536,7 @@ type PageHeaderComponent = React.FC<PageHeaderProps> & {
   Left: React.FC<PropsWithChildrenAndClassName>;
   Breadcrumb: React.FC<PropsWithChildrenAndClassName>;
   Title: React.FC<PropsWithChildrenAndClassName>;
+  ExpandedTitle: React.FC<PropsWithChildrenAndClassName>;
   Count: React.FC<PropsWithChildrenAndClassName>;
   Description: React.FC<PropsWithChildrenAndClassName>;
   Meta: React.FC<PropsWithChildrenAndClassName>;
@@ -572,7 +564,9 @@ const PageHeader: PageHeaderComponent = Object.assign(
     children,
     sticky = true,
     blurredBackground = true,
+    hideTitleOnScroll = false,
   }: PageHeaderProps) {
+    const expandedTitle = React.useContext(ExpandedTitleContext);
     return (
       <header
         className={cn(
@@ -585,7 +579,9 @@ const PageHeader: PageHeaderComponent = Object.assign(
         data-page-header="page-header"
       >
         <Inline align="start" className="w-full" data-page-header="main" gap="lg" justify="between">
-          {children}
+          <ExpandedTitleContext.Provider value={hideTitleOnScroll ? expandedTitle : null}>
+            {children}
+          </ExpandedTitleContext.Provider>
         </Inline>
       </header>
     );
@@ -594,6 +590,7 @@ const PageHeader: PageHeaderComponent = Object.assign(
     Left: PageHeaderLeft,
     Breadcrumb: PageHeaderBreadcrumb,
     Title: PageHeaderTitle,
+    ExpandedTitle: PageHeaderExpandedTitle,
     Count: PageHeaderCount,
     Description: PageHeaderDescription,
     Meta: PageHeaderMeta,

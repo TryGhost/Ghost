@@ -48,7 +48,7 @@ It is intentionally thin: a vertical flex-col stack with horizontal padding that
 - \`<ListPage.Header>\` — sticky, blurred, full-bleed chrome band. Place \`PageHeader\`, \`ViewBar\`, and/or \`FilterBar\` directly inside as siblings. \`FilterBar\` hides itself only when it has no children, so mount it while filters are active.
 - \`<ListPage.Body>\` — grows to fill remaining space. Use \`flex-1 flex items-center justify-center\` on the immediate child to vertically center empty/loading states.
 
-With large titles on (\`PageChromeProvider value={{ largeTitles: true }}\`, which Admin sets inside its desktop frame), the header's \`PageHeader.Title\` also shows large above the header, sized by the window. As the page scrolls, it fades out, the header sticks with a solid background and its own small title fades in. A separator sits under the header's first row unless a \`FilterBar\` takes its place. Pages without a \`PageHeader.Title\` keep the usual header.
+With large titles on (\`PageChromeProvider value={{ largeTitles: true }}\`, which Admin sets inside its desktop frame), the title and count scale with the page gutter. They stay compact at minimum padding or after 12px of scrolling. A single solid header keeps the same height throughout. A separator sits under the header's first row unless a \`FilterBar\` takes its place. Pages without a \`PageHeader.Title\` keep the usual header.
 
 \`\`\`tsx
 <ListPage>
@@ -126,15 +126,17 @@ export const WithData: Story = {
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </InputGroup>
-                <Button variant="outline">
-                  <FilterIcon className="size-4" />
+                <PageHeader.Action label="Filter">
+                  <FilterIcon />
                   Filter
-                </Button>
-                <Button variant="outline">Import</Button>
-                <Button>
-                  <Plus className="size-4" />
-                  Add member
-                </Button>
+                </PageHeader.Action>
+                <PageHeader.Action label="Import">Import</PageHeader.Action>
+                <PageHeader.ActionGroup.Primary>
+                  <PageHeader.Action label="Add member">
+                    <Plus />
+                    Add member
+                  </PageHeader.Action>
+                </PageHeader.ActionGroup.Primary>
               </PageHeader.ActionGroup>
             </PageHeader.Actions>
           </PageHeader>
@@ -175,10 +177,12 @@ export const EmptyState: Story = {
           </PageHeader.Left>
           <PageHeader.Actions>
             <PageHeader.ActionGroup>
-              <Button>
-                <Plus className="size-4" />
-                Add member
-              </Button>
+              <PageHeader.ActionGroup.Primary>
+                <PageHeader.Action label="Add member">
+                  <Plus />
+                  Add member
+                </PageHeader.Action>
+              </PageHeader.ActionGroup.Primary>
             </PageHeader.ActionGroup>
           </PageHeader.Actions>
         </PageHeader>
@@ -205,10 +209,12 @@ export const MinimalNoActions: Story = {
           </PageHeader.Left>
           <PageHeader.Actions>
             <PageHeader.ActionGroup>
-              <Button>
-                <Plus className="size-4" />
-                New tag
-              </Button>
+              <PageHeader.ActionGroup.Primary>
+                <PageHeader.Action label="New tag">
+                  <Plus />
+                  New tag
+                </PageHeader.Action>
+              </PageHeader.ActionGroup.Primary>
             </PageHeader.ActionGroup>
           </PageHeader.Actions>
         </PageHeader>
@@ -257,14 +263,16 @@ export const WithViewBar: Story = {
                   type="search"
                 />
               </InputGroup>
-              <Button variant="outline">
-                <FilterIcon className="size-4" />
+              <PageHeader.Action label="Filter">
+                <FilterIcon />
                 Filter
-              </Button>
-              <Button>
-                <Plus className="size-4" />
-                Add member
-              </Button>
+              </PageHeader.Action>
+              <PageHeader.ActionGroup.Primary>
+                <PageHeader.Action label="Add member">
+                  <Plus />
+                  Add member
+                </PageHeader.Action>
+              </PageHeader.ActionGroup.Primary>
             </PageHeader.ActionGroup>
           </PageHeader.Actions>
         </PageHeader>
@@ -345,14 +353,16 @@ export const WithFilterBar: Story = {
                     type="search"
                   />
                 </InputGroup>
-                <Button variant="outline">
-                  <FilterIcon className="size-4" />
+                <PageHeader.Action label="Filter">
+                  <FilterIcon />
                   Filter
-                </Button>
-                <Button>
-                  <Plus className="size-4" />
-                  Add member
-                </Button>
+                </PageHeader.Action>
+                <PageHeader.ActionGroup.Primary>
+                  <PageHeader.Action label="Add member">
+                    <Plus />
+                    Add member
+                  </PageHeader.Action>
+                </PageHeader.ActionGroup.Primary>
               </PageHeader.ActionGroup>
             </PageHeader.Actions>
           </PageHeader>
@@ -405,14 +415,14 @@ export const LargeTitles: Story = {
     docs: {
       description: {
         story:
-          'With large titles on, scroll the list: the large title hands over to the sticky header, which sticks with its own small title.',
+          'Resize the canvas between 1280px and 1400px to see the title and count scale with the gutter. Scroll 12px and stop. Both stay compact as you resize. Return to the top to restore their size for the current gutter.',
       },
     },
   },
   render: () => (
     <PageChromeProvider value={{ largeTitles: true }}>
-      <div className="h-screen overflow-y-auto bg-background">
-        <ListPage>
+      <div className="h-screen overflow-y-auto bg-background [--large-title-space:clamp(var(--page-gutter),calc(50vw_-_600px),100px)] [--page-gutter:40px]">
+        <ListPage className="lg:px-(--large-title-space)">
           <ListPage.Header>
             <PageHeader blurredBackground={false} sticky={false}>
               <PageHeader.Left>
@@ -423,14 +433,16 @@ export const LargeTitles: Story = {
               </PageHeader.Left>
               <PageHeader.Actions>
                 <PageHeader.ActionGroup>
-                  <Button variant="outline">
-                    <FilterIcon className="size-4" />
+                  <PageHeader.Action label="Filter">
+                    <FilterIcon />
                     Filter
-                  </Button>
-                  <Button>
-                    <Plus className="size-4" />
-                    Add member
-                  </Button>
+                  </PageHeader.Action>
+                  <PageHeader.ActionGroup.Primary>
+                    <PageHeader.Action label="Add member">
+                      <Plus />
+                      Add member
+                    </PageHeader.Action>
+                  </PageHeader.ActionGroup.Primary>
                 </PageHeader.ActionGroup>
               </PageHeader.Actions>
             </PageHeader>

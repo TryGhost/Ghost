@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from '@tryghost/admin-x-framework';
+import { getHomepageUrl, useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
 import { useOpenGlobalSearch } from '@/global-search/global-search-context';
 import { searchShortcutLabel } from '@/global-search/search-shortcut';
@@ -53,28 +54,42 @@ function usePlaceShortcuts(enabled: boolean) {
 
 interface PlaceTabProps {
   to: string;
+  href?: string;
   active: boolean;
   shortcut: string;
   className?: string;
   children: React.ReactNode;
 }
 
-function PlaceTab({ to, active, shortcut, className, children }: PlaceTabProps) {
-  return (
-    <Link
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'flex h-full items-center transition-colors hover:text-white',
-        LABEL,
-        active ? 'text-white' : MUTED,
-        className,
-      )}
-      title={shortcut}
-      to={to}
-    >
-      {children}
-    </Link>
-  );
+function PlaceTab({ to, href, active, shortcut, className, children }: PlaceTabProps) {
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const props = {
+    'aria-current': active ? 'page' : undefined,
+    className: cn(
+      'flex h-full items-center transition-colors hover:text-white',
+      LABEL,
+      active ? 'text-white' : MUTED,
+      className,
+    ),
+    title: shortcut,
+    children,
+  } as const;
+
+  if (!href) {
+    return <Link {...props} to={to} />;
+  }
+
+  // Let the browser open the public URL in new tabs. Only plain clicks stay in Admin.
+  function onClick(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    navigate(to, { replace: pathname + search + hash === to });
+  }
+
+  return <a {...props} href={href} onClick={onClick} />;
 }
 
 function SearchPill() {
@@ -98,31 +113,6 @@ function SearchPill() {
       <span className={cn('flex-1 text-left', LABEL, MUTED)}>Search</span>
       <span className={cn(LABEL, MUTED)}>{searchShortcutLabel}</span>
     </button>
-  );
-}
-
-/** Today's date and the time, its colon blinking */
-function Clock() {
-  const [now, setNow] = React.useState(() => new Date());
-
-  React.useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const date = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-
-  return (
-    <div className={cn('flex items-center gap-2', LABEL, MUTED)}>
-      <span>{date}</span>
-      <time dateTime={now.toISOString()}>
-        {hours}
-        <span className="motion-safe:animate-[admin-frame-blink_1s_infinite]">:</span>
-        {minutes}
-      </time>
-    </div>
   );
 }
 
@@ -153,16 +143,20 @@ function Stat({ label, to, children }: { label: string; to: string; children: Re
   );
 }
 
-/** The time, and the site's numbers linking to Analytics */
+/** The site's numbers linking to Analytics */
 function SiteNumbers() {
   const stats = useFrameStats();
+  // At 45°, an 18.75% repeat spans 3px along each edge of the 8px square.
+  const visitorIndicator =
+    stats.online === 0
+      ? 'bg-[repeating-linear-gradient(-45deg,var(--color-gray-800)_50%_53.125%,var(--color-gray-950)_56.25%_62.5%,var(--color-gray-800)_65.625%_68.75%)]'
+      : 'bg-green';
 
   return (
     <>
-      <Clock />
       {stats.online !== null && (
         <Link className={cn('group flex h-full items-center gap-2', LABEL)} to="/analytics">
-          <span aria-hidden="true" className="block size-2 bg-green" />
+          <span aria-hidden="true" className={cn('block size-2', visitorIndicator)} />
           <span className={cn('transition-colors group-hover:text-white', MUTED)}>
             {statText(stats.online, formatNumber)} Online
           </span>
@@ -223,12 +217,13 @@ function HelpLink() {
 
 /**
  * The frame's top bar: places on the left, search in the middle, and the
- * time and the site's numbers on the right. A three-column grid, so search
+ * site's numbers on the right. A three-column grid, so search
  * stays centred whatever is either side of it. On View site, the right side
  * customizes the site's design instead.
  */
 export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
   const { pathname } = useLocation();
+  const { data } = useBrowseSite();
   const isViewSite = pathname === VIEW_SITE_PATH;
   const canCustomize = useCanCustomizeSite();
   // Closed around a full-screen surface, nothing shows where they'd lead
@@ -240,7 +235,12 @@ export function AdminFrameTopBar({ hidden = false }: { hidden?: boolean }) {
         <PlaceTab active={!isViewSite} className="font-semibold" shortcut="Option + 1" to="/">
           Ghost
         </PlaceTab>
-        <PlaceTab active={isViewSite} shortcut="Option + 2" to={VIEW_SITE_PATH}>
+        <PlaceTab
+          active={isViewSite}
+          href={data && `${getHomepageUrl(data.site)}?admin_toolbar=0`}
+          shortcut="Option + 2"
+          to={VIEW_SITE_PATH}
+        >
           View site
         </PlaceTab>
       </nav>

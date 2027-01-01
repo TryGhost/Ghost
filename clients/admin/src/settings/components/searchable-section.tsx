@@ -7,7 +7,7 @@ import { SearchableSectionTitleContext } from './searchable-section-context';
 export const SettingsSectionHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <Text
     as="h2"
-    className="settings-heading z-20 mt-[-5px] mb-px pb-10 tracking-tight in-data-[admin7-design=true]:text-[length:var(--large-title-size-sm)] in-data-[admin7-design=true]:leading-[1.15]! max-lg:mb-0 max-lg:pb-6"
+    className="page-title settings-heading z-20 mt-[-5px] mb-px pb-10 tracking-tight in-data-[admin7-design=true]:text-[length:var(--large-title-size-sm)] in-data-[admin7-design=true]:leading-(--page-title-leading)! max-lg:mb-0 max-lg:pb-6"
     leading="heading"
     size="2xl"
     weight="semibold"

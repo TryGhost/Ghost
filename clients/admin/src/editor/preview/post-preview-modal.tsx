@@ -444,7 +444,6 @@ export function PostPreviewModal({
                 className="hidden shrink-0 md:flex"
                 label="Preview as"
                 shape="pill"
-                variant="ghost"
                 showChevron
               >
                 <SelectValue />
@@ -465,7 +464,6 @@ export function PostPreviewModal({
                 label="Tier"
                 shape="pill"
                 title={selectedTier?.name}
-                variant="ghost"
                 showChevron
               >
                 <SelectValue />

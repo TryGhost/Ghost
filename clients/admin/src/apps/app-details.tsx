@@ -412,7 +412,7 @@ export const AppDetails: React.FC = () => {
                           list pages' titles */}
                       <Inline align="baseline" className="min-w-0" gap="md" wrap>
                         <H1
-                          className="min-w-0 text-[length:var(--large-title-size)]! leading-[1.15]! font-title! tracking-[-0.03em]! break-words"
+                          className="page-title min-w-0 break-words"
                           data-testid="app-details-title"
                         >
                           {installation.manifest.name}

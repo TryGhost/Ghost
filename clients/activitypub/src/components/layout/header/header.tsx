@@ -27,7 +27,7 @@ const HeaderTitle: React.FC<HeaderTitleProps> = ({ title, backIcon }) => {
     return <BackButton className="-ml-2" />;
   }
 
-  return <H1 className="!text-[1.5rem] font-semibold tracking-normal">{title}</H1>;
+  return <H1 className="page-title text-lg font-semibold tracking-normal">{title}</H1>;
 };
 
 const MobileMenuButton: React.FC<MobileMenuButtonProps> = ({ onToggleMobileSidebar }) => {

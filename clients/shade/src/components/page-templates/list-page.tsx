@@ -2,72 +2,16 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Stack } from '@/components/primitives/stack';
 import { PageHeaderLargeTitleContext } from '@/components/patterns/page-header-large-title';
 import { cn } from '@/lib/utils';
-import {
-  LARGE_TITLE_HANDOVER,
-  LARGE_TITLE_HEADER_OVERLAP,
-  useLargeTitleCondense,
-  usePageChrome,
-  useScrolledPast,
-} from './large-page-title';
+import { usePageChrome } from './large-page-title';
+import { PageHeaderBand } from './page-header-band';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
-/** The list page's large title, for its header: on, and whether the header has stuck. */
+/** Whether the list header has a large title, and its ref for table labels. */
 const ListPageLargeTitleState = createContext<{
   active: boolean;
-  condensed: boolean;
   headerRef?: (element: HTMLElement | null) => void;
-}>({ active: false, condensed: false });
-
-// Under a large title, the header is see-through until the title has handed
-// over, then solid (a layer the handover fades in), with its padding set by
-// LARGE_TITLE_HEADER_OVERLAP; overriding Admin's page chrome, hence important
-const LARGE_TITLE_HEADER_CLASS_NAME =
-  'bg-none! pt-4! pb-0! backdrop-blur-none! before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-background';
-
-/**
- * Where a list page's title shows large (PageHeader.Title renders into it),
- * with the space above it and the markers its handover to the header is
- * measured by: one spanning the handover, one where the header sticks.
- */
-function ListPageLargeTitleSlot({
-  hidden,
-  slotRef,
-  handoverMarkerRef,
-  stickMarkerRef,
-}: {
-  hidden: boolean;
-  slotRef: (element: HTMLElement | null) => void;
-  handoverMarkerRef: (element: HTMLElement | null) => void;
-  stickMarkerRef: (element: HTMLElement | null) => void;
-}) {
-  return (
-    <div
-      className="relative"
-      data-list-page="large-title"
-      hidden={hidden}
-      style={{ paddingTop: 'var(--large-title-space)' }}
-    >
-      <div ref={slotRef} />
-      <div
-        ref={hidden ? undefined : handoverMarkerRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0"
-        data-large-title-marker=""
-        style={{
-          bottom: `calc(${LARGE_TITLE_HEADER_OVERLAP} - ${LARGE_TITLE_HANDOVER / 2}px)`,
-          height: LARGE_TITLE_HANDOVER,
-        }}
-      />
-      <div
-        ref={hidden ? undefined : stickMarkerRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 h-px"
-        style={{ bottom: LARGE_TITLE_HEADER_OVERLAP }}
-      />
-    </div>
-  );
-}
+}>({ active: false });
 
 /**
  * Sticky, full-bleed header stack. Place `PageHeader`, `ViewBar`, and/or
@@ -80,30 +24,29 @@ function ListPageLargeTitleSlot({
  * Pass `sticky={false} blurredBackground={false}` to `PageHeader` when using
  * it here — stickiness and blur are handled by `ListPage.Header` instead.
  */
-function ListPageHeader({ className, children, style, ...rest }: ListPageProps) {
-  const { active, condensed, headerRef } = useContext(ListPageLargeTitleState);
+function ListPageHeader({ className, children, ...rest }: ListPageProps) {
+  const { active, headerRef } = useContext(ListPageLargeTitleState);
 
   return (
-    <Stack
-      ref={headerRef}
+    <PageHeaderBand
       className={cn(
         '-mx-4 px-4 lg:-mx-5 lg:px-5',
         'sticky top-[var(--ghost-safe-area-inset-top,0px)] z-50',
         'bg-gradient-to-b from-background via-background/70 to-background/70 backdrop-blur-md',
         'py-5',
         className,
-        active && LARGE_TITLE_HEADER_CLASS_NAME,
+        // Override Admin's page padding and keep the list covered as it scrolls.
+        active &&
+          'bg-background bg-none! pt-(--list-page-header-padding)! pb-0! backdrop-blur-none!',
       )}
-      data-condensed={active && condensed ? '' : undefined}
-      data-large-title-header={active ? '' : undefined}
       data-list-page="header"
       gap="lg"
-      // Pulled up beside the large title
-      style={active ? { marginTop: `calc(-1 * ${LARGE_TITLE_HEADER_OVERLAP})`, ...style } : style}
+      headerRef={headerRef}
+      largeTitle={active}
       {...rest}
     >
       {children}
-    </Stack>
+    </PageHeaderBand>
   );
 }
 
@@ -140,31 +83,22 @@ type ListPageComponent = React.FC<ListPageProps> & {
  *  - `<ListPage.Body>` — grows to fill remaining space. Use `flex-1 flex items-center justify-center`
  *    on the immediate child to vertically center empty/loading states.
  *
- * With large titles on (PageChromeProvider), the header's PageHeader.Title
- * also shows large above the header, with generous space above it. The
- * header is pulled up beside it, see-through, and as the page scrolls the
- * large title fades out, the header turns solid and sticks, and its own small
- * title fades in. A separator sits under the header's first row, unless a
- * FilterBar follows it, which takes its place. A page without a
- * PageHeader.Title keeps the usual header.
+ * With large titles on (PageChromeProvider), PageHeader.Title scales with
+ * the gutter and goes compact after 12px of scrolling. The header keeps
+ * its height so the list scrolls smoothly.
+ * A separator sits under its first row unless a FilterBar takes its place.
+ * A breadcrumb header can instead opt into hiding its expanded title on scroll.
  */
 const ListPage: ListPageComponent = Object.assign(
   function ListPage({ className, children, style, ...rest }: ListPageProps) {
     const { largeTitles } = usePageChrome();
-    const [slot, setSlot] = useState<HTMLElement | null>(null);
     const [titles, setTitles] = useState(0);
     const registerTitle = useCallback(() => {
       setTitles((count) => count + 1);
       return () => setTitles((count) => count - 1);
     }, []);
     const active = largeTitles && titles > 0;
-    const { markerRef: handoverMarkerRef } = useLargeTitleCondense();
-    const { scrolledPast, markerRef: stickMarkerRef } = useScrolledPast();
 
-    const largeTitle = useMemo(
-      () => (largeTitles ? { slot, registerTitle } : null),
-      [largeTitles, slot, registerTitle],
-    );
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
     // stick them, so it's left unset otherwise
@@ -185,13 +119,10 @@ const ListPage: ListPageComponent = Object.assign(
       };
     }, [largeTitles, host, header]);
 
-    const state = useMemo(
-      () => ({ active, condensed: scrolledPast, headerRef: setHeader }),
-      [active, scrolledPast],
-    );
+    const state = useMemo(() => ({ active, headerRef: setHeader }), [active]);
 
     return (
-      <PageHeaderLargeTitleContext.Provider value={largeTitle}>
+      <PageHeaderLargeTitleContext.Provider value={largeTitles ? registerTitle : null}>
         <ListPageLargeTitleState.Provider value={state}>
           <Stack
             ref={setHost}
@@ -202,14 +133,6 @@ const ListPage: ListPageComponent = Object.assign(
             style={style}
             {...rest}
           >
-            {largeTitles && (
-              <ListPageLargeTitleSlot
-                handoverMarkerRef={handoverMarkerRef}
-                hidden={!active}
-                slotRef={setSlot}
-                stickMarkerRef={stickMarkerRef}
-              />
-            )}
             {children}
           </Stack>
         </ListPageLargeTitleState.Provider>
