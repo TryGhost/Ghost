@@ -246,6 +246,12 @@ export async function setClipboard(page, text) {
   await page.keyboard.press(`${modifier}+KeyC`);
 }
 
+// The editor reads the platform from the user agent, which can differ from the host OS
+export async function getEditorModifierKey(page: Page) {
+  const isMac = await page.evaluate(() => navigator.userAgent.includes('Macintosh'));
+  return isMac ? 'Meta' : 'Control';
+}
+
 export function getModifierKey() {
   const platform = os.platform();
   if (platform === 'darwin') {
