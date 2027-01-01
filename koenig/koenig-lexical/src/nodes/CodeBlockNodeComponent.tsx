@@ -8,7 +8,7 @@ import {SnippetActionToolbar} from '../components/ui/SnippetActionToolbar.jsx';
 import {ToolbarMenu, ToolbarMenuItem, ToolbarMenuSeparator} from '../components/ui/ToolbarMenu.jsx';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function CodeBlockNodeComponent({nodeKey, captionEditor, captionEditorInitialState, code, language}) {
+export function CodeBlockNodeComponent({nodeKey, code, language}) {
     const [editor] = useLexicalComposerContext();
     const {isEditing, setEditing, isSelected} = React.useContext(CardContext);
     const {cardConfig, darkMode} = React.useContext(KoenigComposerContext);
@@ -37,8 +37,6 @@ export function CodeBlockNodeComponent({nodeKey, captionEditor, captionEditorIni
     return (
         <>
             <CodeBlockCard
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 code={code}
                 darkMode={darkMode}
                 handleToolbarEdit={handleToolbarEdit}

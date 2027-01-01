@@ -1,4 +1,5 @@
 import './styles/demo.css';
+import CollaborationDemo from './collaboration/CollaborationDemo';
 import DemoApp from './DemoApp';
 import HtmlOutputDemo from './HtmlOutputDemo';
 import Navigator from './components/Navigator';
@@ -25,6 +26,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
                 <Route element={<DemoApp editorType='minimal' introContent={true} />} path="/minimal" />
                 <Route element={<DemoApp editorType='email' introContent={true} />} path="/email" />
                 <Route element={<DemoApp introContent={true} isMultiplayer={true} />} path="/multiplayer" />
+                <Route element={<CollaborationDemo />} path="/collaboration" />
             </Routes>
         </Router>
     </React.StrictMode>

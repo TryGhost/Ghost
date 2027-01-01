@@ -1,9 +1,6 @@
-import CardContext from '../../../context/CardContext';
-import populateEditor from '../../../utils/storybook/populate-storybook-editor';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from './../CardWrapper';
 import {GalleryCard} from './GalleryCard';
-import {MINIMAL_NODES} from '../../../index.js';
-import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -37,19 +34,16 @@ const story = {
 export default story;
 
 const Template = ({display, caption, ...args}) => {
-    const captionEditor = createNestedEditor(MINIMAL_NODES);
-    populateEditor({editor: captionEditor, initialHtml: `${caption}`});
-
     return (
-        <div className="kg-prose">
-            <div className="mx-auto my-8 w-[1170px] min-w-[initial]">
-                <CardContext.Provider value={{setCaptionHasFocus: () => {}}}>
-                    <CardWrapper {...display} {...args}>
-                        <GalleryCard {...display} {...args} captionEditor={captionEditor} />
-                    </CardWrapper>
-                </CardContext.Provider>
+        <CardNodeStory node={{type: 'gallery', caption}} {...display}>
+            <div className="kg-prose">
+                <div className="mx-auto my-8 w-[1170px] min-w-[initial]">
+                        <CardWrapper {...display} {...args}>
+                            <GalleryCard {...display} {...args} />
+                        </CardWrapper>
+                </div>
             </div>
-        </div>
+        </CardNodeStory>
     );
 };
 

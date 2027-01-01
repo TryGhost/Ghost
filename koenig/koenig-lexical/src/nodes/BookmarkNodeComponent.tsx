@@ -14,7 +14,7 @@ import {isInternalUrl} from '../utils/isInternalUrl.js';
 import {useCardVisibilityAvailable} from '../hooks/useCardVisibilitySettings';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function BookmarkNodeComponent({author, nodeKey, url, icon, title, description, publisher, thumbnail, captionEditor, captionEditorInitialState, createdWithUrl}) {
+export function BookmarkNodeComponent({author, nodeKey, url, icon, title, description, publisher, thumbnail, createdWithUrl}) {
     const [editor] = useLexicalComposerContext();
 
     const {cardConfig} = React.useContext(KoenigComposerContext);
@@ -199,8 +199,6 @@ export function BookmarkNodeComponent({author, nodeKey, url, icon, title, descri
         <>
             <BookmarkCard
                 author={author}
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 description={description}
                 handleClose={handleClose}
                 handlePasteAsLink={handlePasteAsLink}

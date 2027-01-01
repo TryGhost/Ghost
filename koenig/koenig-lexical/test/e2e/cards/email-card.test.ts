@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, createSnippet, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, createSnippet, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertEmailCard(page) {
@@ -62,11 +62,7 @@ test.describe('Email card', async () => {
                 <div>
                     <div>
                         <div data-kg="editor">
-                            <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                <p>
-                                    <span data-lexical-text="true">A paragraph</span>
-                                </p>
-                            </div>
+                            ${cardFieldHtml('html', html`<p> <span data-lexical-text="true">A paragraph</span> </p>`, {blocks: true})}
                         </div>
                     </div>
                     <div></div>
@@ -88,15 +84,7 @@ test.describe('Email card', async () => {
                 <div>
                     <div>
                         <div data-kg="editor">
-                            <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                <p>
-                                  <span data-lexical-text="true">Hey</span>
-                                  <code spellcheck="false" data-lexical-text="true">
-                                    <span>{first_name, "there"}</span>
-                                  </code>
-                                    <span data-lexical-text="true">,</span>
-                                </p>
-                            </div>
+                            ${cardFieldHtml('html', html`<p> <span data-lexical-text="true">Hey</span> <code spellcheck="false" data-lexical-text="true"> <span>{first_name, "there"}</span> </code> <span data-lexical-text="true">,</span> </p>`, {editable: true, blocks: true})}
                         </div>
                     </div>
                 </div>
@@ -216,22 +204,7 @@ test.describe('Email card', async () => {
                     <div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                    <p>
-                                        <span data-lexical-text="true">Hey</span>
-                                        <code spellcheck="false" data-lexical-text="true">
-                                        <span>{first_name, "there"}</span>
-                                        </code>
-                                        <span data-lexical-text="true">,</span>
-                                    </p>
-                                    <p>
-                                        <span data-lexical-text="true">testing </span>
-                                        <code spellcheck="false" data-lexical-text="true">
-                                            <span>{this}</span>
-                                        </code>
-                                        <span data-lexical-text="true">?</span>
-                                    </p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p> <span data-lexical-text="true">Hey</span> <code spellcheck="false" data-lexical-text="true"> <span>{first_name, "there"}</span> </code> <span data-lexical-text="true">,</span> </p> <p> <span data-lexical-text="true">testing </span> <code spellcheck="false" data-lexical-text="true"> <span>{this}</span> </code> <span data-lexical-text="true">?</span> </p>`, {editable: true, blocks: true})}
                             </div>
                         </div>
                     </div>
@@ -252,18 +225,7 @@ test.describe('Email card', async () => {
                     <div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                    <p>
-                                        <span data-lexical-text="true">Hey</span>
-                                        <code spellcheck="false" data-lexical-text="true">
-                                        <span>{first_name, "there"}</span>
-                                        </code>
-                                        <span data-lexical-text="true">,</span>
-                                    </p>
-                                    <p>
-                                        <span data-lexical-text="true">testing {this</span>
-                                    </p>
-                                </div>
+                                ${cardFieldHtml('html', html`<p> <span data-lexical-text="true">Hey</span> <code spellcheck="false" data-lexical-text="true"> <span>{first_name, "there"}</span> </code> <span data-lexical-text="true">,</span> </p> <p> <span data-lexical-text="true">testing {this</span> </p>`, {editable: true, blocks: true})}
                             </div>
                         </div>
                     </div>

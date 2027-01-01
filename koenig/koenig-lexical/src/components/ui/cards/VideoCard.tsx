@@ -182,8 +182,6 @@ const VideoHolder = ({
 };
 
 export function VideoCard({
-    captionEditor,
-    captionEditorInitialState,
     isSelected,
     isEditing,
     ...props
@@ -192,8 +190,6 @@ export function VideoCard({
         <figure className="not-kg-prose">
             <VideoHolder {...props} isEditing={isEditing} />
             <CardCaptionEditor
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 captionPlaceholder="Type caption for video (optional)"
                 dataTestId="video-card-caption"
                 isSelected={isSelected}
@@ -203,8 +199,6 @@ export function VideoCard({
 }
 
 VideoCard.propTypes = {
-    captionEditor: PropTypes.object,
-    captionEditorInitialState: PropTypes.object,
     isSelected: PropTypes.bool,
     isEditing: PropTypes.bool
 };

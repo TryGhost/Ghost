@@ -26,7 +26,7 @@ import {useCardVisibilityAvailable} from '../hooks/useCardVisibilitySettings';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import {useResetWhenReadOnly} from '../hooks/useIsDocumentEditable';
 
-export function ImageNodeComponent({nodeKey, initialFile, src, altText, captionEditor, captionEditorInitialState, triggerFileDialog, previewSrc, href}) {
+export function ImageNodeComponent({nodeKey, initialFile, src, altText, triggerFileDialog, previewSrc, href}) {
     const [editor] = useLexicalComposerContext();
     const [showLink, setShowLink] = React.useState(false);
     useResetWhenReadOnly(() => setShowLink(false));
@@ -244,8 +244,6 @@ export function ImageNodeComponent({nodeKey, initialFile, src, altText, captionE
         <>
             <ImageCard
                 altText={altText}
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 cardWidth={cardWidth}
                 fileInputRef={fileInputRef}
                 imageCardDragHandler={imageCardDragHandler}

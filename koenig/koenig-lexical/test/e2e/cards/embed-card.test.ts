@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {E2E_PORT} from '../../../playwright.config';
 import {EMBED_RENDERER_MAX_HEIGHT, EMBED_RENDERER_TIMEOUT} from '../../../src/utils/embed-renderer';
-import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, isMac, pasteText} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, createSnippet, fixmeInFirefox, focusEditor, html, initialize, isMac, pasteText} from '../../utils/e2e';
 import {chromium, expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 
@@ -73,17 +73,7 @@ test.describe('Embed card', async () => {
                             <div data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                        >
-                                            <p>
-                                                <span data-lexical-text="true">This is a</span>
-                                                <em data-lexical-text="true">caption</em>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">This is a</span> <em data-lexical-text="true">caption</em> </p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>
@@ -458,16 +448,7 @@ test.describe('Embed card', async () => {
                             <div data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                        >
-                                            <p>
-                                                <span data-lexical-text="true">test caption</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">test caption</span> </p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>

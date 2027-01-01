@@ -25,8 +25,6 @@ export function EmailNodeComponent({nodeKey, htmlEditor, htmlEditorInitialState}
     return (
         <>
             <EmailCard
-                htmlEditor={htmlEditor}
-                htmlEditorInitialState={htmlEditorInitialState}
                 isEditing={isEditing}
             />
 

@@ -1,6 +1,6 @@
 import path from 'path';
 import {CALLTOACTION_COLORS} from '../../../src/utils/callToActionColors.js';
-import {assertHTML, createDataTransfer, focusEditor, getEditorStateJSON, html, initialize, insertCard, selectBackwards} from '../../utils/e2e';
+import {assertHTML, cardFieldHtml, createDataTransfer, focusEditor, getEditorStateJSON, html, initialize, insertCard, selectBackwards} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 import {selectCustomColor, selectNamedColor, selectTitledColor} from '../../utils/color-select-helper';
@@ -67,11 +67,7 @@ test.describe('Call To Action Card', async () => {
                 <div>
                     <div data-koenig-dnd-disabled="true" data-testid="cta-card-content-editor">
                         <div data-kg="editor">
-                            <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                <p>
-                                    <span data-lexical-text="true">This is a new CTA Card.</span>
-                                </p>
-                            </div>
+                            ${cardFieldHtml('textValue', html`<p> <span data-lexical-text="true">This is a new CTA Card.</span> </p>`, {blocks: true})}
                         </div>
                     </div>
                     <div data-test-cta-button-current-url="http://someblog.com/somepost">

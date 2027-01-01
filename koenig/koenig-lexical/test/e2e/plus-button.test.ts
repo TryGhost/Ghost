@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, assertPosition, assertSelection, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, assertPosition, assertSelection, cardFieldSelector, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Plus button', async () => {
@@ -197,7 +197,7 @@ test.describe('Plus button', async () => {
 
             await expect(page.locator('[data-kg-plus-button]')).not.toBeVisible();
 
-            await page.locator('[data-kg-card="callout"] [data-lexical-editor] p').hover();
+            await page.locator(`[data-kg-card="callout"] ${cardFieldSelector('calloutText')} p`).hover();
 
             await expect(page.locator('[data-kg-plus-button]')).not.toBeVisible();
         });

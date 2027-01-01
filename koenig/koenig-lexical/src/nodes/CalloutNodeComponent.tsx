@@ -7,11 +7,12 @@ import {CalloutCard} from '../components/ui/cards/CalloutCard';
 import {EDIT_CARD_COMMAND} from '../plugins/KoenigBehaviourPlugin';
 import {SnippetActionToolbar} from '../components/ui/SnippetActionToolbar.jsx';
 import {ToolbarMenu, ToolbarMenuItem, ToolbarMenuSeparator} from '../components/ui/ToolbarMenu.jsx';
+import {focusCardField} from '../utils/card-fields';
 import {sanitizeHtml} from '../utils/sanitize-html';
 import {useCardVisibilitySettings} from '../hooks/useCardVisibilitySettings';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function CalloutNodeComponent({nodeKey, textEditor, textEditorInitialState, backgroundColor, calloutEmoji}) {
+export function CalloutNodeComponent({nodeKey, backgroundColor, calloutEmoji}) {
     const [editor] = useLexicalComposerContext();
     const {visibilitySettings, showVisibilitySettings} = useCardVisibilitySettings(nodeKey);
 
@@ -57,8 +58,9 @@ export function CalloutNodeComponent({nodeKey, textEditor, textEditorInitialStat
             setEditing(true);
         }
 
+        // closing the picker puts the caret back in the text
         if (showEmojiPicker) {
-            textEditor.focus();
+            focusCardField(editor, nodeKey, 'calloutText');
         }
         setShowEmojiPicker(!showEmojiPicker);
     };
@@ -84,8 +86,6 @@ export function CalloutNodeComponent({nodeKey, textEditor, textEditorInitialStat
                 setShowEmojiPicker={setShowEmojiPicker}
                 showEmojiPicker={showEmojiPicker}
                 showVisibilitySettings={showVisibilitySettings}
-                textEditor={textEditor}
-                textEditorInitialState={textEditorInitialState}
                 toggleEmoji={toggleEmoji}
                 toggleEmojiPicker={toggleEmojiPicker}
                 visibilitySettings={visibilitySettings}

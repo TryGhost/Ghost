@@ -15,7 +15,7 @@ import {
   type KoenigInstance,
   loadKoenig,
 } from '@/settings/components/koenig-loader';
-import type { PostCardConfig } from './card-config';
+import { type PostCardConfig, getCardFieldMode } from './card-config';
 import { editorFileUploader } from './koenig-file-uploader';
 import { koenigErrorReporters } from './report-error';
 
@@ -78,6 +78,7 @@ function KoenigInstanceMount({
     >
       <KoenigComposer
         cardConfig={cardConfig}
+        cardFieldMode={getCardFieldMode(cardConfig)}
         darkMode={darkMode}
         fileUploader={editorFileUploader}
         initialEditorState={initialLexical ?? undefined}

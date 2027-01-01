@@ -1,5 +1,5 @@
 import {E2E_PORT} from '../../playwright.config';
-import {ctrlOrCmd, focusEditor, initialize, insertCard, paste, pasteHtml, pasteLexical, selectBackwards} from '../utils/e2e';
+import {cardFieldSelector, ctrlOrCmd, focusEditor, initialize, insertCard, paste, pasteHtml, pasteLexical, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
@@ -41,8 +41,8 @@ function lexicalNodeTypes(clipboard: Record<string, string>): string[] {
 }
 
 const mainEditor = (page: Page) => page.locator('[data-kg="editor"] > [data-lexical-editor]').first();
-const calloutEditor = (page: Page) => page.locator('[data-kg-card="callout"] [data-lexical-editor]');
-const captionEditor = (page: Page) => page.locator('[data-kg-card="image"] figcaption [data-lexical-editor]');
+const calloutEditor = (page: Page) => page.locator(`[data-kg-card="callout"] ${cardFieldSelector('calloutText')}`);
+const captionEditor = (page: Page) => page.locator(`[data-kg-card="image"] figcaption ${cardFieldSelector('caption')}`);
 
 async function typeFormattedText(page: Page, plain: string, bold: string) {
     await page.keyboard.type(plain);
@@ -153,7 +153,7 @@ test.describe('Copy and paste between the main editor and nested editors', async
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
         await insertCard(page, {cardName: 'call-to-action'});
-        const ctaEditor = page.locator('[data-testid="cta-card-content-editor"] [data-lexical-editor]');
+        const ctaEditor = page.locator(`[data-testid="cta-card-content-editor"] ${cardFieldSelector('textValue')}`);
         await ctaEditor.click();
         await expect(ctaEditor).toBeFocused();
         await pasteLexical(page, clipboard[LEXICAL]);
@@ -251,7 +251,7 @@ test.describe('Copy and paste between the main editor and nested editors', async
         await insertCard(page, {cardName: 'toggle'});
         await page.keyboard.type('Heading');
         await page.keyboard.press('Enter');
-        const contentEditor = page.locator('[data-kg-card="toggle"] [data-lexical-editor]').nth(1);
+        const contentEditor = page.locator(`[data-kg-card="toggle"] ${cardFieldSelector()}`).nth(1);
         await expect(contentEditor).toBeFocused();
         await paste(page, clipboard);
 

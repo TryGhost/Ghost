@@ -87,7 +87,7 @@ export function CodeBlock({code, darkMode, language}) {
     );
 }
 
-export function CodeBlockCard({captionEditor, captionEditorInitialState, code, darkMode, isEditing, isSelected, language, updateCode, updateLanguage}) {
+export function CodeBlockCard({code, darkMode, isEditing, isSelected, language, updateCode, updateLanguage}) {
     if (isEditing) {
         return (
             <CodeEditor
@@ -103,8 +103,6 @@ export function CodeBlockCard({captionEditor, captionEditorInitialState, code, d
             <>
                 <CodeBlock code={code} darkMode={darkMode} language={language} />
                 <CardCaptionEditor
-                    captionEditor={captionEditor}
-                    captionEditorInitialState={captionEditorInitialState}
                     captionPlaceholder="Type caption for code block (optional)"
                     dataTestId="codeblock-caption"
                     isSelected={isSelected}
@@ -131,8 +129,6 @@ CodeBlockCard.propTypes = {
     code: PropTypes.string,
     darkMode: PropTypes.bool,
     language: PropTypes.string,
-    captionEditor: PropTypes.object,
-    captionEditorInitialState: PropTypes.object,
     isEditing: PropTypes.bool,
     isSelected: PropTypes.bool,
     updateCode: PropTypes.func,

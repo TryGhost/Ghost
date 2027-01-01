@@ -34,13 +34,7 @@ function HeaderNodeComponent({
     buttonUrl,
     buttonEnabled,
     nodeKey,
-    header,
-    headerTextEditor,
-    headerTextEditorInitialState,
     layout,
-    subheader,
-    subheaderTextEditor,
-    subheaderTextEditorInitialState,
     textColor,
     isSwapped,
     accentColor
@@ -294,9 +288,6 @@ function HeaderNodeComponent({
                 handleShowBackgroundImage={handleShowBackgroundImage}
                 handleSwapLayout={handleSwapLayout}
                 handleTextColor={handleTextColor}
-                header={header}
-                headerTextEditor={headerTextEditor}
-                headerTextEditorInitialState={headerTextEditorInitialState}
                 imageDragHandler={imageDragHandler}
                 isEditing={isEditing}
                 isPinturaEnabled={isPinturaEnabled}
@@ -306,9 +297,6 @@ function HeaderNodeComponent({
                 setFileInputRef={ref => fileInputRef.current = ref}
                 showBackgroundImage={showBackgroundImage}
                 showVisibilitySettings={showVisibilitySettings}
-                subheader={subheader}
-                subheaderTextEditor={subheaderTextEditor}
-                subheaderTextEditorInitialState={subheaderTextEditorInitialState}
                 textColor={textColor}
                 visibilitySettings={visibilitySettings}
                 onFileChange={onFileChange}

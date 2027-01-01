@@ -9,7 +9,7 @@ import {useCollaborationContext} from '@lexical/react/LexicalCollaborationContex
 
 const KoenigNestedComposer = ({initialEditor, initialEditorState, initialTheme, skipCollabChecks, skipEditableListener, children} = {}) => {
     const {isCollabActive} = useCollaborationContext();
-    const {createWebsocketProvider, onWordCountChangeRef, onSelectionWordCountChangeRef} = React.useContext(KoenigComposerContext);
+    const {createMultiplayerProvider, onWordCountChangeRef, onSelectionWordCountChangeRef} = React.useContext(KoenigComposerContext);
 
     return (
         <LexicalNestedComposer
@@ -22,7 +22,7 @@ const KoenigNestedComposer = ({initialEditor, initialEditorState, initialTheme, 
                 <CollaborationPlugin
                     id={initialEditor.getKey()}
                     initialEditorState={initialEditorState}
-                    providerFactory={createWebsocketProvider}
+                    providerFactory={createMultiplayerProvider}
                     shouldBootstrap={true}
                 />
             ) : null }

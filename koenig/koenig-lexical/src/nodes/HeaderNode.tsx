@@ -3,19 +3,22 @@ import HeaderNodeComponent from './header/v2/HeaderNodeComponent';
 import HeaderNodeComponentV1 from './header/v1/HeaderNodeComponent';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import MINIMAL_NODES from './MinimalNodes';
-import {$canShowPlaceholderCurry} from '@lexical/text';
+import {$isCardFieldEmpty} from '../utils/card-fields';
 import {HeaderNode as BaseHeaderNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_HEADER_COMMAND = createCommand();
 
-export class HeaderNode extends BaseHeaderNode {
-    __headerTextEditor;
-    __subheaderTextEditor;
-    __headerTextEditorInitialState;
-    __subheaderTextEditorInitialState;
+// one paragraph of text, saved without its <p>
+const HEADER_TEXT = {nodes: MINIMAL_NODES, html: {firstChildInnerContent: true, allowBr: true}, singleParagraph: true};
+
+export class HeaderNode extends withCardFields(BaseHeaderNode, {
+    // The heading is bold already, so version 2 doesn't offer bold. Version 1
+    // always has.
+    header: {...HEADER_TEXT, enter: {focusField: 'subheader'}, hiddenFormats: card => (card.version === 1 ? [] : ['bold'])},
+    subheader: HEADER_TEXT
+}) {
 
     // We keep Header v1 here for testing and backwards compatibility
     // we keep it hidden in the Menu in Ghost but visible in the Demo to ensure it remains tested till we full deprecate it in the future
@@ -53,49 +56,6 @@ export class HeaderNode extends BaseHeaderNode {
         return HeaderCardIcon;
     }
 
-    constructor(dataset = {}, key) {
-        super(dataset, key);
-
-        setupNestedEditor(this, '__headerTextEditor', {editor: dataset.headerTextEditor, nodes: MINIMAL_NODES});
-        setupNestedEditor(this, '__subheaderTextEditor', {editor: dataset.subheaderTextEditor, nodes: MINIMAL_NODES});
-
-        // populate nested editors on initial construction
-        if (!dataset.headerTextEditor && dataset.header) {
-            populateNestedEditor(this, '__headerTextEditor', `${dataset.header}`); // we serialize with no wrapper
-        }
-        if (!dataset.subheaderTextEditor && dataset.subheader) {
-            populateNestedEditor(this, '__subheaderTextEditor', `${dataset.subheader}`); // we serialize with no wrapper
-        }
-    }
-
-    exportJSON() {
-        const json = super.exportJSON();
-
-        if (this.__headerTextEditor) {
-            const html = generateNestedEditorHtml(this.__headerTextEditor);
-            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-            json.header = cleanedHtml;
-        }
-
-        if (this.__subheaderTextEditor) {
-            const html = generateNestedEditorHtml(this.__subheaderTextEditor);
-            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-            json.subheader = cleanedHtml;
-        }
-
-        return json;
-    }
-
-    getDataset() {
-        const dataset = super.getDataset();
-
-        // client-side only data properties such as nested editors
-        const self = this.getLatest();
-        dataset.headerTextEditor = self.__headerTextEditor;
-        dataset.subheaderTextEditor = self.__subheaderTextEditor;
-        return dataset;
-    }
-
     getCardWidth(): CardWidth | undefined {
         const version = this.version;
 
@@ -120,13 +80,9 @@ export class HeaderNode extends BaseHeaderNode {
                         buttonText={this.buttonText}
                         buttonUrl={this.buttonUrl}
                         header={this.header}
-                        headerTextEditor={this.__headerTextEditor}
-                        headerTextEditorInitialState={this.__headerTextEditorInitialState}
                         nodeKey={this.getKey()}
                         size={this.size}
                         subheader={this.subheader}
-                        subheaderTextEditor={this.__subheaderTextEditor}
-                        subheaderTextEditorInitialState={this.__subheaderTextEditorInitialState}
                         type={this.style}
                     />
                 </KoenigCardWrapper>
@@ -149,16 +105,9 @@ export class HeaderNode extends BaseHeaderNode {
                         buttonText={this.buttonText}
                         buttonTextColor={this.buttonTextColor}
                         buttonUrl={this.buttonUrl}
-                        header={this.header}
-                        headerTextEditor={this.__headerTextEditor}
-                        headerTextEditorState={this.__headerTextEditorInitialState}
                         isSwapped={this.swapped}
                         layout={this.layout}
                         nodeKey={this.getKey()}
-                        subheader={this.subheader}
-                        subheaderTextEditor={this.__subheaderTextEditor}
-                        subheaderTextEditorInitialState={this.__subheaderTextEditorInitialState}
-                        subheaderTextEditorState={this.__subheaderTextEditorInitialState}
                         textColor={this.textColor}
                     />
                 </KoenigCardWrapper>
@@ -166,12 +115,10 @@ export class HeaderNode extends BaseHeaderNode {
         }
     }
 
-    // override the default `isEmpty` check because we need to check the nested editors
-    // rather than the data properties themselves
+    // a header with nothing in it is removed when it is deselected
     isEmpty() {
-        const isHtmlEmpty = this.__headerTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isSubHtmlEmpty = this.__subheaderTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        return isHtmlEmpty && isSubHtmlEmpty && (!this.buttonEnabled || (!this.buttonText && !this.buttonUrl)) && !this.backgroundImageSrc;
+        const hasText = !$isCardFieldEmpty(this, 'header') || !$isCardFieldEmpty(this, 'subheader');
+        return !hasText && (!this.buttonEnabled || (!this.buttonText && !this.buttonUrl)) && !this.backgroundImageSrc;
     }
 }
 

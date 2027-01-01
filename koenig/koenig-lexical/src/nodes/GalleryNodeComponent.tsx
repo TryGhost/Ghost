@@ -14,7 +14,7 @@ import {getImageDimensions} from '../utils/getImageDimensions';
 import {useCardVisibilityAvailable} from '../hooks/useCardVisibilitySettings';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function GalleryNodeComponent({nodeKey, captionEditor, captionEditorInitialState}) {
+export function GalleryNodeComponent({nodeKey}) {
     const [editor] = useLexicalComposerContext();
     const {fileUploader, cardConfig} = React.useContext(KoenigComposerContext);
     const {isSelected, isEditing, setEditing} = React.useContext(CardContext);
@@ -156,8 +156,6 @@ export function GalleryNodeComponent({nodeKey, captionEditor, captionEditorIniti
     return (
         <>
             <GalleryCard
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 clearErrorMessage={clearErrorMessage}
                 deleteImage={deleteImage}
                 errorMessage={errorMessage}

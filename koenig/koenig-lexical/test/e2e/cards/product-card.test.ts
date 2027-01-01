@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, createDataTransfer, createSnippet, focusEditor, getEditorStateJSON, html, initialize, insertCard, isMac, moveToLineStart} from '../../utils/e2e';
+import {assertHTML, cardFieldHtml, createDataTransfer, createSnippet, focusEditor, getEditorStateJSON, html, initialize, insertCard, isMac, moveToLineStart} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -61,16 +61,7 @@ test.describe('Product card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="false"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                            tabindex="-1">
-                                            <p>
-                                                <span data-lexical-text="true">This is</span>
-                                                <em data-lexical-text="true">title</em>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('productTitle', html`<p> <span data-lexical-text="true">This is</span> <em data-lexical-text="true">title</em> </p>`)}
                                     </div>
                                 </div>
                             </div>
@@ -85,13 +76,7 @@ test.describe('Product card', async () => {
                         <div>
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="false"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                        tabindex="-1">
-                                        <p><span data-lexical-text="true">Description</span></p>
-                                    </div>
+                                    ${cardFieldHtml('productDescription', html`<p><span data-lexical-text="true">Description</span></p>`, {blocks: true})}
                                 </div>
                             </div>
                         </div>
@@ -395,14 +380,7 @@ test.describe('Product card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                        >
-                                            <p><span data-lexical-text="true">Title</span></p>
-                                        </div>
+                                        ${cardFieldHtml('productTitle', html`<p><span data-lexical-text="true">Title</span></p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>
@@ -410,14 +388,7 @@ test.describe('Product card', async () => {
                         <div>
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="true"
-                                        role="textbox"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                    >
-                                        <p><span data-lexical-text="true">Description</span></p>
-                                    </div>
+                                    ${cardFieldHtml('productDescription', html`<p><span data-lexical-text="true">Description</span></p>`, {editable: true, blocks: true})}
                                 </div>
                             </div>
                         </div>
@@ -577,18 +548,7 @@ test.describe('Product card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="false"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                            tabindex="-1">
-                                            <p>
-                                                <span data-lexical-text="true">This is</span>
-                                                <em data-lexical-text="true">title</em>
-                                                <br />
-                                                <span data-lexical-text="true">Second line</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('productTitle', html`<p> <span data-lexical-text="true">This is</span> <em data-lexical-text="true">title</em> <br /> <span data-lexical-text="true">Second line</span> </p>`)}
                                     </div>
                                 </div>
                             </div>
@@ -603,17 +563,7 @@ test.describe('Product card', async () => {
                         <div>
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="false"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                        tabindex="-1">
-                                        <p>
-                                            <span data-lexical-text="true">Description</span>
-                                            <br />
-                                            <span data-lexical-text="true">Moar description</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('productDescription', html`<p> <span data-lexical-text="true">Description</span> <br /> <span data-lexical-text="true">Moar description</span> </p>`, {blocks: true})}
                                 </div>
                             </div>
                         </div>
@@ -666,18 +616,7 @@ test.describe('Product card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="false"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                            tabindex="-1">
-                                            <p>
-                                                <span data-lexical-text="true">This is</span>
-                                                <em data-lexical-text="true">title</em>
-                                                <br />
-                                                <span data-lexical-text="true">Second line</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('productTitle', html`<p> <span data-lexical-text="true">This is</span> <em data-lexical-text="true">title</em> <br /> <span data-lexical-text="true">Second line</span> </p>`)}
                                     </div>
                                 </div>
                             </div>
@@ -692,17 +631,7 @@ test.describe('Product card', async () => {
                         <div>
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="false"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                        tabindex="-1">
-                                        <p>
-                                            <span data-lexical-text="true">Description</span>
-                                            <br />
-                                            <span data-lexical-text="true">Moar description</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('productDescription', html`<p> <span data-lexical-text="true">Description</span> <br /> <span data-lexical-text="true">Moar description</span> </p>`, {blocks: true})}
                                 </div>
                             </div>
                         </div>
@@ -755,18 +684,7 @@ test.describe('Product card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                        >
-                                            <p>
-                                                <span data-lexical-text="true">Test title</span>
-                                                <br />
-                                                <span data-lexical-text="true">Second line of title</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('productTitle', html`<p> <span data-lexical-text="true">Test title</span> <br /> <span data-lexical-text="true">Second line of title</span> </p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>
@@ -774,17 +692,7 @@ test.describe('Product card', async () => {
                         <div>
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="true"
-                                        role="textbox"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                    >
-                                        <p><span data-lexical-text="true">Test description</span>
-                                            <br />
-                                            <span data-lexical-text="true">Second line of description</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('productDescription', html`<p><span data-lexical-text="true">Test description</span> <br /> <span data-lexical-text="true">Second line of description</span> </p>`, {editable: true, blocks: true})}
                                 </div>
                             </div>
                         </div>

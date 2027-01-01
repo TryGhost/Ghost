@@ -1,5 +1,5 @@
 import {E2E_PORT} from '../../playwright.config';
-import {FIREFOX_FAILURES, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, grantClipboardPermissions, initialize, insertCard, selectBackwards, skipInFirefox} from '../utils/e2e';
+import {FIREFOX_FAILURES, cardFieldSelector, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, grantClipboardPermissions, initialize, insertCard, selectBackwards, skipInFirefox} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function setEditable(page, editable) {
@@ -149,16 +149,16 @@ test.describe('Read-only', async () => {
         await expect(card).toHaveAttribute('data-kg-card-editing', 'false');
         await expect(card).toHaveAttribute('data-kg-card-selected', 'false');
         await expect(page.locator('[data-kg-settings-panel]')).toHaveCount(0);
-        await expect(card.locator('[data-lexical-editor]')).toHaveAttribute('contenteditable', 'false');
+        await expect(card.locator(cardFieldSelector('calloutText'))).toHaveAttribute('contenteditable', 'false');
         await expect(card).toHaveCSS('pointer-events', 'none');
 
         await page.keyboard.type(' more');
-        await expect(card.locator('[data-lexical-editor]')).toHaveText('Card text');
+        await expect(card.locator(cardFieldSelector('calloutText'))).toHaveText('Card text');
 
         // editable again, the card is as any card that is not being edited
         await setEditableAndRender(page, true);
         await expect(card).not.toHaveCSS('pointer-events', 'none');
-        await expect(card.locator('[data-lexical-editor]')).toHaveAttribute('contenteditable', 'false');
+        await expect(card.locator(cardFieldSelector('calloutText'))).toHaveAttribute('contenteditable', 'false');
     });
 
     test('selects no card that is clicked, and lets nothing in one take focus', async function () {
@@ -289,7 +289,7 @@ test.describe('Read-only and back', () => {
         await pressBeforeReadOnlyRenders(page, 'Backspace');
 
         await expect(card).toHaveAttribute('data-kg-card-editing', 'false');
-        await expect(card.locator('[data-lexical-editor]')).toHaveText('Card text');
+        await expect(card.locator(cardFieldSelector('calloutText'))).toHaveText('Card text');
         expect(await calloutText(page)).toBe('Card text');
     });
 
@@ -359,13 +359,13 @@ test.describe('Read-only and back', () => {
         await page.keyboard.press(`${ctrlOrCmd(page)}+Enter`);
         await page.keyboard.press('Enter');
         await expect(card).toHaveAttribute('data-kg-card-selected', 'false');
-        await expect(card.locator('[data-lexical-editor]')).toHaveAttribute('contenteditable', 'false');
+        await expect(card.locator(cardFieldSelector('calloutText'))).toHaveAttribute('contenteditable', 'false');
 
         await setEditableAndRender(page, false);
         await setEditableAndRender(page, true);
 
         // Lexical makes every nested editor editable along with the top-level one
-        await expect(card.locator('[data-lexical-editor]')).toHaveAttribute('contenteditable', 'false');
+        await expect(card.locator(cardFieldSelector('calloutText'))).toHaveAttribute('contenteditable', 'false');
 
         // and when React never gets to render the read-only state in between
         await page.evaluate(() => {
@@ -373,20 +373,20 @@ test.describe('Read-only and back', () => {
             window.lexicalEditor.setEditable(true);
         });
         await page.waitForTimeout(500);
-        await expect(card.locator('[data-lexical-editor]')).toHaveAttribute('contenteditable', 'false');
+        await expect(card.locator(cardFieldSelector('calloutText'))).toHaveAttribute('contenteditable', 'false');
     });
 
     test('leaves both nested editors of a closed call to action card closed once editable again', async ({page}) => {
         await initialize({page, uri: withContent([callToActionCard, paragraph('After')])});
         const card = page.locator('[data-kg-card="call-to-action"]');
-        await expect(card.locator('[data-lexical-editor]')).toHaveCount(2);
-        await expect(card.locator('[data-lexical-editor][contenteditable="true"]')).toHaveCount(0);
+        await expect(card.locator(cardFieldSelector())).toHaveCount(2);
+        await expect(card.locator(`${cardFieldSelector()}[contenteditable="true"]`)).toHaveCount(0);
 
         await setEditableAndRender(page, false);
         await setEditableAndRender(page, true);
         await page.waitForTimeout(300);
 
-        await expect(card.locator('[data-lexical-editor][contenteditable="true"]')).toHaveCount(0);
+        await expect(card.locator(`${cardFieldSelector()}[contenteditable="true"]`)).toHaveCount(0);
     });
 
     test('does not bring an image card’s link field back once editable again', async ({page}) => {
@@ -457,14 +457,14 @@ test.describe('Read-only and back', () => {
         const card = page.locator('[data-kg-card="image"]');
         await expect(card.locator('img')).toBeVisible();
         const before = await documentJson(page);
-        await dragMouse(page, await card.boundingBox(), await page.locator('p:not(figure p)').boundingBox(), 'start', 'start', false, 100, 100);
+        await dragMouse(page, await card.boundingBox(), await page.locator('[data-lexical-editor] > p:not(figure p)').boundingBox(), 'start', 'start', false, 100, 100);
         await setEditableAndRender(page, false);
         await page.mouse.up();
         await page.waitForTimeout(300);
         expect(await documentJson(page)).toBe(before);
         await setEditableAndRender(page, true);
 
-        await page.locator('p:not(figure p)').click();
+        await page.locator('[data-lexical-editor] > p:not(figure p)').click();
         await card.locator('img').click();
         await expect(card).toHaveAttribute('data-kg-card-selected', 'true');
         await expect(page.locator('[data-kg-card-toolbar="image"]')).toBeVisible();
@@ -665,14 +665,14 @@ test.describe('Read-only document', () => {
         await setEditableAndRender(page, false);
         const before = await documentJson(page);
 
-        await dragMouse(page, await card.boundingBox(), await page.locator('p:not(figure p)').boundingBox(), 'start', 'start', true, 100, 100);
+        await dragMouse(page, await card.boundingBox(), await page.locator('[data-lexical-editor] > p:not(figure p)').boundingBox(), 'start', 'start', true, 100, 100);
         await page.waitForTimeout(300);
         expect(await documentJson(page)).toBe(before);
 
         // the app renders the editor again, which makes its drag container anew
         await page.getByTestId('post-title').fill('A title');
         await page.waitForTimeout(300);
-        await dragMouse(page, await card.boundingBox(), await page.locator('p:not(figure p)').boundingBox(), 'start', 'start', true, 100, 100);
+        await dragMouse(page, await card.boundingBox(), await page.locator('[data-lexical-editor] > p:not(figure p)').boundingBox(), 'start', 'start', true, 100, 100);
         await page.waitForTimeout(300);
         expect(await documentJson(page)).toBe(before);
     });
@@ -794,7 +794,7 @@ test.describe('Format toolbar link shortcut', () => {
         await card.locator('img').click();
         await page.click('[data-testid="alt-toggle-button"]');
         await page.click('[data-testid="alt-toggle-button"]');
-        await card.getByTestId('image-caption-editor').locator('[data-lexical-editor]').click();
+        await card.getByTestId('image-caption-editor').locator(cardFieldSelector('caption')).click();
         await page.keyboard.press(`${ctrlOrCmd(page)}+A`);
         await page.waitForTimeout(200);
 

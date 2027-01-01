@@ -9,7 +9,7 @@ import {ToggleCard} from '../components/ui/cards/ToggleCard';
 import {ToolbarMenu, ToolbarMenuItem, ToolbarMenuSeparator} from '../components/ui/ToolbarMenu';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function ToggleNodeComponent({nodeKey, headingEditor, headingEditorInitialState, contentEditor, contentEditorInitialState}) {
+export function ToggleNodeComponent({nodeKey}) {
     const [editor] = useLexicalComposerContext();
     const cardContext = React.useContext(CardContext);
     const {cardConfig} = React.useContext(KoenigComposerContext);
@@ -26,11 +26,7 @@ export function ToggleNodeComponent({nodeKey, headingEditor, headingEditorInitia
     return (
         <>
             <ToggleCard
-                contentEditor={contentEditor}
-                contentEditorInitialState={contentEditorInitialState}
                 contentPlaceholder={'Collapsible content'}
-                headingEditor={headingEditor}
-                headingEditorInitialState={headingEditorInitialState}
                 headingPlaceholder={'Toggle header'}
                 isEditing={isEditing}
             />

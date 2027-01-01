@@ -1,9 +1,7 @@
 import EmailIndicatorIcon from '../../../assets/icons/kg-indicator-email.svg?react';
-import populateEditor from '../../../utils/storybook/populate-storybook-editor.js';
-import {BASIC_NODES} from '../../../index.js';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from './../CardWrapper';
 import {EmailCtaCard} from './EmailCtaCard';
-import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -39,25 +37,25 @@ const story = {
 export default story;
 
 const Template = ({display, value, ...args}) => {
-    const htmlEditor = createNestedEditor(BASIC_NODES);
-    populateEditor({editor: htmlEditor, initialHtml: `${value}`});
     return (
-        <div>
-            <div className="kg-prose">
-                <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
-                    <CardWrapper IndicatorIcon={EmailIndicatorIcon} wrapperStyle='wide' {...display} {...args}>
-                        <EmailCtaCard {...display} {...args} htmlEditor={htmlEditor} />
-                    </CardWrapper>
+        <CardNodeStory node={{type: 'email-cta', html: value}} {...display}>
+    <div>
+                <div className="kg-prose">
+                    <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
+                        <CardWrapper IndicatorIcon={EmailIndicatorIcon} wrapperStyle='wide' {...display} {...args}>
+                            <EmailCtaCard {...display} {...args} />
+                        </CardWrapper>
+                    </div>
+                </div>
+                <div className="kg-prose dark bg-black px-4 py-8">
+                    <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
+                        <CardWrapper IndicatorIcon={EmailIndicatorIcon} wrapperStyle='wide' {...display} {...args}>
+                            <EmailCtaCard {...display} {...args} />
+                        </CardWrapper>
+                    </div>
                 </div>
             </div>
-            <div className="kg-prose dark bg-black px-4 py-8">
-                <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
-                    <CardWrapper IndicatorIcon={EmailIndicatorIcon} wrapperStyle='wide' {...display} {...args}>
-                        <EmailCtaCard {...display} {...args} htmlEditor={htmlEditor} />
-                    </CardWrapper>
-                </div>
-            </div>
-        </div>
+        </CardNodeStory>
     );
 };
 

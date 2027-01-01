@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, focusEditor, getEditorState, html, initialize, insertCard} from '../../utils/e2e';
+import {assertHTML, cardFieldHtml, focusEditor, getEditorState, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 import {selectCustomColor, selectTitledColor} from '../../utils/color-select-helper';
@@ -81,16 +81,12 @@ test.describe('Signup card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">Header</span></p>
-                                        </div>
+                                        ${cardFieldHtml('header', html`<p><span data-lexical-text="true">Header</span></p>`)}
                                     </div>
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">Subheader</span></p>
-                                        </div>
+                                        ${cardFieldHtml('subheader', html`<p><span data-lexical-text="true">Subheader</span></p>`)}
                                     </div>
                                 </div>
                                 <div>
@@ -101,9 +97,7 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">Disclaimer</span></p>
-                                        </div>
+                                        ${cardFieldHtml('disclaimer', html`<p><span data-lexical-text="true">Disclaimer</span></p>`)}
                                     </div>
                                     </div>
                                 </div>
@@ -637,22 +631,12 @@ test.describe('Signup card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">Header</span>
-                                            <br />
-                                            <span data-lexical-text="true">More header</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('header', html`<p><span data-lexical-text="true">Header</span> <br /> <span data-lexical-text="true">More header</span> </p>`)}
                                     </div>
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">Subheader</span>
-                                            <br />
-                                            <span data-lexical-text="true">More subheader</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('subheader', html`<p><span data-lexical-text="true">Subheader</span> <br /> <span data-lexical-text="true">More subheader</span> </p>`)}
                                     </div>
                                 </div>
                                 <div>
@@ -663,12 +647,7 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">Disclaimer</span>
-                                            <br />
-                                            <span data-lexical-text="true">Moar legal stuffz</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('disclaimer', html`<p><span data-lexical-text="true">Disclaimer</span> <br /> <span data-lexical-text="true">Moar legal stuffz</span> </p>`)}
                                     </div>
                                     </div>
                                 </div>
@@ -699,22 +678,12 @@ test.describe('Signup card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">Sign up for Koenig Lexical</span>
-                                            <br />
-                                            <span data-lexical-text="true">line two</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('header', html`<p><span data-lexical-text="true">Sign up for Koenig Lexical</span> <br /> <span data-lexical-text="true">line two</span> </p>`)}
                                     </div>
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">There's a whole lot to discover in this editor. Let us help you settle in.</span>
-                                            <br />
-                                            <span data-lexical-text="true">line two</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('subheader', html`<p><span data-lexical-text="true">There's a whole lot to discover in this editor. Let us help you settle in.</span> <br /> <span data-lexical-text="true">line two</span> </p>`)}
                                     </div>
                                 </div>
                                 <div>
@@ -725,12 +694,7 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                            <p><span data-lexical-text="true">No spam. Unsubscribe anytime.</span>
-                                            <br />
-                                            <span data-lexical-text="true">pickles</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('disclaimer', html`<p><span data-lexical-text="true">No spam. Unsubscribe anytime.</span> <br /> <span data-lexical-text="true">pickles</span> </p>`)}
                                     </div>
                                     </div>
                                 </div>
@@ -768,20 +732,12 @@ test.describe('Signup card', async () => {
                         <div>
                             <div>
                                 <div data-kg="editor">
-                                    <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                        <p><span data-lexical-text="true">
-                                            Header. Sign up for Koenig Lexical
-                                        </span></p>
-                                    </div>
+                                    ${cardFieldHtml('header', html`<p><span data-lexical-text="true"> Header. Sign up for Koenig Lexical </span></p>`)}
                                 </div>
                             </div>
                             <div>
                                 <div data-kg="editor">
-                                    <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
-                                        <p><span data-lexical-text="true">
-                                            There's a whole lot to discover in this editor. Let us help you settle in. Subheader
-                                        </span></p>
-                                    </div>
+                                    ${cardFieldHtml('subheader', html`<p><span data-lexical-text="true"> There's a whole lot to discover in this editor. Let us help you settle in. Subheader </span></p>`)}
                                 </div>
                             </div>
                             <div>
@@ -792,11 +748,7 @@ test.describe('Signup card', async () => {
                             </div>
                             <div>
                                 <div data-kg="editor">
-                                    <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                        <p><span data-lexical-text="true">
-                                            No spam. Unsubscribe anytime. Disclaimer
-                                        </span></p>
-                                    </div>
+                                    ${cardFieldHtml('disclaimer', html`<p><span data-lexical-text="true"> No spam. Unsubscribe anytime. Disclaimer </span></p>`, {editable: true})}
                                 </div>
                             </div>
                         </div>

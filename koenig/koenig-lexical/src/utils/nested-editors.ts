@@ -1,11 +1,12 @@
+import MINIMAL_NODES from '../nodes/MinimalNodes';
 import generateEditorState from './generateEditorState';
 import {$generateDOMFromNodes} from '@lexical/html';
 import {KOENIG_EDITOR_EXTENSIONS} from './editor-extensions';
 import {KOENIG_EDITOR_NAMESPACE} from './constants';
-import {MINIMAL_NODES} from '../index.js';
 import {buildEditorFromExtensions} from '@lexical/extension';
-import {defineExtension, getTextDirection} from 'lexical';
-import type {EditorState, LexicalEditor} from 'lexical';
+import {defineExtension} from 'lexical';
+import {finishCardHtml} from './card-fields';
+import type {EditorState, Klass, LexicalEditor, LexicalNode, LexicalNodeReplacement} from 'lexical';
 
 const BLANK_EDITOR_STATE = JSON.stringify({
     root: {
@@ -30,17 +31,29 @@ const BLANK_EDITOR_STATE = JSON.stringify({
 // A nested editor allows only the nodes it is given. It shares the main editor's
 // namespace, because Lexical pastes its own clipboard format only between
 // editors with the same namespace. Its content is set by the card that owns it.
-export function createNestedEditor(nodes = MINIMAL_NODES) {
+type NestedEditorNodes = ReadonlyArray<Klass<LexicalNode> | LexicalNodeReplacement>;
+
+// A card's node, which holds each nested editor under a property the card
+// names, such as `__captionEditor`
+type NestedEditorHost = Record<string, any>;
+
+interface SetupNestedEditorOptions {
+    editor?: LexicalEditor;
+    initialEditorState?: string;
+    nodes?: NestedEditorNodes;
+}
+
+export function createNestedEditor(nodes: NestedEditorNodes = MINIMAL_NODES) {
     return buildEditorFromExtensions(defineExtension({
         name: '@tryghost/koenig-lexical/NestedEditor',
         namespace: KOENIG_EDITOR_NAMESPACE,
-        nodes,
+        nodes: [...nodes],
         $initialEditorState: null,
         dependencies: KOENIG_EDITOR_EXTENSIONS
     }));
 }
 
-export function setupNestedEditor(node, editorProperty, {editor, initialEditorState = BLANK_EDITOR_STATE, nodes = MINIMAL_NODES} = {}) {
+export function setupNestedEditor(node: NestedEditorHost, editorProperty: string, {editor, initialEditorState = BLANK_EDITOR_STATE, nodes = MINIMAL_NODES}: SetupNestedEditorOptions = {}) {
     if (editor) {
         node[editorProperty] = editor;
     } else {
@@ -52,7 +65,7 @@ export function setupNestedEditor(node, editorProperty, {editor, initialEditorSt
     }
 }
 
-export function populateNestedEditor(node, editorProperty, html) {
+export function populateNestedEditor(node: NestedEditorHost, editorProperty: string, html: string) {
     if (!html) {
         return;
     }
@@ -83,16 +96,6 @@ export function populateNestedEditor(node, editorProperty, html) {
 // site as in the editor; the marker is editor-only and is left out.
 export function generateNestedEditorHtml(editor: LexicalEditor, editorState: EditorState = editor.getEditorState()): string {
     return editorState.read(() => {
-        const container = $generateDOMFromNodes(document.createElement('div'), null, editor);
-        for (const block of container.children) {
-            const direction = getTextDirection(block.textContent ?? '');
-            if (direction && !block.hasAttribute('dir')) {
-                block.setAttribute('dir', direction);
-            }
-        }
-        for (const lineBreak of container.querySelectorAll('[data-lexical-managed-linebreak]')) {
-            lineBreak.removeAttribute('data-lexical-managed-linebreak');
-        }
-        return container.innerHTML;
+        return finishCardHtml($generateDOMFromNodes(document.createElement('div'), null, editor));
     }, {editor});
 }

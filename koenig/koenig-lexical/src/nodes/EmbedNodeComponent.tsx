@@ -13,7 +13,7 @@ import {isDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useCallback} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function EmbedNodeComponent({nodeKey, url, html, createdWithUrl, embedType, metadata, captionEditor, captionEditorInitialState}) {
+export function EmbedNodeComponent({nodeKey, url, html, createdWithUrl, embedType, metadata}) {
     const [editor] = useLexicalComposerContext();
 
     const {cardConfig} = React.useContext(KoenigComposerContext);
@@ -143,8 +143,6 @@ export function EmbedNodeComponent({nodeKey, url, html, createdWithUrl, embedTyp
     return (
         <>
             <EmbedCard
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 handleClose={handleClose}
                 handlePasteAsLink={handlePasteAsLink}
                 handleRetry={handleRetry}

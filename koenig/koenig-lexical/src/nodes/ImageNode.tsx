@@ -1,22 +1,20 @@
 import GIFIcon from '../assets/icons/kg-card-type-gif.svg?react';
 import ImageCardIcon from '../assets/icons/kg-card-type-image.svg?react';
+import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import UnsplashIcon from '../assets/icons/kg-card-type-unsplash.svg?react';
 import {ImageNode as BaseImageNode, normalizeCardWidth} from '@tryghost/kg-default-nodes';
 import {ImageNodeComponent} from './ImageNodeComponent';
-import {KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {OPEN_GIF_SELECTOR_COMMAND, OPEN_UNSPLASH_SELECTOR_COMMAND} from '../plugins/KoenigSelectorPlugin.jsx';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
+import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_IMAGE_COMMAND = createCommand();
 
-export class ImageNode extends BaseImageNode {
+export class ImageNode extends withCardFields(BaseImageNode, {caption: captionField({firstChildInnerContent: true})}) {
     // transient properties used to control node behaviour
     __triggerFileDialog = false;
     __previewSrc = null;
-    __captionEditor;
-    __captionEditorInitialState;
 
     static kgMenu = [{
         label: 'Image',
@@ -77,13 +75,6 @@ export class ImageNode extends BaseImageNode {
 
         this.__selector = selector;
         this.__isImageHidden = isImageHidden;
-
-        setupNestedEditor(this, '__captionEditor', {editor: dataset.captionEditor, nodes: MINIMAL_NODES});
-
-        // populate nested editors on initial construction
-        if (!dataset.captionEditor && dataset.caption) {
-            populateNestedEditor(this, '__captionEditor', `${dataset.caption}`); // we serialize with no wrapper
-        }
     }
 
     getIcon() {
@@ -95,11 +86,6 @@ export class ImageNode extends BaseImageNode {
 
         dataset.__previewSrc = this.__previewSrc;
         dataset.__triggerFileDialog = this.__triggerFileDialog;
-
-        // client-side only data properties such as nested editors
-        const self = this.getLatest();
-        dataset.captionEditor = self.__captionEditor;
-        dataset.captionEditorInitialState = self.__captionEditorInitialState;
 
         return dataset;
     }
@@ -123,20 +109,6 @@ export class ImageNode extends BaseImageNode {
         return document.createElement('div');
     }
 
-    exportJSON() {
-        const json = super.exportJSON();
-
-        // convert nested editor instances back into HTML because their content may not
-        // be automatically updated when the nested editor changes
-        if (this.__captionEditor) {
-            const html = generateNestedEditorHtml(this.__captionEditor);
-            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true});
-            json.caption = cleanedHtml;
-        }
-
-        return json;
-    }
-
     decorate() {
         const Selector = this.__selector;
 
@@ -148,8 +120,6 @@ export class ImageNode extends BaseImageNode {
                     !this.__isImageHidden && (
                         <ImageNodeComponent
                             altText={this.__alt}
-                            captionEditor={this.__captionEditor}
-                            captionEditorInitialState={this.__captionEditorInitialState}
                             href={this.href}
                             initialFile={this.__initialFile}
                             nodeKey={this.getKey()}

@@ -1,26 +1,20 @@
-import KoenigNestedEditor from '../../KoenigNestedEditor';
+import KoenigCardField from '../../KoenigCardField';
 import PropTypes from 'prop-types';
-import ReplacementStringsPlugin from '../../../plugins/ReplacementStringsPlugin';
 import {CardVisibilityMessage} from '../CardVisibilityMessage.jsx';
 import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
 
 export function EmailCard({
-    htmlEditor,
-    htmlEditorInitialState,
     isEditing = false
 }) {
     return (
         <>
             <CardVisibilityMessage message="Hidden on website" />
             <div className="w-full">
-                <KoenigNestedEditor
+                <KoenigCardField
                     autoFocus={true}
-                    initialEditor={htmlEditor}
-                    initialEditorState={htmlEditorInitialState}
+                    name="html"
                     textClassName='kg-email-html whitespace-normal pb-1'
-                >
-                    <ReplacementStringsPlugin />
-                </KoenigNestedEditor>
+                />
 
                 {!isEditing && <ReadOnlyOverlay />}
             </div>
@@ -29,7 +23,5 @@ export function EmailCard({
 }
 
 EmailCard.propTypes = {
-    htmlEditor: PropTypes.object,
     isEditing: PropTypes.bool,
-    htmlEditorInitialState: PropTypes.object
 };

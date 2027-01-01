@@ -1,11 +1,10 @@
-import KoenigNestedEditor from '../../KoenigNestedEditor';
+import KoenigCardField, {useIsCardFieldEmpty} from '../../KoenigCardField';
 import PropTypes from 'prop-types';
 import {Button} from '../Button';
 import {InputSetting, InputUrlSetting, SettingsPanel, ToggleSetting} from '../SettingsPanel';
 import {ProductCardImage} from './ProductCard/ProductCardImage';
 import {RatingButton} from './ProductCard/RatingButton';
 import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
-import {isEditorEmpty} from '../../../utils/isEditorEmpty';
 
 export function ProductCard({
     visibilitySettings = null,
@@ -30,12 +29,10 @@ export function ProductCard({
     isPinturaEnabled,
     openImageEditor,
     onRemoveImage,
-    titleEditor,
-    titleEditorInitialState,
-    descriptionEditor,
-    descriptionEditorInitialState,
     onRatingChange
 }) {
+    const isTitleEmpty = useIsCardFieldEmpty('productTitle');
+    const isDescriptionEmpty = useIsCardFieldEmpty('productDescription');
     const showFilledButton = !!buttonUrl && !!buttonText && isButtonEnabled;
     const showButtonInEditMode = isButtonEnabled && isEditing;
     const contentSettings = (
@@ -91,17 +88,14 @@ export function ProductCard({
 
                 <div className="!m-0 flex items-start justify-between">
                     {
-                        (isEditing || !isEditorEmpty(titleEditor)) && (
+                        (isEditing || !isTitleEmpty) && (
                             <div className="mr-2 flex-1">
-                                <KoenigNestedEditor
+                                <KoenigCardField
                                     autoFocus={true}
-                                    focusNext={descriptionEditor}
                                     hasSettingsPanel={true}
-                                    initialEditor={titleEditor}
-                                    initialEditorState={titleEditorInitialState}
+                                    name="productTitle"
                                     placeholderClassName="whitespace-normal !font-heading !text-2xl !leading-[1.1] !font-bold !tracking-tight text-black dark:text-grey-50 opacity-40"
                                     placeholderText="Product title"
-                                    singleParagraph={true}
                                     textClassName="koenig-lexical-heading heading-xsmall whitespace-normal"
                                 />
                             </div>
@@ -114,12 +108,11 @@ export function ProductCard({
                 </div>
 
                 {
-                    (isEditing || !isEditorEmpty(descriptionEditor)) && (
+                    (isEditing || !isDescriptionEmpty) && (
                         <div className="!mt-2">
-                            <KoenigNestedEditor
+                            <KoenigCardField
                                 hasSettingsPanel={true}
-                                initialEditor={descriptionEditor}
-                                initialEditorState={descriptionEditorInitialState}
+                                name="productDescription"
                                 placeholderClassName="!text-[1.6rem] !font-heading !font-normal !tracking-tight !leading-snug text-grey-700 opacity-50"
                                 placeholderText="Description"
                                 textClassName="koenig-lexical-subheading subheading-xsmall whitespace-normal text-grey-700"
@@ -173,11 +166,5 @@ ProductCard.propTypes = {
     imgMimeTypes: PropTypes.array,
     isPinturaEnabled: PropTypes.bool,
     openImageEditor: PropTypes.func,
-    title: PropTypes.string,
-    description: PropTypes.string,
-    titleEditor: PropTypes.object,
-    titleEditorInitialState: PropTypes.object,
-    descriptionEditor: PropTypes.object,
-    descriptionEditorInitialState: PropTypes.object,
     onRatingChange: PropTypes.func
 };

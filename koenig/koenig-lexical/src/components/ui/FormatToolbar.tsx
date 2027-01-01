@@ -13,6 +13,7 @@ import {
     FORMAT_TEXT_COMMAND
 } from 'lexical';
 import {$getNearestNodeOfType} from '@lexical/utils';
+import {$getSelectedCardField, getCardFieldHiddenFormats} from '../../utils/card-fields';
 import {$isListNode, ListNode} from '@lexical/list';
 import {$setBlocksType} from '@lexical/selection';
 import {HeadingNode, QuoteNode} from '@lexical/rich-text';
@@ -62,25 +63,31 @@ export default function FormatToolbar({
     const [isBold, setIsBold] = React.useState(false);
     const [isItalic, setIsItalic] = React.useState(false);
     const [blockType, setBlockType] = React.useState('paragraph');
+    // Text in a card field kept in a slot is offered what the field's
+    // definition allows, where a nested editor offers what it has nodes for:
+    // headings in a field that can hold them, and no quote or snippet. Null
+    // when the selection is anywhere else.
+    const [cardField, setCardField] = React.useState(null);
+    const isInCardField = cardField !== null;
     const {cardConfig: {createSnippet}} = React.useContext(KoenigComposerContext);
 
-    let hideHeading = false;
+    let hideHeading = isInCardField && !cardField.hasHeadings;
     if (!editor.hasNodes([HeadingNode])){
         hideHeading = true;
     }
 
-    let hideQuotes = false;
+    let hideQuotes = isInCardField;
     if (!editor.hasNodes([QuoteNode])){
         hideQuotes = true;
     }
     
     let hideSnippets = !isSnippetsEnabled || !createSnippet; // don't show snippet toolbar if we can't create them
-    if (editor._parentEditor) {
+    if (editor._parentEditor || isInCardField) {
         hideSnippets = true;
     }
 
     let hideBold = false;
-    if (hiddenFormats.includes('bold')) {
+    if (hiddenFormats.includes('bold') || cardField?.hiddenFormats.split(' ').includes('bold')) {
         hideBold = true;
     }
 
@@ -98,6 +105,13 @@ export default function FormatToolbar({
             // update text format
             setIsBold(selection.hasFormat('bold'));
             setIsItalic(selection.hasFormat('italic'));
+            const field = $getSelectedCardField(selection);
+            const fieldFormats = field === null ? null : {
+                hasHeadings: field.definition.nodes.includes(HeadingNode),
+                hiddenFormats: getCardFieldHiddenFormats(field.card, field.name).join(' ')
+            };
+            // the same field again keeps the state it has
+            setCardField(current => (current?.hasHeadings === fieldFormats?.hasHeadings && current?.hiddenFormats === fieldFormats?.hiddenFormats ? current : fieldFormats));
 
             const anchorNode = getSelectedNode(selection);
             const element = anchorNode.getKey() === 'root'

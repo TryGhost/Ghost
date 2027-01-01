@@ -19,8 +19,6 @@ export function BookmarkCard({
     description,
     icon,
     publisher,
-    captionEditor,
-    captionEditorInitialState,
     isSelected,
     isLoading,
     urlError,
@@ -54,8 +52,6 @@ export function BookmarkCard({
                     <div className="absolute inset-0 z-50 mt-0"></div>
                 </div>
                 <CardCaptionEditor
-                    captionEditor={captionEditor}
-                    captionEditorInitialState={captionEditorInitialState}
                     captionPlaceholder="Type caption for bookmark (optional)"
                     dataTestId="bookmark-caption"
                     isSelected={isSelected}
@@ -119,8 +115,6 @@ BookmarkCard.propTypes = {
     description: PropTypes.string,
     icon: PropTypes.string,
     publisher: PropTypes.string,
-    captionEditor: PropTypes.object,
-    captionEditorInitialState: PropTypes.object,
     isSelected: PropTypes.bool,
     isLoading: PropTypes.bool,
     urlError: PropTypes.bool,
