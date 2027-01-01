@@ -336,21 +336,25 @@ describe('phone numbers in a browser', function () {
 
   // A phone input shows an error as soon as an invalid character is typed, so it must allow every
   // character the server accepts in a number, wherever in the number the character appears.
-  it('allows every character the server accepts in a number', { timeout: 30_000 }, function () {
-    for (let code = 0; code < 0x10000; code++) {
-      const character = String.fromCharCode(code);
-      for (const written of [
-        `${character}+44 20 7946 0000`,
-        `+44${character}20 7946 0000`,
-        `+44 20 7946${character}0000`,
-        `+44 20 7946 0000${character}`,
-      ]) {
+  // One test per position: each parses 65,536 numbers, and all four in one test outlasted the
+  // timeout on busy CI workers.
+  it.each([
+    ['before the number', (character: string) => `${character}+44 20 7946 0000`],
+    ['after the country code', (character: string) => `+44${character}20 7946 0000`],
+    ['inside the number', (character: string) => `+44 20 7946${character}0000`],
+    ['after the number', (character: string) => `+44 20 7946 0000${character}`],
+  ])(
+    'allows every character the server accepts %s',
+    { timeout: 30_000 },
+    function (_position, write) {
+      for (let code = 0; code < 0x10000; code++) {
+        const written = write(String.fromCharCode(code));
         if (phoneNumberIn(written, undefined) !== undefined) {
           assert.equal(hasOnlyPhoneCharacters(written), true, JSON.stringify(written));
         }
       }
-    }
-  });
+    },
+  );
 
   it('knows a country no number belongs to', function () {
     assert.equal(isPhoneCountry('GB'), true);
