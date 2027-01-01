@@ -227,6 +227,95 @@ describe('Members export -> import round-trip', function () {
     await assertSurvivesWithCoreFields(emails);
   });
 
+  describe('complimentary subscriptions', function () {
+    // The member list leaves tiers out, so read the member itself.
+    async function readMember({ id }) {
+      const res = await request
+        .get(localUtils.API.getApiQuery(`members/${id}/`))
+        .set('Origin', config.get('url'))
+        .expect(200);
+      return res.body.members[0];
+    }
+
+    // No row carries a Stripe customer id, so the import runs inline.
+    async function importInline(csv) {
+      const res = await request
+        .post(localUtils.API.getApiQuery('members/upload/'))
+        .attach('membersfile', Buffer.from(csv), 'members.csv')
+        .set('Origin', config.get('url'))
+        .expect(201);
+      assert.equal(res.body.meta.stats.imported, 1);
+    }
+
+    it('keeps the tier and its end date', async function () {
+      const endsOn = '2030-01-31T00:00:00.000Z';
+      const label = await models.Label.add({ name: 'Round-Trip Comp End' });
+      const res = await request
+        .post(localUtils.API.getApiQuery('members/'))
+        .set('Origin', config.get('url'))
+        .send({
+          members: [
+            {
+              email: 'rtcomp-end@example.com',
+              labels: [{ name: label.get('name') }],
+              tiers: [{ id: tier.id, expiry_at: endsOn }],
+            },
+          ],
+        })
+        .expect(201);
+      const before = await readMember(res.body.members[0]);
+      assert.equal(before.status, 'comped');
+      assert.equal(before.tiers[0].expiry_at, endsOn);
+
+      await importInline(await exportSet(label.get('slug')));
+
+      const after = await readMember(before);
+      assert.equal(after.status, 'comped');
+      assert.deepEqual(after.tiers, before.tiers);
+    });
+
+    it('gives a complimentary member without a tier the default one', async function () {
+      const label = await models.Label.add({ name: 'Round-Trip Comp No Tier' });
+      const member = await models.Member.add({
+        email_disabled: false,
+        email: 'rtcomp-no-tier@example.com',
+        status: 'comped',
+        labels: [{ name: label.get('name') }],
+      });
+
+      await importInline(await exportSet(label.get('slug')));
+
+      const after = await readMember(member);
+      assert.equal(after.status, 'comped');
+      assert.deepEqual(
+        after.tiers.map(({ slug }) => slug),
+        ['default-product'],
+      );
+    });
+
+    it('moves a complimentary member to the tier the row names', async function () {
+      const email = 'rtcomp-named-tier@example.com';
+      const member = await models.Member.add({
+        email_disabled: false,
+        email,
+        status: 'comped',
+        products: [{ id: tier.id }],
+      });
+      const defaultTier = await models.Product.findOne({ slug: 'default-product' });
+
+      await importInline(
+        `email,complimentary_plan,import_tier\n${email},true,${defaultTier.get('name')}`,
+      );
+
+      const after = await readMember(member);
+      assert.equal(after.status, 'comped');
+      assert.deepEqual(
+        after.tiers.map(({ slug }) => slug),
+        ['default-product'],
+      );
+    });
+  });
+
   it('exports a custom field and re-imports its value onto a fresh member', async function () {
     const fieldRes = await request
       .post(localUtils.API.getApiQuery('members/metafields/custom/'))

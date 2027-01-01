@@ -34,6 +34,7 @@ const member = (values: { name?: string; note?: string }) => ({
   id: 'member_1',
   name: values.name ?? '',
   note: values.note ?? '',
+  get: () => 'free',
   related: () => ({ toJSON: () => [], length: 0 }),
 });
 
