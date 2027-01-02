@@ -18,11 +18,8 @@ export function isCompExpiryDuration(value: string): value is CompExpiryDuration
  * Turn the admin's picked duration into an ISO expiry_at:
  *   - forever          → null (no expiry, permanent comp)
  *   - week/month/…/year → +N from now, UTC start-of-day
- *   - custom + date    → end of the picked LOCAL day, with a timezone-offset
- *                        adjustment that keeps it on the same calendar day
- * The custom date is a `YYYY-MM-DD` string (native `<input type="date">` value)
- * parsed as LOCAL midnight — `new Date('YYYY-MM-DD')` would misparse it as UTC
- * midnight, snapping the picked day back by one for admins west of UTC.
+ *   - custom + date    → UTC end of the picked calendar day (23:59:59.000Z),
+ *                        avoiding DST offset drift between today and the picked day
  * When called with `custom` but no date, returns null — the UI disables the Add
  * button until a date is picked, but the helper stays safe.
  */
@@ -45,11 +42,10 @@ export function computeCompExpiryAt(
       if (!customDate) {
         return null;
       }
-      return moment(customDate, 'YYYY-MM-DD')
-        .startOf('day')
+      return moment
+        .utc(customDate, 'YYYY-MM-DD')
         .endOf('day')
         .set('millisecond', 0)
-        .add(moment().utcOffset(), 'minutes')
         .toISOString();
   }
 }
