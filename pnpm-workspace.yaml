@@ -337,7 +337,7 @@ overrides:
   'tinypool@<2.1.2': ^2.1.2
   # GHSA-3g3m-2fjr-6pw4 has no 10.x/13.x fix; the remaining consumers are dev
   # tooling that only call glob/globSync with options 14 keeps
-  'glob@>=9.0.0 <=14.0.1': ^14.0.2
+  'glob@>=9.0.0 <=14.0.1': ^15.0.0
   # GHSA-ghv9-86vm-4v8m; eslint still asks for ^7.0.6
   'cross-spawn@>=7.0.0 <7.1.0': ^7.1.2
   # GHSA-6jpm-p5cq-9q44; vite's optional peer had resolved an older 5.x
@@ -463,6 +463,8 @@ minimumReleaseAgeExclude:
   - mysql2@3.26.4
   # Renovate security update: hono@4.13.26
   - hono@4.13.26
+  # Renovate security update: glob@15.0.20
+  - glob@15.0.20
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published
