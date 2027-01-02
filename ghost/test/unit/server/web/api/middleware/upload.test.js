@@ -222,6 +222,15 @@ describe('web utils', function () {
       return { nextArgs, thumbnailPath };
     };
 
+    it('rejects requests without any uploaded files', async function () {
+      const nextArgs = await new Promise((resolve) => {
+        upload.mediaValidation({ type: 'media' })({}, {}, (...args) => resolve(args));
+      });
+
+      assert.equal(nextArgs[0].errorType, 'ValidationError');
+      assert.equal(nextArgs[0].message, 'Please select a media file.');
+    });
+
     it('sanitizes SVG thumbnails', async function () {
       const { nextArgs, thumbnailPath } = await runMediaValidation('svg-with-unsafe-script.svg');
 

@@ -208,10 +208,10 @@ const media = (fileName, thumbName) =>
           res.removeListener('finish', deleteFiles);
           res.removeListener('close', deleteFiles);
           if (!req.disableUploadClear) {
-            if (req.files.file) {
+            if (req.files?.file) {
               return req.files.file.forEach(deleteSingleFile);
             }
-            if (req.files.thumbnail) {
+            if (req.files?.thumbnail) {
               return req.files.thumbnail.forEach(deleteSingleFile);
             }
           }
@@ -350,7 +350,7 @@ const mediaValidation = function ({ type }) {
       []
     ).filter(isImageContentType);
 
-    const { file: [file] = [] } = req.files;
+    const { file: [file] = [] } = req.files || {};
     if (!file || !checkFileExists(file)) {
       return next(
         new errors.ValidationError({
@@ -372,7 +372,7 @@ const mediaValidation = function ({ type }) {
       );
     }
 
-    const { thumbnail: [thumbnailFile] = [] } = req.files;
+    const { thumbnail: [thumbnailFile] = [] } = req.files || {};
 
     if (thumbnailFile) {
       if (!checkFileExists(thumbnailFile)) {
