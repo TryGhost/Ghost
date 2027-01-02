@@ -52,6 +52,16 @@ describe('computeCompExpiryAt', () => {
     expect(isoDate === '2027-03-10' || isoDate === '2027-03-11').toBe(true);
     expect(isoDate).not.toBe('2027-03-09');
   });
+
+  it('stays on the picked calendar day across DST fallback transitions (regression: #34397)', () => {
+    vi.setSystemTime(new Date('2027-07-01T12:00:00.000Z'));
+    try {
+      expect(computeCompExpiryAt('custom', '2027-12-31')).toBe('2027-12-31T23:59:59.000Z');
+      expect(computeCompExpiryAt('custom', '2027-07-31')).toBe('2027-07-31T23:59:59.000Z');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('isCompExpiryDuration', () => {
